@@ -1,0 +1,17 @@
+{
+  "id": "pwrlvl9000",
+  "name": "PWRLVL9000",
+  "version": "1.0.0",
+  "author": "sinXne0",
+  "description": "Browser pentest console on port 9000: scan, probe, capture, WPS, web scan, network tools and loot. Token-gated; root shell off by default.",
+  "category": "wireless",
+  "risk": "active",
+  "timeout": 300,
+  "entry": "main.py",
+  "requires": [],
+  "args": [
+    {"name": "bind", "label": "Bind (lan/local)", "default": "lan"},
+    {"name": "allow_shell", "label": "Enable root shell? yes/no", "default": "no"},
+    {"name": "port", "label": "HTTP port", "default": "9000"}
+  ]
+}

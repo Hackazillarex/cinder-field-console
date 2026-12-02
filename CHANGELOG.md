@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.28 — 2026-12-02
+
+MIRRORCAST and PWRLVL9000 ports.
+
+### Added
+
+- **MIRRORCAST 1.0.0** — mDNS/SSDP cast and print discovery, bait
+  display/printer honeypot, and castjack for Chromecast, AirPlay, DIAL and
+  DLNA. UPnP description fetches run in parallel so busy-LAN scans finish in
+  seconds.
+- **PWRLVL9000 1.0.0** — browser pentest console on port 9000. The CINDER port
+  adds a per-run token for API/SSE calls, `lan`/`local` binding, and disables
+  the upstream unauthenticated root shell unless `allow_shell=yes` is chosen.
+- Payload groups now include both tools: MIRRORCAST under IoT/Devices and
+  PWRLVL9000 under Wireless.
+
 ## 0.6.27 — 2026-12-02
 
 IoTJACK memory fit.

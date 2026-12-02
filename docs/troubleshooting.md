@@ -174,6 +174,27 @@ The defensive baseline is a local JSON file under
 `/var/lib/cinder/bluetooth/baseline.json`. Saving it replaces the known set; use
 **Scan & compare** to mark devices that were not in that baseline as `NEW`.
 
+## Wi-Fi monitor mode
+
+The CardputerZero's built-in Wi-Fi is a BCM43439 on the Raspberry Pi CM0. It
+advertises `IBSS`, `managed`, `AP`, `P2P-client`, `P2P-GO` and `P2P-device`
+only, so the internal `wlan0` cannot enter monitor mode or inject frames.
+
+A supported USB Wi-Fi adapter is required. The verified image already loads the
+`rtl88XXau` driver. Plug the adapter into a host-mode USB port, then check:
+
+```sh
+lsusb
+iw dev
+iw phy
+sudo airmon-ng
+```
+
+Use the adapter's own interface (for example `wlan1`) in SCALPEL, SHARD or
+FTKRACK; do not put `wlan0` into monitor mode. If the adapter does not appear,
+check `dmesg` for the driver name and confirm the left USB switch is in HOST
+mode.
+
 ## IR receive shows nothing
 
 The CardputerZero has two LIRC nodes. `/dev/lirc0` is the **transmitter**;

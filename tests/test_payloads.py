@@ -83,7 +83,7 @@ def test_import_zip_rejects_unsafe_path(tmp_path):
 def test_new_pager_payloads_are_valid(tmp_path):
     store = PayloadStore(make_paths(tmp_path))
     by_id = {p.id: p for p in store.scan()}
-    for pid in ("gitgrep", "phonephreak", "iotjack"):
+    for pid in ("gitgrep", "phonephreak", "iotjack", "mirrorcast", "pwrlvl9000"):
         payload = by_id[pid]
         assert not payload.manifest_error, pid
         assert not payload.error, pid

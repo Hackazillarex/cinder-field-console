@@ -16,6 +16,8 @@ LED/display calls with the CINDER payload API.
 | GITGREP | `user/reconnaissance/gitgrep` 1.1.0 | Recon / OSINT | Active | `main.py` wrapper, loot redirected to the payload data directory, GitHub or local-folder target, optional history |
 | PHONEPHREAK | `user/reconnaissance/phonephreak` 1.0.0 | Recon / OSINT | Passive | `main.py` wrapper, loot redirected to the payload data directory, offline report only |
 | IoTJACK Recon | `user/interception/iotjack` 1.0.0 | IoT / Devices | Active | `main.py` wrapper, LAN fingerprint scan only; loot redirected to the payload data directory |
+| MIRRORCAST | `user/interception/mirrorcast` 1.0.0 | IoT / Devices | Active | `main.py` wrapper for scan/honeypot/castjack; loot redirected; SSDP description fetches parallelised so a busy LAN scan finishes in seconds |
+| PWRLVL9000 | `user/interception/pwrlvl9000` 1.0.0 | Wireless | Active | `main.py` wrapper, token-gated API/SSE, LAN or local bind, root shell disabled by default, loot redirected |
 
 ### GITGREP
 
@@ -60,6 +62,44 @@ actions are not wired into the CINDER UI. Results are written under:
 
 Arguments: `iface`, `profile` (`fast`/`full`) and `cidr` prefix (16–30).
 
+### MIRRORCAST
+
+mDNS/SSDP cast and print discovery, a bait display/printer honeypot, and a
+castjack action that pushes a media URL to Chromecast, AirPlay, DIAL or DLNA
+renderers.
+
+Arguments:
+
+- `mode` — `scan`, `honeypot`, `castjack` or `ifaces`.
+- `iface` — interface with an IPv4 address.
+- `seconds` — discovery time, or honeypot duration (`0` = until stopped).
+- `name` — honeypot display/printer name.
+- `url` — media URL for castjack.
+
+The CINDER port parallelises UPnP description fetches, so a busy LAN scan
+finishes in seconds rather than minutes.
+
+### PWRLVL9000
+
+Browser pentest console on port 9000. Open the token URL printed by the
+payload; the SPA stores the token for API and SSE calls.
+
+Arguments: `bind` (`lan`/`local`), `allow_shell` (`no`/`yes`) and `port`.
+
+## PWRLVL9000 safety adaptation
+
+The upstream server has no authentication and exposes a root shell on
+`/api/terminal`. The CINDER port changes that:
+
+- Every run generates a random token. Open the printed URL once:
+  `http://<device-ip>:9000/?token=...`. The SPA stores it and sends it on API
+  and SSE calls.
+- `bind=local` listens on `127.0.0.1` only; `bind=lan` listens on all
+  interfaces.
+- `allow_shell=no` (the default) disables the root shell endpoint.
+  `allow_shell=yes` re-enables it for operators who explicitly want it.
+- Loot and handshakes go to the payload data directory, not `/root/loot`.
+
 ## Not ported
 
 These upstream payloads are not included in this batch because they need
@@ -68,11 +108,9 @@ hardware or a policy model that CINDER does not currently expose:
 | Upstream payload | Reason |
 |---|---|
 | SCALPEL | Already implemented natively in CINDER's Wi-Fi target menu |
-| VENUS, EVILPORTAL | Require an AP/hostapd/captive-portal stack and credential capture, which CINDER's stated policy excludes |
-| MIRRORCAST | Pager-specific honeypot UI and cast/print capture path; not yet adapted |
-| PWRLVL9000 | Large browser web console tied to Pager display and capture helpers |
+| VENUS, EVILPORTAL | Require an AP/hostapd/captive-portal stack and credential capture |
 | KEYSMITH | GPLv3 engine; CINDER is MIT, so it needs a deliberate licensing decision |
-| SHARD, FTKRACK | Require a monitor-mode/injection adapter; the internal radio does not support it |
+| SHARD, FTKRACK | Require a monitor-mode/injection adapter; the internal radio does not support it. Supported once a USB adapter is attached |
 | NULLGATE | Unauthenticated RCE exploit against UniFi OS; outside CINDER's current safety policy |
 | ELRSJACK | Requires the Glytch Mesh Mod SX1262 hardware, which the CardputerZero does not have |
 

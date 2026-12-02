@@ -39,6 +39,8 @@ hardware evidence behind each **VERIFIED** row is in
 | GITGREP | ported engine + `curl` | VERIFIED | Local-folder scan and a public `octocat/Hello-World` repository scan completed on the device; reports written under payload data |
 | PHONEPHREAK | ported offline engine | VERIFIED | UK and US example numbers parsed and reported on the device with no network access |
 | IoTJACK Recon | ported LAN scan engine | VERIFIED | Loopback scan completed on the device; full LAN sweep is operator-run |
+| MIRRORCAST | ported mDNS/SSDP engine | VERIFIED | `ifaces` and a live LAN scan completed on the device; honeypot ran in the host lab |
+| PWRLVL9000 | ported web console + token gate | VERIFIED | Console served, API rejected without token, accepted with token, shell-disabled response confirmed on the device |
 | IR receive | `mode2 -H default` + RX `/dev/lirc*` | VERIFIED | RX is `/dev/lirc1`; 746 raw pulse/space lines captured from a remote |
 | IR send | `irsend` + lircd remotes | UNAVAILABLE | `/dev/lirc0` is the transmitter; lircd inactive and no remotes loaded |
 | USB inventory | `lsusb`, `lsblk` | VERIFIED | Root hub, Genesys hub and USB Ethernet adapter enumerated |
@@ -87,10 +89,12 @@ hardware evidence behind each **VERIFIED** row is in
    IMX219 probe fails.
 2. **IR send** needs a remote database and a running lircd; neither is present.
 3. **GPIO writes** are intentionally absent.
-4. **Internal Wi-Fi monitor mode** is unavailable: `wlan0` advertises
-   IBSS/managed/AP only. SCALPEL remains disabled until a monitor-capable USB
-   adapter is attached. Active SCALPEL sends scoped deauth frames and requires
-   the typed `SCALPEL` confirmation; it is not a background or automatic path.
+4. **Internal Wi-Fi monitor mode** is unavailable: the CM0's BCM43439 `wlan0`
+   advertises IBSS/managed/AP/P2P only. A monitor-capable USB adapter is
+   required; the verified kernel loads `rtl88XXau`. SCALPEL, SHARD and FTKRACK
+   must use the adapter interface, not `wlan0`. Active SCALPEL sends scoped
+   deauth frames and requires the typed `SCALPEL` confirmation; it is not a
+   background or automatic path.
 5. **Active network probes** were not sent during the hardware run; their
    code paths remain host-tested and scope-gated.
 6. **Full text entry and editor use** were not exhaustively exercised on the

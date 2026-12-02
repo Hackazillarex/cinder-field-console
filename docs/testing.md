@@ -340,6 +340,7 @@ updated card; see section 1.
 | Boot into Wi-Fi (cold boot) | UNVERIFIED | The setting is tested in the simulator; not yet observed across a reboot |
 | Active network probes | UNVERIFIED | Ping/TCP/HTTP/traceroute were not sent during the hardware run |
 | Bluetooth active recon | VERIFIED | `btmgmt find` returned BLE/BR-EDR addresses, type, RSSI and flags across repeated scans; discovery was stopped cleanly; no pairing was performed |
+| Ported Pager payloads | GITGREP, PHONEPHREAK, IoTJACK Recon, MIRRORCAST, PWRLVL9000 | VERIFIED | Engines run through the CINDER runner; GITGREP scanned a public repo, MIRRORCAST scanned the LAN, PWRLVL served a token-gated console with shell disabled |
 | IR send | UNAVAILABLE | lircd has no loaded remotes |
 | IR receive with a named remote | PARTIAL | Raw pulses were captured; no remote definition was decoded |
 | Audio record | UNVERIFIED | Capture device enumerated, microphone not recorded |

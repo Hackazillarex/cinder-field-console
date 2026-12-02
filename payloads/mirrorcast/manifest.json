@@ -1,0 +1,19 @@
+{
+  "id": "mirrorcast",
+  "name": "MIRRORCAST",
+  "version": "1.0.0",
+  "author": "sinXne0",
+  "description": "Cast/print discovery and honeypot. Scan mDNS/SSDP devices, run a bait display/printer, or castjack a media URL.",
+  "category": "iot",
+  "risk": "active",
+  "timeout": 300,
+  "entry": "main.py",
+  "requires": [],
+  "args": [
+    {"name": "mode", "label": "Mode (scan/honeypot/castjack/ifaces)", "default": "scan"},
+    {"name": "iface", "label": "Interface", "default": "wlan0"},
+    {"name": "seconds", "label": "Seconds (0 = honeypot until stopped)", "default": "30"},
+    {"name": "name", "label": "Honeypot name", "default": "Living Room TV"},
+    {"name": "url", "label": "Castjack media URL (blank for scan/honeypot)", "default": ""}
+  ]
+}
