@@ -147,7 +147,7 @@ def _scope() -> tuple[bool, list[str]]:
 def scope_check(target: str) -> bool:
     enabled, allow = _scope()
     if not enabled:
-        return False
+        return True
     try:
         ip = ipaddress.ip_address(target)
     except ValueError:

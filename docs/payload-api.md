@@ -127,7 +127,9 @@ confirmation and scope policy as network helpers, and requires a `target`.
 ### Network helpers (active)
 
 All of these raise `api.ActiveDenied` in dry-run or without confirmation, and
-`api.ScopeError` when the target is outside scope.
+`api.ScopeError` when the target is outside scope. If the operator turns scope
+enforcement off in Settings, `scope_check()` passes and `require_scope()` does
+not raise, but confirmation is still required.
 
 | Function | Purpose |
 |---|---|

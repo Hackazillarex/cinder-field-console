@@ -121,8 +121,10 @@ and require explicit confirmation before they can transmit.
 ## 4. First run
 
 1. Home shows the module grid and a safety banner.
-2. Open **Settings** and review **Scope allowlist**. The default allows RFC1918
-   IPv4 ranges only.
+2. Open **Settings** and review **Scope enforcement** and **Scope allowlist**.
+   Enforcement is on by default and the allowlist covers RFC1918 IPv4 ranges
+   only. Turning enforcement off still requires confirmation for active
+   actions.
 3. Open **Help / Recovery → Run diagnostics** to confirm the framebuffer,
    keyboard node, tools and storage.
 4. Open **Payloads → Payload self-test → Dry run**. It should pass without

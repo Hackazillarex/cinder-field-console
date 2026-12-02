@@ -45,7 +45,7 @@ class ScopeGuard:
         if not target:
             return Decision(False, "no target given")
         if not self.enabled:
-            return Decision(False, "scope enforcement is disabled in this build; active actions are blocked")
+            return Decision(True, "scope enforcement is off; operator confirmation still required")
         # IP literal
         try:
             ip = ipaddress.ip_address(target)

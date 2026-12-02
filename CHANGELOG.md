@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.23 — 2026-12-02
+
+Scope enforcement toggle.
+
+### Added
+
+- **Settings → Scope enforcement** shows `on`/`off` and toggles immediately.
+  The choice persists in `settings.json`, updates the live `ScopeGuard`, the
+  home status strip (`scope on` / `scope off`) and the payload SDK's
+  `CINDER_SCOPE_JSON`.
+- Turning enforcement off allows any non-empty target, but active actions
+  still require explicit confirmation. Turning it on restores the allowlist.
+- A test covers the toggle, persistence, live guard update and confirmation
+  path.
+
 ## 0.6.22 — 2026-12-02
 
 Bluetooth active recon and defensive posture.

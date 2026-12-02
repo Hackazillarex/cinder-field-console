@@ -105,8 +105,9 @@ class HomeScreen(Screen):
         c.text((theme.WIDTH - theme.PAD, theme.CONTENT_TOP + 2),
                self.app.paths.app.name.upper() if self.app.paths.app.name else "CINDER",
                theme.SMALL_FONT, theme.TEXT_FAINT, anchor="ra")
+        scope_state = "scope on" if self.app.scope.enabled else "scope off"
         line2 = (f"BAT {self.app.battery_text() or '--'}     "
-                 f"{self.app.storage_text()}     scope on")
+                 f"{self.app.storage_text()}     {scope_state}")
         c.text((theme.PAD, theme.CONTENT_TOP + 14),
                c.fit(line2, theme.WIDTH - 2 * theme.PAD, theme.SMALL_FONT),
                theme.SMALL_FONT, theme.TEXT_DIM)

@@ -208,12 +208,13 @@ Static check:
 # All checks passed!
 ```
 
-### What the 97 tests cover
+### What the 108 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
 | `tests/test_keys.py` | 4 | Linux keycodes, Shift/Sym characters, modifier handling |
-| `tests/test_scope.py` | 5 | In-scope/out-of-scope IPs, invalid targets, explicit hosts, disabled-scope fail-closed |
+| `tests/test_scope.py` | 6 | In-scope/out-of-scope IPs, invalid targets, explicit hosts, disabled-scope allow-with-confirmation, persisted Settings toggle |
+| `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
 | `tests/test_payloads.py` | 6 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import |
 | `tests/test_runner.py` | 5 | Dry-run self-test, active denial in dry-run, unconfirmed active payload refusal, missing entry reporting, target context propagation |
 | `tests/test_interaction.py` | 5 | One-shot search prompt, active confirmation, out-of-scope block, active payload confirmation before starting, prompt max-length regression |

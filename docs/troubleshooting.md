@@ -221,10 +221,15 @@ not work around this with `gpioset` on a live board.
 
 ## An active action is blocked by scope
 
-This is expected. Add the target's network to **Settings → Scope allowlist**
-(for example `192.168.1.0/24`), then retry. CINDER resolves hostnames and
-re-checks the resolved address, so a name that resolves off-scope is also
-blocked.
+This is expected while scope enforcement is on. Add the target's network to
+**Settings → Scope allowlist** (for example `192.168.1.0/24`), then retry.
+CINDER resolves hostnames and re-checks the resolved address, so a name that
+resolves off-scope is also blocked.
+
+To allow any target, open **Settings → Scope enforcement** and toggle it off.
+The home status strip shows `scope off`, every active action still requires
+confirmation, and turning enforcement back on restores the allowlist
+immediately. The setting persists across restarts.
 
 ## No space left
 

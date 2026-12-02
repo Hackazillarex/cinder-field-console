@@ -29,6 +29,7 @@ class SettingsScreen(ListScreen):
             MenuItem("Reduced motion", _onoff(s.reduced_motion), status="available", icon="settings"),
             MenuItem("Start screen", s.start_screen, status="available", icon="wifi"),
             MenuItem("Update URL", s.update_url or "not set", status="available", icon="net"),
+            MenuItem("Scope enforcement", _onoff(s.scope_enabled), status="available", icon="shield"),
             MenuItem("Scope allowlist", f"{len(s.scope_allow)} entries", status="available", icon="shield"),
             MenuItem("Payload timeout", f"{s.payload_timeout_default}s", status="available", icon="code"),
             MenuItem("Payload memory", f"{s.payload_memory_mb} MiB", status="available", icon="code"),
@@ -61,6 +62,10 @@ class SettingsScreen(ListScreen):
         elif item.label == "Update URL":
             self.app.prompt("Update URL", "HTTPS base URL of the release feed",
                             s.update_url, self._set_update_url, max_len=200)
+        elif item.label == "Scope enforcement":
+            s.scope_enabled = not s.scope_enabled
+            self._apply()
+            self.app.toast("scope ON" if s.scope_enabled else "scope OFF")
         elif item.label == "Scope allowlist":
             self.app.prompt("Scope allowlist", "Comma-separated CIDR or hosts",
                             ", ".join(s.scope_allow), self._set_allow, max_len=300)
@@ -126,11 +131,12 @@ class SettingsScreen(ListScreen):
 
     def _apply(self) -> None:
         save_settings(self.app.paths, self.app.settings)
-        self.app.scope = ScopeGuard(True, self.app.settings.scope_allow)
+        self.app.scope = ScopeGuard(self.app.settings.scope_enabled,
+                                    self.app.settings.scope_allow)
         self.app._apply_accent()
         self.app.log.event("settings", "changed", **{
             k: getattr(self.app.settings, k)
-            for k in ("accent", "show_clock",
+            for k in ("accent", "show_clock", "scope_enabled",
                       "payload_timeout_default", "payload_memory_mb", "log_retention_days")
         })
         self._build()

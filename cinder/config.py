@@ -83,6 +83,7 @@ class Settings:
     update_url: str = "https://sinXne0.github.io/cinder-field-console"  # OTA feed
     payload_timeout_default: int = 60
     payload_memory_mb: int = 256
+    scope_enabled: bool = True
     scope_allow: list[str] = field(default_factory=lambda: ["192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12"])
     log_retention_days: int = 30
     first_run: bool = True

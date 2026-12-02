@@ -48,7 +48,7 @@ class PayloadRunner:
             "CINDER_DRY_RUN": "1" if dry_run else "0",
             "CINDER_ALLOW_ACTIVE": "1" if (allow_active and not dry_run) else "0",
             "CINDER_SCOPE_JSON": json.dumps({
-                "enabled": True,
+                "enabled": self.settings.scope_enabled,
                 "allow": self.settings.scope_allow,
             }),
             "CINDER_DATA_DIR": str(data),

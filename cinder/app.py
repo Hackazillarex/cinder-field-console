@@ -36,7 +36,7 @@ class App:
         self.settings = load_settings(self.paths)
         self.log = SessionLog(self.paths.logs, self.settings.log_retention_days)
         self.log.purge_old()
-        self.scope = ScopeGuard(True, self.settings.scope_allow)
+        self.scope = ScopeGuard(self.settings.scope_enabled, self.settings.scope_allow)
         self.fonts = FontBook(self.paths.app)
         self.canvas = Canvas(self.fonts)
         self.display = Display(sim=sim, snapshot=snapshot)

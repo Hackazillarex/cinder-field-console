@@ -37,7 +37,8 @@ WiFi Pineapple Pager or with any prior DarkCard build.
   timeouts, memory limits, cancellation and local logs.
 - Over-the-air updates from a self-hosted release feed (see below).
 - Passive by default. Anything that transmits or changes hardware is labelled
-  `ACTIVE`, requires explicit confirmation, and must pass the scope allowlist.
+  `ACTIVE` and requires explicit confirmation. Scope enforcement is on by
+  default and can be toggled in Settings, but confirmation is always required.
   SCALPEL active mode additionally requires typing `SCALPEL`.
 - Local-only logs. No telemetry, no cloud, no credential capture, jamming,
   injection, persistence or exfiltration helpers.
