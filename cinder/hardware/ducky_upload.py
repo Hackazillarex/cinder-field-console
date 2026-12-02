@@ -306,7 +306,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         paths = getattr(self.server, "paths", None)
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path in ("/", "/index.html"):
+        hosted = {
+            "/darkseclabz.sh": "prank/darkseclabz.sh",
+            "/network-inventory.sh": "network-inventory.sh",
+        }
+        if parsed.path in hosted and paths is not None:
+            path = paths.app / "assets" / "badusb" / hosted[parsed.path]
+            try:
+                self._send(200, path.read_text(encoding="utf-8"),
+                           "text/x-shellscript; charset=utf-8")
+            except OSError:
+                self._send(404, "not found", "text/plain; charset=utf-8")
+        elif parsed.path in ("/", "/index.html"):
             self._send(200, HTML)
         elif parsed.path == "/status":
             webhook = get_webhook(paths) if paths else ""

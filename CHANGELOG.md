@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.17 — 2026-12-02
+
+LAN-hosted DuckyScript delivery.
+
+### Fixed
+
+- Hosted prank and network-inventory payloads now fetch from the Cardputer's
+  own `:8081` server (`http://192.168.1.244:8081/...`) instead of GitHub Pages,
+  avoiding proxy/transport failures on the target.
+- Opening BadUSB starts the local upload/script server automatically.
+- The server serves only `darkseclabz.sh` and `network-inventory.sh` as static
+  scripts.
+
 ## 0.6.16 — 2026-12-02
 
 Harden hosted DuckyScript downloads.

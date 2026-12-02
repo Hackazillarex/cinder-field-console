@@ -24,6 +24,11 @@ class BadUSBScreen(ListScreen):
     subtitle = "Right USB-C in SLAVE mode. CPython DuckyScript interpreter."
 
     def on_enter(self) -> None:
+        if not ducky_upload.running():
+            try:
+                ducky_upload.start(self.app.paths)
+            except OSError:
+                pass
         self.refresh()
 
     def refresh(self) -> None:

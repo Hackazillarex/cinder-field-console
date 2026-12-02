@@ -336,6 +336,11 @@ class App:
 
     def shutdown(self) -> None:
         try:
+            from .hardware import ducky_upload
+            ducky_upload.stop()
+        except Exception:
+            pass
+        try:
             self.input.close()
         except Exception:
             pass
