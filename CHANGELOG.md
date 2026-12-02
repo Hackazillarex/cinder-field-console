@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.35 — 2026-12-02
+
+ZeroDesk in the SD image.
+
+### Added
+
+- The image now carries the ZeroDesk 0.4.3 CP0 package under
+  `/opt/cinder/assets/zerodesk/` and a first-boot
+  `cinder-zerodesk-install.service`. It installs the package, enables
+  `zerodesk-cp0.service`, and leaves a marker so it only runs once.
+- The CINDER ZeroDesk module remains the status/start/stop/log/update path.
+
 ## 0.6.34 — 2026-12-02
 
 ZeroDesk module and Recon polish.

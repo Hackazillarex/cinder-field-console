@@ -1,0 +1,14 @@
+[Unit]
+Description=Install ZeroDesk for CP0 on first boot
+After=local-fs.target
+ConditionPathExists=!/var/lib/cinder/.zerodesk-installed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dpkg -i /opt/cinder/assets/zerodesk/zerodesk-cp0_0.4.3-1+full_arm64.deb
+ExecStartPost=/usr/bin/systemctl enable --now zerodesk-cp0.service
+ExecStartPost=/usr/bin/touch /var/lib/cinder/.zerodesk-installed
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
