@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.4 — 2026-12-02
+
+Correct Sym layer keycaps.
+
+### Fixed
+
+- **Sym+B now produces `.`.** The hand-built symbol table did not match the
+  printed blue keycap legends. The full 32-symbol map is corrected:
+  - QWERTY row: ``~ ` _ - + = [ ] { }``
+  - home row: `; : , " < > \ |`
+  - bottom row: `' . / ?`
+  This also fixes the Help screen's Sym legend and adds keycap regression
+  tests.
+
 ## 0.5.3 — 2026-12-02
 
 Clean handshake export names.

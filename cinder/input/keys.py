@@ -77,20 +77,21 @@ BASE_SCAN = {
     67: "sym", 73: "tab",
 }
 
-# CINDER's symbol layer.  It covers the full ASCII punctuation set across the
-# same keys, independent of the vendor keymap.
+# CINDER's symbol layer, matched to the blue legends printed on the
+# CardputerZero keycaps.  The driver also emits its own symbol keycodes, but
+# this matrix map keeps the meaning attached to the physical key even when the
+# vendor keymap changes.
 SYM_SCAN = {
-    # number row
+    # number row: ! @ # $ % ^ & * ( )
     68: "!", 0: "@", 1: "#", 2: "$", 3: "%", 4: "^", 5: "&", 6: "*", 7: "(",
     8: ")",
     # q w e r t y u i o p
-    16: "[", 17: "]", 18: "{", 19: "}", 20: "<", 21: ">", 22: "/", 23: "\\",
-    24: "|", 25: "?",
+    16: "~", 17: "`", 18: "_", 19: "-", 20: "+", 21: "=", 22: "[", 23: "]",
+    24: "{", 25: "}",
     # a s d f g h j k l
-    32: ";", 33: ":", 34: "'", 35: '"', 36: "`", 37: "~", 38: "_", 39: "+",
-    40: "=",
-    # z x c v b n m
-    50: "-", 51: ",", 52: ".", 53: "|", 54: "?", 55: "!", 56: "@",
+    32: ";", 33: ":", 34: ",", 36: '"', 37: "<", 38: ">", 39: "\\", 40: "|",
+    # v b n m
+    53: "'", 54: ".", 55: "/", 56: "?",
 }
 
 # The CardputerZero prints the arrow glyphs on Z/X/C/F and only emits real

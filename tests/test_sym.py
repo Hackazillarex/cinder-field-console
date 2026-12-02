@@ -28,6 +28,22 @@ def test_number_row_is_shifted_punctuation():
     ]
 
 
+def test_symbols_match_the_printed_keycaps():
+    # QWERTY row.
+    assert [symbol_for_scan(scan) for scan in range(16, 26)] == [
+        "~", "`", "_", "-", "+", "=", "[", "]", "{", "}",
+    ]
+    # Home row.
+    assert [symbol_for_scan(scan) for scan in (32, 33, 34, 36, 37, 38, 39, 40)] == [
+        ";", ":", ",", '"', "<", ">", "\\", "|",
+    ]
+    # Bottom row.
+    assert symbol_for_scan(53) == "'"
+    assert symbol_for_scan(54) == "."
+    assert symbol_for_scan(55) == "/"
+    assert symbol_for_scan(56) == "?"
+
+
 def test_tap_arms_one_shot_and_is_spent_on_key_release():
     sym = SymLayer()
     sym.handle(1, 0.00)
