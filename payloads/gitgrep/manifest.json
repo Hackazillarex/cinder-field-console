@@ -1,0 +1,16 @@
+{
+  "id": "gitgrep",
+  "name": "GITGREP",
+  "version": "1.1.0",
+  "author": "sinXne0",
+  "description": "Read-only GitHub/git secret hunter. Finds committed keys, masks them and writes a local report.",
+  "category": "recon",
+  "risk": "active",
+  "timeout": 300,
+  "entry": "main.py",
+  "requires": ["curl"],
+  "args": [
+    {"name": "query", "label": "GitHub user/org/repo, URL or local path", "default": ""},
+    {"name": "history", "label": "Scan git history too? yes/no", "default": "no"}
+  ]
+}

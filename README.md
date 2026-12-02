@@ -35,7 +35,11 @@ WiFi Pineapple Pager or with any prior DarkCard build.
 - A **BadUSB / Ducky** section in Payloads with a CPython DuckyScript
   interpreter, editable user scripts and a USB HID keyboard gadget.
 - A small Python payload runtime with manifests, a documented SDK, dry-run,
-  timeouts, memory limits, cancellation and local logs.
+  timeouts, memory limits, cancellation and local logs. Payloads are grouped
+  by workflow: Wireless, Recon/OSINT, Network, IoT, Hardware and System.
+- Ported Pager tools: **GITGREP**, **PHONEPHREAK** and **IoTJACK Recon**, with
+  loot kept in the payload's private data directory. See
+  [docs/ported-payloads.md](docs/ported-payloads.md).
 - Over-the-air updates from a self-hosted release feed (see below).
 - Passive by default. Anything that transmits or changes hardware is labelled
   `ACTIVE` and requires explicit confirmation. Scope enforcement is on by

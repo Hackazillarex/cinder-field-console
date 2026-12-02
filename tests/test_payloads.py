@@ -80,6 +80,43 @@ def test_import_zip_rejects_unsafe_path(tmp_path):
     assert not (tmp_path / "data" / "payloads" / "evil").exists()
 
 
+def test_new_pager_payloads_are_valid(tmp_path):
+    store = PayloadStore(make_paths(tmp_path))
+    by_id = {p.id: p for p in store.scan()}
+    for pid in ("gitgrep", "phonephreak", "iotjack"):
+        payload = by_id[pid]
+        assert not payload.manifest_error, pid
+        assert not payload.error, pid
+        assert payload.category
+        assert payload.args
+
+
+def test_payloads_screen_groups_by_workflow(tmp_path):
+    from cinder.app import App
+    from cinder.screens.home import HomeScreen
+    from cinder.screens.payloads import PayloadGroupScreen, PayloadsScreen
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        app.replace_root(HomeScreen(app))
+        screen = PayloadsScreen(app)
+        app.push(screen)
+        labels = [item.label for item in screen.all_items]
+        assert labels[0] == "BadUSB / Ducky scripts"
+        assert "Wireless" in labels
+        assert "Recon / OSINT" in labels
+        assert "IoT / Devices" in labels
+        group = next(item for item in screen.all_items if item.label == "Recon / OSINT")
+        assert group.detail.startswith("2 ")
+        screen.on_activate(group)
+        assert isinstance(app.screen, PayloadGroupScreen)
+        names = [item.label for item in app.screen.all_items]
+        assert "GITGREP" in names
+        assert "PHONEPHREAK" in names
+    finally:
+        app.shutdown()
+
+
 def test_import_valid_directory(tmp_path):
     src = tmp_path / "good"
     src.mkdir()

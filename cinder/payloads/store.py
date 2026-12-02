@@ -42,6 +42,10 @@ class Payload:
         return str(self.manifest.get("description", ""))
 
     @property
+    def category(self) -> str:
+        return str(self.manifest.get("category", "custom")).strip().lower()
+
+    @property
     def version(self) -> str:
         return str(self.manifest.get("version", "0.0.0"))
 

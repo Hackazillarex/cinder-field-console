@@ -1,0 +1,17 @@
+{
+  "id": "iotjack",
+  "name": "IoTJACK Recon",
+  "version": "1.0.0",
+  "author": "sinXne0",
+  "description": "Scan the local LAN and fingerprint Kasa, MQTT, routers, cameras, printers and web devices. Read-only.",
+  "category": "iot",
+  "risk": "active",
+  "timeout": 180,
+  "entry": "main.py",
+  "requires": [],
+  "args": [
+    {"name": "iface", "label": "Interface", "default": "wlan0"},
+    {"name": "profile", "label": "Scan profile (fast/full)", "default": "fast"},
+    {"name": "cidr", "label": "CIDR prefix (24 = /24)", "default": "24"}
+  ]
+}

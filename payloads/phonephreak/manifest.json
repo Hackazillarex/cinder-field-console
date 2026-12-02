@@ -1,0 +1,15 @@
+{
+  "id": "phonephreak",
+  "name": "PHONEPHREAK",
+  "version": "1.0.0",
+  "author": "sinXne0",
+  "description": "Offline phone-number OSINT: E.164, country, timezone, line type and investigation links.",
+  "category": "osint",
+  "risk": "passive",
+  "timeout": 30,
+  "entry": "main.py",
+  "requires": [],
+  "args": [
+    {"name": "number", "label": "Phone number in any format", "default": ""}
+  ]
+}

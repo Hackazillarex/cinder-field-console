@@ -14,6 +14,45 @@ from .base import ListScreen, TextScreen
 from .dialogs import EditorScreen, OutputScreen
 
 
+GROUPS = [
+    ("wireless", "Wireless", "wifi", {"wifi", "wireless", "bluetooth"}),
+    ("recon", "Recon / OSINT", "net", {"recon", "osint"}),
+    ("network", "Network", "net", {"network"}),
+    ("iot", "IoT / Devices", "usb", {"iot"}),
+    ("hardware", "Hardware", "gpio", {"gpio", "ir", "usb"}),
+    ("system", "System / Diagnostics", "shield", {"system", "diagnostics"}),
+    ("custom", "Custom", "code", {"custom", ""}),
+    ("other", "Other", "code", set()),
+]
+
+
+def group_for(category: str) -> tuple[str, str, str]:
+    category = (category or "").strip().lower()
+    for key, title, icon, members in GROUPS:
+        if key == "other" or category in members:
+            return key, title, icon
+    return "other", "Other", "code"
+
+
+def payload_item(payload: Payload, sim: bool = False) -> MenuItem:
+    missing = missing_requirements(payload, sim)
+    status = "available"
+    reason = ""
+    detail = f"{payload.risk} v{payload.version}"
+    if payload.manifest_error:
+        status, reason = "error", "bad manifest"
+    elif payload.error:
+        status, reason = "error", payload.error
+    elif missing:
+        status, reason = "unavailable", "missing " + ",".join(missing)
+    return MenuItem(
+        payload.name, detail if not missing else reason,
+        status=status, icon="code", data=payload,
+        enabled=not payload.manifest_error and not payload.error,
+        reason=reason,
+    )
+
+
 def missing_requirements(payload: Payload, sim: bool = False) -> list[str]:
     if sim:
         # The simulator has no target tools installed; requirement checks are
@@ -29,7 +68,7 @@ def missing_requirements(payload: Payload, sim: bool = False) -> list[str]:
 class PayloadsScreen(ListScreen):
     title = "Python Payloads"
     breadcrumb = "Payloads"
-    subtitle = "Local scripts with manifests, dry-run, limits and logs."
+    subtitle = "Grouped by workflow: wireless, recon, network, IoT and system."
 
     def __init__(self, app):
         super().__init__(app)
@@ -42,27 +81,24 @@ class PayloadsScreen(ListScreen):
     def refresh(self) -> None:
         self.payloads = self.store.scan()
         scripts = badusb.script_files(self.app.paths)
+        grouped: dict[str, list[Payload]] = {}
+        for payload in self.payloads:
+            key, _title, _icon = group_for(payload.category)
+            grouped.setdefault(key, []).append(payload)
         items = [
             MenuItem("BadUSB / Ducky scripts", f"{len(scripts)} scripts",
                      status="available", icon="usb", data={"badusb": True}),
         ]
-        for payload in self.payloads:
-            missing = missing_requirements(payload, self.app.sim)
-            status = "available"
-            reason = ""
-            detail = f"{payload.risk} v{payload.version}"
-            if payload.manifest_error:
-                status, reason = "error", "bad manifest"
-            elif payload.error:
-                status, reason = "error", payload.error
-            elif missing:
-                status, reason = "unavailable", "missing " + ",".join(missing)
-            items.append(MenuItem(
-                payload.name, detail if not missing else reason,
-                status=status, icon="code", data=payload,
-                enabled=not payload.manifest_error and not payload.error,
-                reason=reason,
-            ))
+        for key, title, icon, _members in GROUPS:
+            rows = grouped.get(key)
+            if not rows:
+                continue
+            active = sum(1 for payload in rows if payload.risk == "active")
+            detail = f"{len(rows)} payloads"
+            if active:
+                detail = f"{len(rows)} ({active} active)"
+            items.append(MenuItem(title, detail, status="available", icon=icon,
+                                  data={"group": key, "title": title, "payloads": rows}))
         self.set_items(items, keep=True)
 
     def hints(self):
@@ -98,6 +134,28 @@ class PayloadsScreen(ListScreen):
             from .badusb import BadUSBScreen
             self.app.push(BadUSBScreen(self.app))
             return
+        if isinstance(item.data, dict) and item.data.get("group"):
+            self.app.push(PayloadGroupScreen(
+                self.app, self.store, item.data["title"], item.data["payloads"]))
+            return
+        self.app.push(PayloadDetailScreen(self.app, self.store, item.data))
+
+
+class PayloadGroupScreen(ListScreen):
+    """One payload category, keeping the top level short."""
+
+    key_hints = [("up/down", "Move"), ("enter", "Open"), ("esc", "Back")]
+
+    def __init__(self, app, store: PayloadStore, title: str, rows: list[Payload]):
+        super().__init__(app)
+        self.store = store
+        self.title = title
+        self.breadcrumb = f"Payloads / {title}"
+        self.subtitle = f"{len(rows)} payloads in this group."
+        self.rows = rows
+        self.set_items([payload_item(p, app.sim) for p in rows], keep=False)
+
+    def on_activate(self, item: MenuItem) -> None:
         self.app.push(PayloadDetailScreen(self.app, self.store, item.data))
 
 

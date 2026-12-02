@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.25 — 2026-12-02
+
+Ported Pager payloads and a grouped Payloads module.
+
+### Added
+
+- **GITGREP 1.1.0** — read-only GitHub/git secret hunter with masked reports,
+  local-folder, remote-repo and optional git-history modes.
+- **PHONEPHREAK 1.0.0** — offline phone-number OSINT: E.164, country,
+  timezone, line type, format variants and investigation links.
+- **IoTJACK Recon 1.0.0** — threaded LAN sweep and IoT protocol fingerprinting
+  (Kasa, MQTT, routers, cameras, printers and web devices).
+- Payloads are grouped into Wireless, Recon/OSINT, Network, IoT, Hardware,
+  System/Diagnostics, Custom and Other. Pager engines and their MIT licence
+  live with each payload; CINDER wrappers keep loot in the payload data
+  directory.
+
+### Notes
+
+- IoTJACK exposes discovery and fingerprinting only. The upstream credential,
+  relay, MQTT-publish, NAT-mapping and printer-display actions are not wired
+  into CINDER.
+- VENUS, EVILPORTAL, MIRRORCAST, PWRLVL9000, KEYSMITH, SHARD, NULLGATE,
+  ELRSJACK and FTKRACK need AP, monitor-mode or special hardware, carry a
+  different licence, or fall outside the current safety policy. See
+  `docs/ported-payloads.md`.
+
 ## 0.6.24 — 2026-12-02
 
 Terminal module and full Kali shell startup.

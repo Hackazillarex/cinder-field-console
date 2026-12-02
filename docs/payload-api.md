@@ -58,6 +58,25 @@ User payloads live in `/var/lib/cinder/payloads` on a device, or
 the operator to confirm before every active run, and the SDK refuses active
 helpers in dry-run or without that confirmation.
 
+## Payload groups
+
+The Payloads browser groups payloads by their manifest `category`:
+
+| Group | Categories |
+|---|---|
+| Wireless | `wifi`, `wireless`, `bluetooth` |
+| Recon / OSINT | `recon`, `osint` |
+| Network | `network` |
+| IoT / Devices | `iot` |
+| Hardware | `gpio`, `ir`, `usb` |
+| System / Diagnostics | `system`, `diagnostics` |
+| Custom | `custom` or missing |
+| Other | anything unrecognised |
+
+Active payloads are labelled in the group detail. See
+[ported-payloads.md](ported-payloads.md) for the Pager tools included in this
+release.
+
 ## Runtime environment
 
 The runner sets:
