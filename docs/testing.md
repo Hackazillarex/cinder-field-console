@@ -198,7 +198,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **82 passed, 0 failed**.
+Result: **83 passed, 0 failed**.
 
 Static check:
 
@@ -207,7 +207,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 82 tests cover
+### What the 83 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -221,7 +221,7 @@ Static check:
 | `tests/test_wifi_scan.py` | 5 | `iw scan` beacon parsing, security classification, signal mapping, OUI lookup, scanner liveness |
 | `tests/test_scalpel.py` | 8 | WPA/WPA2 security gate, `airmon-ng` parsing, scoped `airodump-ng`/`aireplay-ng` commands, monitor detection, handshake detection, typed `SCALPEL` authorization, simulator screens |
 | `tests/test_wifi_target.py` | 6 | scan/saved target conversion, WiFi payload filtering, live-scan/saved-target navigation, target menu, target context in the SDK |
-| `tests/test_update.py` | 4 | OTA version ordering, checksum verification, manifest validation, artifact-name safety |
+| `tests/test_update.py` | 5 | Default OTA feed, version ordering, checksum verification, manifest validation, artifact-name safety |
 | `tests/test_ui.py` | 22 | Every module constructs and renders at 320×170, home navigation, help, updates, capability/recovery screens, live-scan screen, Wi-Fi-first boot |
 
 The tests do not require `/dev/fb0`, `/dev/input`, root, a radio or a network

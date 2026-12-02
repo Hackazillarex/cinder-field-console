@@ -10,7 +10,7 @@ WiFi Pineapple Pager or with any prior DarkCard build.
 > 320×170 panel, the TCA8418 keyboard (Z/X/C/F arrows without Fn, plus a Sym
 > symbol layer), Wi-Fi (cached + continuous live scan), Bluetooth, IR receive,
 > audio playback, battery, RTC, USB, GPIO/I²C, logs and the payload dry run
-> were exercised on the device. The 0.5.0 target-payload flow is host-tested.
+> were exercised on the device. The 0.5.x target-payload flow is host-tested.
 > Camera capture is unavailable on this image/unit, and IR send needs a lircd
 > remote database. See [docs/compatibility.md](docs/compatibility.md) and
 > [docs/testing.md](docs/testing.md) for exactly what was and was not tested.
@@ -105,11 +105,8 @@ you prefer to host them somewhere else:
 - `cinder-<version>-source.tar.gz` — the application source
 - `cinder-<version>-source.tar.gz.sha256` — checksum
 
-On the device set **Settings → Update URL** to:
-
-```text
-https://sinXne0.github.io/cinder-field-console
-```
+New installs default to that feed. To use a different feed, set
+**Settings → Update URL** to its directory URL.
 
 **Update the device**
 

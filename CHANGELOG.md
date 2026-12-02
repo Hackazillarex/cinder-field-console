@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.1 — 2026-12-01
+
+OTA enabled out of the box.
+
+### Changed
+
+- **Default update feed.** New settings and devices default to
+  `https://sinXne0.github.io/cinder-field-console`, so **System → Updates**
+  works without manually setting the Update URL.
+- `tools/publish-ota.sh` publishes the current release to the `gh-pages`
+  branch and prints the live feed URL.
+
 ## 0.5.0 — 2026-12-01
 
 Target-aware Wi-Fi payloads and SCALPEL.

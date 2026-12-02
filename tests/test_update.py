@@ -6,7 +6,12 @@ import hashlib
 
 import pytest
 
+from cinder.config import Settings
 from cinder.hardware import update
+
+
+def test_default_feed_is_configured():
+    assert Settings().update_url == "https://sinXne0.github.io/cinder-field-console"
 
 
 def test_version_ordering():
