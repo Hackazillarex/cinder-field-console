@@ -25,6 +25,7 @@ hardware evidence behind each **VERIFIED** row is in
 | Wi-Fi live rescan | `nmcli dev wifi rescan` | UNVERIFIED | **ACTIVE**, confirmed, scope-gated; shell scan worked, menu action not run |
 | Wi-Fi continuous scan | `iw dev wlan0 scan` loop | VERIFIED | Beacon parser and scan loop exercised on device (§1.6); on-panel list view not yet observed |
 | Wi-Fi link diagnostics | `iw dev link/info`, `nmcli dev show` | VERIFIED | Link and address read from the connected `wlan0` |
+| Recon (AP/client/probe) | raw `AF_PACKET` monitor capture + `iw` channel hop | READY | Parser, scanner, cached AP mode, export and UI are tested; live capture awaits the AWUS036ACS monitor adapter |
 | Monitor capability | `iw dev` + `iw phy info` | VERIFIED | Internal `wlan0` reports IBSS/managed/AP only; SCALPEL requires a monitor-capable adapter |
 | SCALPEL capture | `airmon-ng`, `airodump-ng`, `aireplay-ng`, `wpapcap2john` | UNVERIFIED | Command construction, gating and typed authorization are host-tested; no hardware capture was run because this unit has no monitor interface |
 | Wi-Fi target payloads | live/saved scan → target menu → payloads | READY | Target context, manifest filtering, `CINDER_TARGET` and the native SCALPEL action are host-tested; on-panel flow not yet observed |

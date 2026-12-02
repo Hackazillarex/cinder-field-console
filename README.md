@@ -20,8 +20,9 @@ WiFi Pineapple Pager or with any prior DarkCard build.
 ## What it is
 
 - A 320×170 framebuffer UI written in Python. No X, no Wayland, no desktop.
-- A module grid: Wi-Fi recon (live scan → target → payloads), Bluetooth
-  (active BLE/Classic recon, defensive adapter posture, paired inventory and
+- A module grid: Wi-Fi scan (live scan → target → payloads), **Recon**
+  (passive AP/client/probe mapping with a monitor adapter), Bluetooth (active
+  BLE/Classic recon, defensive adapter posture, paired inventory and
   new-device baseline), network utilities, Python payloads, IR, USB/serial,
   GPIO, camera/audio, logs, system, settings and recovery.
 - A **Kali Linux terminal** PTY, running as the `kali` user with the normal
@@ -144,6 +145,25 @@ payloads and logs survive an update.
 - [docs/testing.md](docs/testing.md) — test evidence and limitations.
 - [docs/troubleshooting.md](docs/troubleshooting.md) — common failures.
 - [CHANGELOG.md](CHANGELOG.md) — release history.
+
+## Recon
+
+**Recon** is the Pager-style passive view. It listens on a monitor-capable USB
+adapter, hops 2.4/5 GHz channels, and builds:
+
+- Access points: SSID, BSSID, vendor, channel, signal, security, frame and
+  beacon counts, first/last seen.
+- Clients: MAC, vendor, randomized-address flag, signal, channel, associated
+  AP/SSID, frame and probe counts.
+- Probe requests: every SSID clients ask for, with the clients that requested
+  it.
+- A live packets-per-second graph and JSON export.
+
+It does not transmit probes, deauth or data. Without a monitor adapter,
+**Cached AP snapshot** loads the existing NetworkManager scan into the same
+AP-only view. **Start live recon** creates a monitor interface with `airmon-ng`
+when needed and restores it on stop. The internal `wlan0` cannot monitor; the
+Alfa AWUS036ACS (RTL8811AU) is supported by the image's `rtl88XXau` driver.
 
 ## SCALPEL
 

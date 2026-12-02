@@ -54,6 +54,7 @@ class App:
         self._last_rf = 0.0
         self._last_clock = 0.0
         self.caps: dict[str, Capability] = {}
+        self.recon_scanner = None
         self._probe_capabilities()
         self._apply_accent()
 
@@ -76,6 +77,9 @@ class App:
                              note="hci0 up; active BLE/Classic recon, posture and local baseline"),
             "terminal": cap("terminal", "Terminal", ["bash"], hardware=False, verified=True,
                             note="PTY bash as the kali user with the Kali tool PATH"),
+            "recon": cap("recon", "Recon", ["iw"], hardware=True, verified=True,
+                         note="passive AP/client/probe recon; cached AP fallback, "
+                              "monitor adapter for full capture"),
             "net": cap("net", "Network tools", ["ping", "curl"], hardware=True,
                        note="active probes require confirmation"),
             "ir": Capability("ir", "Infrared", "degraded",
@@ -338,6 +342,12 @@ class App:
         c.text((x + 10, y + 10), text, theme.TEXT_FONT, theme.TEXT, anchor="lm")
 
     def shutdown(self) -> None:
+        scanner = getattr(self, "recon_scanner", None)
+        if scanner is not None:
+            try:
+                scanner.stop()
+            except Exception:
+                pass
         try:
             from .hardware import ducky_upload
             ducky_upload.stop()

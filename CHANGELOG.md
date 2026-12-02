@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.31 — 2026-12-02
+
+Pager-style Recon module.
+
+### Added
+
+- **Recon** home module with passive monitor capture and an AP-only cached
+  fallback.
+- Radiotap + 802.11 parser for beacons, probe responses, probe requests,
+  association frames and data frames.
+- AP table (SSID/BSSID/vendor/channel/signal/security/frame counts/clients),
+  client table (MAC/vendor/randomized/signal/AP/probes), probe-SSID table,
+  hidden-AP decloaking and client-to-AP mapping.
+- 2.4/5 GHz channel hopping with optional DFS, live packets-per-second graph,
+  JSON export, and target actions from an AP detail screen.
+- `Start live recon` creates a monitor interface with `airmon-ng` when a USB
+  adapter is present and restores it on stop. `Cached AP snapshot` works
+  without a monitor adapter.
+
 ## 0.6.30 — 2026-12-02
 
 SHARD port as a separate GPLv3 payload.

@@ -125,25 +125,28 @@ and require explicit confirmation before they can transmit.
    Enforcement is on by default and the allowlist covers RFC1918 IPv4 ranges
    only. Turning enforcement off still requires confirmation for active
    actions.
-3. Open **Help / Recovery → Run diagnostics** to confirm the framebuffer,
+3. Open **Recon** and use **Cached AP snapshot** for an AP-only view, or plug
+   in a monitor-capable USB adapter and choose **Start live recon** for APs,
+   clients and probe requests.
+4. Open **Help / Recovery → Run diagnostics** to confirm the framebuffer,
    keyboard node, tools and storage.
-4. Open **Payloads → Payload self-test → Dry run**. It should pass without
+5. Open **Payloads → Payload self-test → Dry run**. It should pass without
    sending traffic.
-5. Open **Wi-Fi → Live scan**, highlight an access point and press Enter. The
+6. Open **Wi-Fi → Live scan**, highlight an access point and press Enter. The
    **Target Payloads** menu carries that AP's SSID, BSSID, channel, security
    and signal into every action.
-6. **SCALPEL handshake** is the native target action. It is disabled unless a
+7. **SCALPEL handshake** is the native target action. It is disabled unless a
    monitor-capable adapter is attached; the internal radio is managed/AP/IBSS
    only. Active mode sends a scoped deauth burst and requires typing
    `SCALPEL` to authorize; use it only on networks you own or have written
    permission to test.
-7. Other payloads appear under the same target menu when their manifest
+8. Other payloads appear under the same target menu when their manifest
    declares `"targets": ["wifi"]`. They can read the AP context with
    `api.target()`.
-8. Open the **Terminal** tile on the home grid, press `t`, or use
+9. Open the **Terminal** tile on the home grid, press `t`, or use
    **System → Terminal**, for a real Kali Linux login shell as the `kali` user.
    `Ctrl+Up` / `Ctrl+Down` scroll back.
-9. **Payloads → BadUSB / Ducky scripts** is the USB HID keyboard path. Move the
+10. **Payloads → BadUSB / Ducky scripts** is the USB HID keyboard path. Move the
    small switch above the **left USB-A** port **up/top (DEVICE)**, put a data
    cable in the **right USB-C** port, and run a script. Scripts are grouped into
    **Windows**, **Linux**, **macOS**, **Prank** and **General**. Live injection uses the

@@ -12,6 +12,7 @@ COLS = 4
 MODULES = [
     ("wifi", "Wi-Fi", "wifi", "passive scan"),
     ("bluetooth", "Bluetooth", "bt", "recon"),
+    ("recon", "Recon", "net", "APs + clients"),
     ("net", "Network", "net", "tools"),
     ("terminal", "Terminal", "code", "kali bash"),
     ("payloads", "Payloads", "code", "python"),
@@ -147,6 +148,12 @@ class HomeScreen(Screen):
             return "policy"
         if key == "logs":
             return "session"
+        if key == "recon":
+            scanner = getattr(self.app, "recon_scanner", None)
+            if scanner is None:
+                return "start recon"
+            snap = scanner.snapshot()
+            return f"{len(snap['aps'])}a {len(snap['clients'])}c"
         if key == "terminal":
             return "kali bash"
         if key == "system":
@@ -167,7 +174,7 @@ class HomeScreen(Screen):
             try:
                 from ..payloads.store import PayloadStore
                 count = len(PayloadStore(self.app.paths).scan())
-                return f"{count} payloads"
+                return f"{count} items"
             except Exception:
                 return fallback
         if key == "ir":
@@ -203,6 +210,9 @@ def _make_screen(app, key: str):
     if key == "bluetooth":
         from .bluetooth import BluetoothScreen
         return BluetoothScreen(app)
+    if key == "recon":
+        from .recon import ReconScreen
+        return ReconScreen(app)
     if key == "net":
         from .network import NetworkScreen
         return NetworkScreen(app)
