@@ -24,8 +24,9 @@ WiFi Pineapple Pager or with any prior DarkCard build.
   (active BLE/Classic recon, defensive adapter posture, paired inventory and
   new-device baseline), network utilities, Python payloads, IR, USB/serial,
   GPIO, camera/audio, logs, system, settings and recovery.
-- A **Kali Linux terminal** PTY, running as the `kali` user, available from
-  System → Terminal or the `t` home shortcut.
+- A **Kali Linux terminal** PTY, running as the `kali` user with the normal
+  Kali PATH and profile. Open the **Terminal** tile on the home grid, press
+  `t`, or use System → Terminal; `Ctrl+Up` / `Ctrl+Down` scroll back.
 - Linux/macOS **network inventory** DuckyScript payloads that run offline in
   the target terminal, with no passwords, PSKs, tokens or keychain data.
 - A target payload menu on every scanned AP. **SCALPEL** is the native

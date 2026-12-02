@@ -35,6 +35,7 @@ hardware evidence behind each **VERIFIED** row is in
 | DNS lookup | `getaddrinfo` | READY | Local resolver only, no packets sent by CINDER |
 | Ping / TCP / HTTP / traceroute | `ping`, socket, `curl`, `traceroute` | UNVERIFIED | **ACTIVE**, confirmed, scope-gated; not sent in the hardware run |
 | Payload runtime | `python3` subprocess | VERIFIED | Self-test dry run, SDK guard, active-confirmation cancel and logging passed on target Python 3.14.7 |
+| Terminal | PTY `bash -l -i` as `kali` | VERIFIED | Login shell, Kali PATH, `nmap`, home directory and prompt exercised on the device; root supplementary groups cleared |
 | IR receive | `mode2 -H default` + RX `/dev/lirc*` | VERIFIED | RX is `/dev/lirc1`; 746 raw pulse/space lines captured from a remote |
 | IR send | `irsend` + lircd remotes | UNAVAILABLE | `/dev/lirc0` is the transmitter; lircd inactive and no remotes loaded |
 | USB inventory | `lsusb`, `lsblk` | VERIFIED | Root hub, Genesys hub and USB Ethernet adapter enumerated |

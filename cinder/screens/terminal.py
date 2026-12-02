@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import fcntl
 import os
 import pty
@@ -40,6 +41,8 @@ class TerminalScreen(Screen):
         self.lock = threading.Lock()
         self.lines: list[str] = ["Starting Kali Linux shell...", ""]
         self.current = ""
+        self.scroll = 0
+        self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.dirty = True
 
     def on_enter(self) -> None:
@@ -56,10 +59,11 @@ class TerminalScreen(Screen):
         except OSError:
             pass
         env = os.environ.copy()
+        path = env.get("PATH", "")
+        kali_path = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
         env.update({
-            "TERM": "dumb",
-            "PS1": "cinder:\\w\\$ ",
-            "PROMPT_COMMAND": "",
+            "TERM": "vt100",
+            "PATH": ":".join(dict.fromkeys((kali_path + ":" + path).split(":"))),
             "COLUMNS": str(COLUMNS),
             "LINES": str(ROWS),
         })
@@ -78,16 +82,19 @@ class TerminalScreen(Screen):
                         env["LOGNAME"] = "kali"
                         env["SHELL"] = "/bin/bash"
                         os.chdir(user.pw_dir)
+                        os.setgroups([])
                         os.setgid(user.pw_gid)
                         os.setuid(user.pw_uid)
-                    except (KeyError, OSError):
-                        pass
+                    except (KeyError, OSError) as exc:
+                        # Never fall through to a root shell.
+                        os.write(2, f"cinder: cannot drop to kali: {exc}\r\n".encode())
+                        os._exit(126)
                 os.dup2(slave, 0)
                 os.dup2(slave, 1)
                 os.dup2(slave, 2)
                 if slave > 2:
                     os.close(slave)
-                os.execvpe("/bin/bash", ["bash", "--noprofile", "--norc", "-i"], env)
+                os.execvpe("/bin/bash", ["bash", "-l", "-i"], env)
             finally:
                 os._exit(127)
         os.close(slave)
@@ -137,9 +144,10 @@ class TerminalScreen(Screen):
         self.dirty = True
 
     def _feed(self, data: bytes) -> None:
-        raw = data.decode("utf-8", "replace")
+        raw = self.decoder.decode(data)
         clear = "\x1b[2J" in raw or "\x1bc" in raw
-        text = ANSI_RE.sub("", raw).replace("\r", "")
+        # PTYs use CRLF; a lone CR means "redraw this line".
+        text = ANSI_RE.sub("", raw).replace("\r\n", "\n")
         with self.lock:
             if clear:
                 self.lines = []
@@ -147,6 +155,8 @@ class TerminalScreen(Screen):
             for char in text:
                 if char == "\n":
                     self.lines.append(self.current)
+                    self.current = ""
+                elif char == "\r":
                     self.current = ""
                 elif char == "\b":
                     self.current = self.current[:-1]
@@ -167,7 +177,14 @@ class TerminalScreen(Screen):
         self.dirty = True
 
     def hints(self):
-        return [("enter", "Run"), ("ctrl+c", "Interrupt"), ("esc", "Exit"), ("arrows", "Move")]
+        return [("enter", "Run"), ("ctrl+c", "Interrupt"), ("ctrl+up/dn", "Scroll"),
+                ("esc", "Exit")]
+
+    def _scroll_by(self, delta: int) -> None:
+        with self.lock:
+            total = len(self.lines) + (1 if self.current else 0)
+        self.scroll = max(0, min(max(0, total - 1), self.scroll + delta))
+        self.dirty = True
 
     def on_key(self, event) -> bool:
         if event.key == "esc":
@@ -175,6 +192,10 @@ class TerminalScreen(Screen):
             return True
         if event.ctrl and event.key == "q":
             return False
+        if event.ctrl and event.key in ("up", "down"):
+            self._scroll_by(3 if event.key == "up" else -3)
+            return True
+        self.scroll = 0
         if event.ctrl:
             key = (event.key or "").lower()
             if len(key) == 1 and "a" <= key <= "z":
@@ -208,12 +229,17 @@ class TerminalScreen(Screen):
         x0 = theme.PAD
         y0 = theme.CONTENT_TOP + 2
         x1 = theme.WIDTH - theme.PAD
-        c.text((x0, y0), "KALI LINUX  /bin/bash  kali", theme.SMALL_FONT,
-               theme.ACCENT, bold=True)
+        header = "KALI LINUX  /bin/bash  kali"
+        if self.scroll:
+            header += f"   SCROLL {self.scroll}"
+        c.text((x0, y0), header, theme.SMALL_FONT, theme.ACCENT, bold=True)
         c.rect((x0, y0 + 12, x1, y0 + 12), fill=theme.ACCENT_DIM)
         top = y0 + 17
         with self.lock:
-            lines = (self.lines + ([self.current] if self.current else []))[-ROWS:]
+            all_lines = self.lines + ([self.current] if self.current else [])
+            scroll = min(self.scroll, max(0, len(all_lines) - 1))
+            end = max(0, len(all_lines) - scroll)
+            lines = all_lines[max(0, end - ROWS):end]
         advance = max(1, c.fonts.advance(theme.TEXT_FONT, mono=True))
         chars = max(1, (x1 - x0) // advance)
         for index, line in enumerate(lines):

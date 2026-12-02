@@ -79,9 +79,12 @@ def test_type_scale_and_home_grid_fit_the_panel():
     assert theme.TITLE_FONT >= 16
     assert theme.SMALL_FONT >= 9
     assert theme.ROW_H >= 19
-    # 4 rows of 3 tiles starting below the status strip.
+    # 4 rows of 4 tiles starting below the status strip.
+    from cinder.screens.home import COLS
     top = theme.CONTENT_TOP + 25
     tile_h, gap, rows = 24, 3, 4
+    assert COLS == 4
+    assert len(MODULES) <= COLS * rows
     bottom = top + (rows - 1) * (tile_h + gap) + tile_h
     assert bottom <= theme.CONTENT_BOTTOM
 
@@ -135,6 +138,6 @@ def test_home_navigation_changes_selection(app):
     assert screen.on_key(KeyEvent("right"))
     assert screen.index == 1
     assert screen.on_key(KeyEvent("down"))
-    assert screen.index == 4
+    assert screen.index == 5
     screen.on_key(KeyEvent("left"))
-    assert screen.index == 3
+    assert screen.index == 4

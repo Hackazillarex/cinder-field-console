@@ -208,7 +208,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 108 tests cover
+### What the 111 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -224,9 +224,9 @@ Static check:
 | `tests/test_scalpel.py` | 12 | WPA/WPA2 security gate, `airmon-ng` parsing, scoped `airodump-ng`/`aireplay-ng` commands, monitor detection, handshake detection, typed `SCALPEL` authorization, loot path, capture result messages/toasts, export naming, simulator screens |
 | `tests/test_wifi_target.py` | 6 | scan/saved target conversion, WiFi payload filtering, live-scan/saved-target navigation, target menu, target context in the SDK |
 | `tests/test_badusb.py` | 7 | DuckyScript key mapping, categorized scripts, dry-run parsing, upload validation, local webhook validation/storage, Payloads-module integration |
-| `tests/test_terminal.py` | 2 | PTY key encoding, ANSI stripping, line buffering |
+| `tests/test_terminal.py` | 4 | PTY key encoding, ANSI stripping, CRLF/UTF-8 buffering, scrollback keys |
 | `tests/test_update.py` | 5 | Default OTA feed, version ordering, checksum verification, manifest validation, artifact-name safety |
-| `tests/test_ui.py` | 22 | Every module constructs and renders at 320×170, home navigation, help, updates, capability/recovery screens, live-scan screen, Wi-Fi-first boot |
+| `tests/test_ui.py` | 23 | Every module constructs and renders at 320×170, 4×4 home grid fit, home navigation, help, updates, capability/recovery screens, live-scan screen, Wi-Fi-first boot |
 
 The tests do not require `/dev/fb0`, `/dev/input`, root, a radio or a network
 connection. Network-facing active helpers are either dry-run or expected to be

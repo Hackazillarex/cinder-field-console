@@ -140,8 +140,9 @@ and require explicit confirmation before they can transmit.
 7. Other payloads appear under the same target menu when their manifest
    declares `"targets": ["wifi"]`. They can read the AP context with
    `api.target()`.
-8. Press `t` on the home screen, or open **System → Terminal**, for a real
-   Kali Linux `/bin/bash` shell as the `kali` user.
+8. Open the **Terminal** tile on the home grid, press `t`, or use
+   **System → Terminal**, for a real Kali Linux login shell as the `kali` user.
+   `Ctrl+Up` / `Ctrl+Down` scroll back.
 9. **Payloads → BadUSB / Ducky scripts** is the USB HID keyboard path. Move the
    small switch above the **left USB-A** port **up/top (DEVICE)**, put a data
    cable in the **right USB-C** port, and run a script. Scripts are grouped into

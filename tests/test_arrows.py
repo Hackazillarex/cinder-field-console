@@ -41,7 +41,7 @@ def test_home_and_list_accept_plain_letter_arrows(tmp_path):
         home.on_key(home.normalize_key(KeyEvent("z", "z")))
         assert home.index == 0
         home.on_key(home.normalize_key(KeyEvent("x", "x")))
-        assert home.index == 3
+        assert home.index == 4
         home.on_key(home.normalize_key(KeyEvent("f", "f")))
         assert home.index == 0
 

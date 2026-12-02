@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.24 — 2026-12-02
+
+Terminal module and full Kali shell startup.
+
+### Added
+
+- **Terminal** tile on the home grid, alongside the existing `t` shortcut and
+  **System → Terminal**. The grid is now four columns and fits all 13 modules.
+- Terminal scrollback with `Ctrl+Up` / `Ctrl+Down`; normal input returns to the
+  live bottom and the header shows the scroll position.
+- Kali login shell (`bash -l -i`) with the normal Kali PATH and profile, so
+  `nmap`, `sqlmap`, `msfconsole`, `vi`, `nano` and the rest of the installed
+  toolset are available.
+- The terminal drops from root to the `kali` user and clears root supplementary
+  groups; if that drop fails it exits instead of falling through to a root
+  shell.
+
+### Fixed
+
+- Correct CRLF and lone-carriage-return handling for progress output.
+- Incremental UTF-8 decoding across PTY reads.
+
 ## 0.6.23 — 2026-12-02
 
 Scope enforcement toggle.

@@ -74,6 +74,8 @@ class App:
             "bluetooth": cap("bluetooth", "Bluetooth", ["bluetoothctl"], hardware=True,
                              verified=True,
                              note="hci0 up; active BLE/Classic recon, posture and local baseline"),
+            "terminal": cap("terminal", "Terminal", ["bash"], hardware=False, verified=True,
+                            note="PTY bash as the kali user with the Kali tool PATH"),
             "net": cap("net", "Network tools", ["ping", "curl"], hardware=True,
                        note="active probes require confirmation"),
             "ir": Capability("ir", "Infrared", "degraded",

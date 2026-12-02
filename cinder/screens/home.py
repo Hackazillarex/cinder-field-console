@@ -7,19 +7,22 @@ from ..ui.canvas import Canvas
 from ..ui.widgets import draw_bottom_bar, draw_top_bar
 from .base import Screen
 
+COLS = 4
+
 MODULES = [
     ("wifi", "Wi-Fi", "wifi", "passive scan"),
-    ("bluetooth", "Bluetooth", "bt", "inventory"),
+    ("bluetooth", "Bluetooth", "bt", "recon"),
     ("net", "Network", "net", "tools"),
+    ("terminal", "Terminal", "code", "kali bash"),
     ("payloads", "Payloads", "code", "python"),
     ("ir", "Infrared", "ir", "LIRC"),
-    ("usb", "USB / Serial", "usb", "inventory"),
+    ("usb", "USB", "usb", "serial"),
     ("gpio", "GPIO", "gpio", "read-only"),
-    ("media", "Camera / Audio", "media", "media"),
-    ("logs", "Logs", "logs", "local"),
+    ("media", "Media", "media", "media"),
+    ("logs", "Logs", "logs", "session"),
     ("system", "System", "shield", "status"),
     ("settings", "Settings", "settings", "policy"),
-    ("help", "Help / Recovery", "help", "guide"),
+    ("help", "Help", "help", "recovery"),
 ]
 
 
@@ -39,7 +42,7 @@ class HomeScreen(Screen):
         self.app.update_rf_state()
 
     def on_key(self, event) -> bool:
-        cols = 3
+        cols = COLS
         if event.key == "left":
             self.index = (self.index - 1) % len(MODULES)
         elif event.key == "right":
@@ -112,14 +115,16 @@ class HomeScreen(Screen):
                c.fit(line2, theme.WIDTH - 2 * theme.PAD, theme.SMALL_FONT),
                theme.SMALL_FONT, theme.TEXT_DIM)
         # grid
-        cols = 3
+        cols = COLS
         gap = 3
         tile_w = (theme.WIDTH - 2 * theme.PAD - gap * (cols - 1)) // cols
         tile_h = 24
         top = theme.CONTENT_TOP + 25
         for i, (key, label, icon, sub) in enumerate(MODULES):
             row, col = divmod(i, cols)
-            x = theme.PAD + col * (tile_w + gap)
+            in_row = min(cols, len(MODULES) - row * cols)
+            offset = (cols - in_row) * (tile_w + gap) // 2
+            x = theme.PAD + offset + col * (tile_w + gap)
             y = top + row * (tile_h + gap)
             selected = i == self.index
             c.rect((x, y, x + tile_w, y + tile_h),
@@ -127,32 +132,34 @@ class HomeScreen(Screen):
                    outline=theme.ACCENT if selected else theme.LINE_SOFT)
             if selected:
                 c.rect((x, y, x + 3, y + tile_h), fill=theme.ACCENT)
-            c.icon(icon, x + 7, y + 5, theme.ACCENT if selected else theme.TEXT_DIM, 14)
-            c.text((x + 27, y + 6), c.fit(label, tile_w - 31, 10, bold=True), 10,
+            c.icon(icon, x + 5, y + 5, theme.ACCENT if selected else theme.TEXT_DIM, 13)
+            c.text((x + 21, y + 7), c.fit(label, tile_w - 24, 9, bold=True), 9,
                    theme.TEXT if selected else theme.TEXT_DIM, bold=selected, anchor="lm")
             status = self._module_status(key, sub)
-            c.text((x + 27, y + 18), c.fit(status, tile_w - 31, theme.SMALL_FONT),
+            c.text((x + 21, y + 17), c.fit(status, tile_w - 24, theme.SMALL_FONT),
                    theme.SMALL_FONT, theme.status_colour(self._module_colour(key)), anchor="lm")
         draw_bottom_bar(c, self, self.right_hint)
 
     def _module_status(self, key: str, fallback: str) -> str:
         if key == "help":
-            return "keys + recovery"
+            return "recovery"
         if key == "settings":
-            return "policy + scope"
+            return "policy"
         if key == "logs":
-            return "this session"
+            return "session"
+        if key == "terminal":
+            return "kali bash"
         if key == "system":
-            return "capabilities"
+            return "caps"
         if key == "media":
             camera = self.app.caps.get("camera")
             audio = self.app.caps.get("audio")
             if camera and audio and camera.ok and audio.ok:
-                return "camera + audio"
+                return "ready"
             if camera and not camera.ok and audio and audio.ok:
-                return "audio only"
+                return "audio"
             if audio and not audio.ok and camera and camera.ok:
-                return "camera only"
+                return "camera"
             if camera and not camera.ok and audio and not audio.ok:
                 return "unavailable"
             return fallback
@@ -166,7 +173,7 @@ class HomeScreen(Screen):
         if key == "ir":
             ir = self.app.caps.get("ir")
             if ir is not None and ir.status == "degraded":
-                return "receive only"
+                return "receive"
         cap = self.app.caps.get(key)
         if cap is None:
             return fallback
@@ -199,6 +206,9 @@ def _make_screen(app, key: str):
     if key == "net":
         from .network import NetworkScreen
         return NetworkScreen(app)
+    if key == "terminal":
+        from .terminal import TerminalScreen
+        return TerminalScreen(app)
     if key == "payloads":
         from .payloads import PayloadsScreen
         return PayloadsScreen(app)
