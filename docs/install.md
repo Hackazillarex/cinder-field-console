@@ -140,7 +140,8 @@ and require explicit confirmation before they can transmit.
    `api.target()`.
 8. **Payloads → BadUSB / Ducky scripts** is the USB HID keyboard path. Move the
    small switch above the **left USB-A** port **up/top (DEVICE)**, put a data
-   cable in the **right USB-C** port, and run a script. Live injection requires
+   cable in the **right USB-C** port, and run a script. Scripts are grouped into
+   **Windows**, **Linux**, **macOS** and **General**. Live injection requires
    typing `BADUSB`. This is CPython DuckyScript, not CircuitPython.
 
 ## 5. Runtime paths

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.2 — 2026-12-02
+
+Official DuckyScript categories.
+
+### Added
+
+- **BadUSB categories.** Scripts are grouped into Windows, Linux, macOS and
+  General, with a category browser instead of one flat list.
+- **Official Hak5 examples** adapted to CINDER's DuckyScript 1.0 subset:
+  Windows MonaLisa and BSOD prank, Linux KDE wallpaper, macOS MacTalk and
+  Open4Gmail. Source and author comments are preserved in
+  `assets/badusb/OFFICIAL.md`.
+- Credential, exfiltration, persistence, backdoor and destructive upstream
+  payloads are deliberately excluded.
+
 ## 0.6.1 — 2026-12-02
 
 Fix BadUSB switch detection.

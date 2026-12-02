@@ -5,7 +5,7 @@ from __future__ import annotations
 from cinder.app import App
 from cinder.hardware import badusb
 from cinder.jobs import Job
-from cinder.screens.badusb import BadUSBScreen
+from cinder.screens.badusb import BadUSBCategoryScreen, BadUSBScreen
 from cinder.screens.home import HomeScreen
 from cinder.screens.payloads import PayloadsScreen
 
@@ -25,12 +25,31 @@ def test_script_dirs_and_examples(tmp_path):
         user = badusb.script_dir(app.paths)
         assert user.is_dir()
         assert "badusb" in str(user)
-        rows = badusb.script_files(app.paths)
-        names = {path.name for path, builtin in rows if builtin}
+        rows = badusb.script_entries(app.paths)
+        names = {path.name for path, builtin, _category in rows if builtin}
         assert "01-windows-notepad.duck" in names
         assert "02-linux-terminal.duck" in names
-        assert badusb.copy_examples(app.paths) == 3
-        assert len(badusb.script_files(app.paths)) >= 3
+        assert "win-monalisa.duck" in names
+        assert "linux-kde-wallpaper.duck" in names
+        assert "mac-talk.duck" in names
+        categories = dict(badusb.script_categories(app.paths))
+        assert categories["windows"] >= 3
+        assert categories["linux"] >= 2
+        assert categories["macos"] >= 3
+        assert badusb.copy_examples(app.paths) == len(names)
+        assert len(badusb.script_files(app.paths)) >= len(names)
+    finally:
+        app.shutdown()
+
+
+def test_all_builtin_ducky_scripts_parse_in_dry_run(tmp_path):
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        for path, builtin in badusb.script_files(app.paths):
+            if not builtin:
+                continue
+            job = Job(path.name, lambda _job: None)
+            assert badusb.run_script(path, app.paths, job, dry_run=True) == 0, path
     finally:
         app.shutdown()
 
@@ -70,5 +89,10 @@ def test_payloads_screen_exposes_badusb(tmp_path):
         screen.on_activate(screen.all_items[0])
         assert isinstance(app.screen, BadUSBScreen)
         assert any(item.label == "HID gadget" for item in app.screen.all_items)
+        category = next(item for item in app.screen.all_items
+                        if item.label == "Windows")
+        app.screen.on_activate(category)
+        assert isinstance(app.screen, BadUSBCategoryScreen)
+        assert any("win" in item.label.lower() for item in app.screen.all_items)
     finally:
         app.shutdown()

@@ -22,6 +22,8 @@ HID_DEV = Path("/dev/hidg0")
 GADGET_DIR = Path("/sys/kernel/config/usb_gadget/cinder_badusb")
 USB_MUX = Path("/sys/class/leds/ext_usb_gpio_fun/brightness")
 SCRIPT_SUFFIXES = (".duck", ".txt")
+CATEGORY_NAMES = {"general": "General", "windows": "Windows", "linux": "Linux",
+                  "macos": "macOS"}
 REPORT_DESC = bytes((
     0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x05, 0x07,
     0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01,
@@ -89,20 +91,49 @@ def builtin_script_dir(paths: Paths) -> Path:
     return paths.app / "assets" / "badusb"
 
 
-def script_files(paths: Paths) -> list[tuple[Path, bool]]:
-    """Return (path, builtin) for user scripts first, then examples."""
-    rows: list[tuple[Path, bool]] = []
-    seen: set[str] = set()
+def script_entries(paths: Paths) -> list[tuple[Path, bool, str]]:
+    """Return (path, builtin, category); user scripts override examples."""
+    rows: list[tuple[Path, bool, str]] = []
+    seen: set[tuple[str, str]] = set()
     for directory, builtin in ((script_dir(paths), False),
                                (builtin_script_dir(paths), True)):
         if not directory.is_dir():
             continue
-        for path in sorted(directory.iterdir()):
-            if path.is_file() and path.suffix.lower() in SCRIPT_SUFFIXES:
-                if path.name not in seen:
-                    rows.append((path, builtin))
-                    seen.add(path.name)
+        for path in sorted(directory.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in SCRIPT_SUFFIXES:
+                continue
+            rel = path.relative_to(directory)
+            category = rel.parts[0] if len(rel.parts) > 1 else "general"
+            key = (category, path.name)
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append((path, builtin, category))
     return rows
+
+
+def script_files(paths: Paths) -> list[tuple[Path, bool]]:
+    """Backwards-compatible flat list of (path, builtin)."""
+    return [(path, builtin) for path, builtin, _category in script_entries(paths)]
+
+
+def script_categories(paths: Paths) -> list[tuple[str, int]]:
+    counts: dict[str, int] = {}
+    for _path, _builtin, category in script_entries(paths):
+        counts[category] = counts.get(category, 0) + 1
+    preferred = [name for name in ("windows", "linux", "macos", "general")
+                 if name in counts]
+    rest = sorted(name for name in counts if name not in preferred)
+    return [(name, counts[name]) for name in preferred + rest]
+
+
+def scripts_in_category(paths: Paths, category: str) -> list[tuple[Path, bool]]:
+    return [(path, builtin) for path, builtin, cat in script_entries(paths)
+            if cat == category]
+
+
+def category_label(category: str) -> str:
+    return CATEGORY_NAMES.get(category, category.replace("-", " ").title())
 
 
 def user_script_dir(paths: Paths) -> Path:
@@ -117,12 +148,15 @@ def copy_examples(paths: Paths) -> int:
     copied = 0
     if not builtin.is_dir():
         return 0
-    for path in builtin.iterdir():
-        if path.is_file() and path.suffix.lower() in SCRIPT_SUFFIXES:
-            dest = target / path.name
-            if not dest.exists():
-                shutil.copy2(path, dest)
-                copied += 1
+    for path in builtin.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in SCRIPT_SUFFIXES:
+            continue
+        dest = target / path.relative_to(builtin)
+        if dest.exists():
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, dest)
+        copied += 1
     return copied
 
 

@@ -150,9 +150,10 @@ finishes and exports are recorded locally. Captures and their exports go to
 the right USB-C device port. Move the small switch above the **left USB-A**
 port **up/top (DEVICE)**, plug the target into the **right USB-C** port with a
 data cable, then run a script. The right port charges and carries data in
-device mode; the left USB-C is host-only. Live injection requires typing
-`BADUSB` to authorize. The HID gadget stays active until you choose **Disable
-HID gadget** or flip the switch back to HOST.
+device mode; the left USB-C is host-only. Scripts are grouped into **Windows,
+Linux, macOS and General**. Live injection requires typing `BADUSB` to
+authorize. The HID gadget stays active until you choose **Disable HID gadget**
+or flip the switch back to HOST.
 
 CINDER is CPython on Linux; CircuitPython and `usb_hid` are not installed, so
 these are DuckyScript text files interpreted by CINDER, not CircuitPython

@@ -27,7 +27,7 @@ class BadUSBScreen(ListScreen):
         self.refresh()
 
     def refresh(self) -> None:
-        scripts = badusb.script_files(self.app.paths)
+        categories = badusb.script_categories(self.app.paths)
         state = "active" if badusb.gadget_active() else "idle"
         items = [
             MenuItem("HID gadget", f"{state} / {badusb.udc_state()}",
@@ -38,13 +38,11 @@ class BadUSBScreen(ListScreen):
             MenuItem("Disable HID gadget", "return to host", status="available",
                      icon="power"),
         ]
-        for path, builtin in scripts:
-            items.append(MenuItem(
-                path.stem,
-                "example .duck" if builtin else "user .duck",
-                status="available", icon="code", data=(path, builtin),
-            ))
-        if not scripts:
+        for category, count in categories:
+            items.append(MenuItem(badusb.category_label(category),
+                                  f"{count} scripts", status="available",
+                                  icon="code", data={"category": category}))
+        if not categories:
             items.append(MenuItem("No .duck scripts", "copy examples or import",
                                   status="unavailable", icon="code"))
         self.set_items(items, keep=False)
@@ -91,9 +89,8 @@ class BadUSBScreen(ListScreen):
             badusb.teardown_gadget()
             self.app.toast("HID gadget disabled")
             self.refresh()
-        elif isinstance(item.data, tuple):
-            path, builtin = item.data
-            self.app.push(BadUSBScriptScreen(self.app, path, builtin))
+        elif isinstance(item.data, dict) and item.data.get("category"):
+            self.app.push(BadUSBCategoryScreen(self.app, str(item.data["category"])))
 
     def _new(self, name: str) -> None:
         name = name.strip() or "test.duck"
@@ -120,6 +117,35 @@ class BadUSBScreen(ListScreen):
         shutil.copy2(src, dest)
         self.app.toast(f"imported {dest.name}")
         self.refresh()
+
+
+class BadUSBCategoryScreen(ListScreen):
+    breadcrumb = "Payloads / BadUSB"
+
+    def __init__(self, app, category: str):
+        super().__init__(app)
+        self.category = category
+        self.title = f"BadUSB: {badusb.category_label(category)}"
+
+    def on_enter(self) -> None:
+        self.refresh()
+
+    def refresh(self) -> None:
+        items = []
+        for path, builtin in badusb.scripts_in_category(self.app.paths, self.category):
+            items.append(MenuItem(
+                path.stem, "official example" if builtin else "user copy",
+                status="available", icon="code", data=(path, builtin),
+            ))
+        if not items:
+            items.append(MenuItem("No scripts in this category", "import or copy examples",
+                                  status="unavailable", icon="code"))
+        self.set_items(items, keep=False)
+
+    def on_activate(self, item: MenuItem) -> None:
+        if isinstance(item.data, tuple):
+            path, builtin = item.data
+            self.app.push(BadUSBScriptScreen(self.app, path, builtin))
 
 
 class BadUSBScriptScreen(ListScreen):
