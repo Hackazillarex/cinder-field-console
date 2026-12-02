@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.20 — 2026-12-02
+
+Offline Linux/macOS network inventory.
+
+### Fixed
+
+- Removed the network download from the Linux and macOS network-inventory
+  DuckyScripts. They now run a compact read-only inventory command directly in
+  the target terminal, so there is no curl/DNS/transport error path.
+- Inventory still shows interfaces, routes, cached Wi-Fi details, listening
+  sockets, neighbours and storage; no passwords or PSKs.
+
 ## 0.6.19 — 2026-12-02
 
 Force IPv4 for local DuckyScript delivery.

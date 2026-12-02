@@ -25,8 +25,8 @@ WiFi Pineapple Pager or with any prior DarkCard build.
   camera/audio, logs, system, settings and recovery.
 - A **Kali Linux terminal** PTY, running as the `kali` user, available from
   System → Terminal or the `t` home shortcut.
-- Linux/macOS **network inventory** DuckyScript payloads with a hosted,
-  read-only report (no passwords, PSKs, tokens or keychain data).
+- Linux/macOS **network inventory** DuckyScript payloads that run offline in
+  the target terminal, with no passwords, PSKs, tokens or keychain data.
 - A target payload menu on every scanned AP. **SCALPEL** is the native
   handshake-capture action; Python payloads can declare
   `"targets": ["wifi"]` and receive the AP context through `api.target()`.
