@@ -1,5 +1,5 @@
 """CINDER version and build identity."""
 
-__version__ = "0.6.7"
+__version__ = "0.6.8"
 CODENAME = "Field Console"
 BUILD_DATE = "2026-12-01"

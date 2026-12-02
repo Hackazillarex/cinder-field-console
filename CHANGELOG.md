@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.8 — 2026-12-02
+
+Category-aware DuckyScript uploads.
+
+### Changed
+
+- The browser upload page now has a **Windows / Linux / macOS / General**
+  selector. Dropped `.duck`/`.txt` files are saved into
+  `/var/lib/cinder/badusb/scripts/<category>/` and appear in that category on
+  the device.
+- Invalid category names are rejected.
+
 ## 0.6.7 — 2026-12-02
 
 Kali Linux terminal.

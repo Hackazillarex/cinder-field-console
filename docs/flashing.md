@@ -1,9 +1,9 @@
 # Flashing the SD card
 
 > **Status:** the 0.1.1 application was booted from an updated card on a
-> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.6.7
-> image adds a Kali Linux PTY terminal, an expanded safe DuckyScript set,
-> browser drag-and-drop uploads, device-local webhook settings and manual
+> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.6.8
+> image adds category-aware DuckyScript uploads, a Kali Linux PTY terminal, an
+> expanded safe DuckyScript set, device-local webhook settings and manual
 > transcript sharing, loot transcripts, target-aware Wi-Fi payloads, SCALPEL
 > loot storage and the corrected Sym keycaps; it is checked structurally, not
 > booted separately. SCALPEL capture also needs a
@@ -25,8 +25,8 @@ Outputs:
 | `build/cinder-cardputerzero.img.sha256` | checksum |
 | `build/cinder-cardputerzero.img.xz` | compressed copy (with `--xz`) |
 | `build/cinder-cardputerzero.img.xz.sha256` | archive checksum |
-| `build/cinder-0.6.7-source.tar.gz` | source, docs, assets and tests |
-| `build/cinder-0.6.7-source.tar.gz.sha256` | source checksum |
+| `build/cinder-0.6.8-source.tar.gz` | source, docs, assets and tests |
+| `build/cinder-0.6.8-source.tar.gz.sha256` | source checksum |
 
 The build needs `qemu-img`, `guestfish`, `tar` and `sha256sum`. It does not
 need root. The base image defaults to `../build/darkcard.img`; override with

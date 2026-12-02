@@ -49,10 +49,15 @@ def test_ducky_upload_name_and_size_validation(tmp_path):
         assert ducky_upload.validate_name("../../evil.duck") == "evil.duck"
         assert ducky_upload.validate_name("evil.sh") is None
         ok, message = ducky_upload.save_script(app.paths, "uploaded.duck",
-                                               "STRING hello\nENTER\n")
-        assert ok and "uploaded.duck" in message
-        saved = badusb.script_dir(app.paths) / "uploaded.duck"
+                                               "STRING hello\nENTER\n",
+                                               category="windows")
+        assert ok and "Windows" in message
+        saved = badusb.script_dir(app.paths) / "windows" / "uploaded.duck"
         assert saved.read_text(encoding="utf-8").startswith("STRING")
+        assert any(path.name == "uploaded.duck" and category == "windows"
+                   for path, _builtin, category in badusb.script_entries(app.paths))
+        assert not ducky_upload.save_script(app.paths, "bad.duck", "x",
+                                            category="../../etc")[0]
         too_big = "x" * (ducky_upload.MAX_BYTES + 1)
         assert not ducky_upload.save_script(app.paths, "big.duck", too_big)[0]
     finally:

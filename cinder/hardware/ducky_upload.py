@@ -21,6 +21,9 @@ from ..config import Paths
 
 PORT = 8081
 MAX_BYTES = 256 * 1024
+CATEGORIES = ("windows", "linux", "macos", "general")
+CATEGORY_LABELS = {"windows": "Windows", "linux": "Linux", "macos": "macOS",
+                   "general": "General"}
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}\.(duck|txt)$", re.IGNORECASE)
 WEBHOOK_RE = re.compile(
     r"^https://(?:discord|discordapp)\.com/api/webhooks/\d+/[A-Za-z0-9._-]+$"
@@ -53,17 +56,26 @@ def validate_name(name: str) -> str | None:
     return name if NAME_RE.match(name) else None
 
 
-def save_script(paths: Paths, name: str, content: str) -> tuple[bool, str]:
+def validate_category(category: str) -> str | None:
+    value = str(category or "general").strip().lower()
+    return value if value in CATEGORIES else None
+
+
+def save_script(paths: Paths, name: str, content: str,
+                category: str = "general") -> tuple[bool, str]:
     safe = validate_name(name)
     if not safe:
         return False, "only .duck or .txt filenames are allowed"
+    folder = validate_category(category)
+    if not folder:
+        return False, "unknown category"
     data = content.encode("utf-8")
     if len(data) > MAX_BYTES:
         return False, "script is larger than 256 KB"
-    target = paths.data / "badusb" / "scripts" / safe
+    target = paths.data / "badusb" / "scripts" / folder / safe
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
-    return True, f"saved {safe}"
+    return True, f"saved {safe} to {CATEGORY_LABELS[folder]}"
 
 
 def webhook_file(paths: Paths) -> Path:
@@ -162,7 +174,7 @@ p{color:#9bb5a8;line-height:1.45}.warn{color:#ffd166}.note{font-size:13px;color:
 background:#0d1713;cursor:pointer;transition:.15s}#drop.over{border-color:#70ffb0;background:#12251c}
 #drop strong{display:block;font-size:19px;color:#e2eee8;margin-bottom:6px}
 input{display:none}.row{display:flex;gap:8px;flex-wrap:wrap}
-input[type=password]{flex:1;min-width:260px;background:#0d1713;border:1px solid #335b46;
+select,input[type=password]{flex:1;min-width:220px;background:#0d1713;border:1px solid #335b46;
 border-radius:8px;color:#e2eee8;padding:10px;font:13px ui-monospace,monospace}
 button{background:#12251c;border:1px solid #335b46;color:#70ffb0;border-radius:8px;
 padding:10px 14px;font-weight:600;cursor:pointer}button:hover{background:#1b3a2b}
@@ -178,6 +190,14 @@ gap:8px;border-bottom:1px solid #1f392c;padding:8px 0}.file span{font:13px ui-mo
 webhook for manual transcript sharing.</p>
 <p class="warn">Authorized use only. Files are stored locally and never executed
 automatically. Transcripts are sent only when you press Send.</p>
+
+<h2>Save uploads into</h2>
+<div class="row"><select id="category">
+<option value="windows">Windows</option>
+<option value="linux">Linux</option>
+<option value="macos">macOS</option>
+<option value="general" selected>General</option>
+</select></div>
 
 <div id="drop"><strong>Drop DuckyScript files here</strong><span class="note">max 256 KB each</span></div>
 <input id="file" type="file" multiple accept=".duck,.txt,text/plain">
@@ -196,12 +216,13 @@ automatically. Transcripts are sent only when you press Send.</p>
 const drop=document.getElementById('drop'), input=document.getElementById('file'), log=document.getElementById('log');
 const hook=document.getElementById('webhook'), hookstatus=document.getElementById('hookstatus');
 const transcripts=document.getElementById('transcripts'), preview=document.getElementById('preview');
+const category=document.getElementById('category');
 function note(s){log.textContent += (log.textContent?'\n':'')+s;}
 async function upload(file){
   if(!/\.(duck|txt)$/i.test(file.name)){note(`${file.name}: not .duck/.txt`);return;}
   const text=await file.text();
   const r=await fetch('/upload',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({name:file.name,content:text})});
+    body:JSON.stringify({name:file.name,content:text,category:category.value})});
   const data=await r.json().catch(()=>({message:'bad response'}));
   note(`${file.name}: ${data.message||r.status}`); await loadFiles();
 }
@@ -320,7 +341,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(400, json.dumps({"message": "bad JSON"}), "application/json")
                 return
             ok, message = save_script(paths, str(payload.get("name", "")),
-                                      str(payload.get("content", "")))
+                                      str(payload.get("content", "")),
+                                      str(payload.get("category", "general")))
             self._send(200 if ok else 400, json.dumps({"ok": ok, "message": message}),
                        "application/json")
         elif route == "/webhook":
