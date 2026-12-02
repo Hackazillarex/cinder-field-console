@@ -161,8 +161,10 @@ these are DuckyScript text files interpreted by CINDER, not CircuitPython
 programs. User scripts live under `/var/lib/cinder/badusb/scripts`; read-only
 examples ship under `assets/badusb/`. **Browser upload** starts a local page on
 `:8081`; open it on a phone/laptop on the same Wi-Fi and drag `.duck`/`.txt`
-files onto it. Run transcripts are saved to `/var/lib/cinder/loot/ducky`;
-nothing is uploaded automatically.
+files onto it. The same page can store a Discord webhook **on the device
+only** (`/var/lib/cinder/badusb/webhook.txt`, mode 0600), send a test, preview a
+transcript and manually send one. Run transcripts are saved to
+`/var/lib/cinder/loot/ducky`; nothing is uploaded automatically.
 
 ## Safety policy
 

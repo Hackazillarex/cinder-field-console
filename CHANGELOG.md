@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.5 — 2026-12-02
+
+Device-local webhook configuration in the Ducky upload page.
+
+### Added
+
+- **Webhook settings in the browser page.** The local `:8081` page now has a
+  Discord webhook field, a test action, transcript preview and a manual Send
+  button. The URL is stored only on the device at
+  `/var/lib/cinder/badusb/webhook.txt` with mode `0600`.
+- **Manual transcript sharing.** Choose a transcript, preview it, then press
+  Send. Nothing is uploaded automatically.
+
 ## 0.6.4 — 2026-12-02
 
 Browser drag-and-drop DuckyScript uploads.

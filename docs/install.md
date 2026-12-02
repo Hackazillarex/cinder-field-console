@@ -144,7 +144,8 @@ and require explicit confirmation before they can transmit.
    **Windows**, **Linux**, **macOS** and **General**. Live injection uses the
    normal ACTIVE confirmation; no typed token is required. Transcripts go to
    `/var/lib/cinder/loot/ducky`. **Browser upload** opens a drag-and-drop page
-   on port 8081 for `.duck`/`.txt` files. This is CPython DuckyScript, not
+   on port 8081 for `.duck`/`.txt` files, plus device-local webhook settings
+   and manual transcript sharing. This is CPython DuckyScript, not
    CircuitPython.
 
 ## 5. Runtime paths

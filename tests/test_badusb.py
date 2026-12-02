@@ -59,6 +59,22 @@ def test_ducky_upload_name_and_size_validation(tmp_path):
         app.shutdown()
 
 
+def test_webhook_is_device_local_and_validated(tmp_path):
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        good = "https://discord.com/api/webhooks/123456789/abcdef"
+        assert ducky_upload.validate_webhook(good) == good
+        assert ducky_upload.validate_webhook("https://example.com/hook") is None
+        ok, _message = ducky_upload.set_webhook(app.paths, good)
+        assert ok
+        assert ducky_upload.get_webhook(app.paths) == good
+        assert ducky_upload.webhook_file(app.paths).stat().st_mode & 0o777 == 0o600
+        assert ducky_upload.mask_webhook(good).endswith("cdef")
+        assert ducky_upload.set_webhook(app.paths, "not-a-url")[0] is False
+    finally:
+        app.shutdown()
+
+
 def test_all_builtin_ducky_scripts_parse_in_dry_run(tmp_path):
     app = App(sim=True, data_dir=tmp_path / "data")
     try:
