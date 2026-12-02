@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.19 — 2026-12-02
+
+Force IPv4 for local DuckyScript delivery.
+
+### Fixed
+
+- Prank and network-inventory commands now use `curl -4` with
+  `http://cinder.local:8081`. Avahi can advertise IPv6 while the local server
+  listens on IPv4, which caused transport-shutdown errors on some targets.
+
 ## 0.6.18 — 2026-12-02
 
 mDNS-hosted DuckyScript delivery.
