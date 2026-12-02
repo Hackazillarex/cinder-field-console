@@ -22,6 +22,7 @@ OUT="${OUT_IMAGE:-$BUILD/cinder-cardputerzero.img}"
 OVERLAY="$BUILD/cinder-overlay.qcow2"
 SERVICE="$ROOT/packaging/cinder.service"
 ZERODESK_UNIT="$ROOT/packaging/cinder-zerodesk-install.service"
+CLEAN_UNIT="$ROOT/packaging/cinder-clean.service"
 MAKE_XZ=0
 KEEP_OVERLAY=0
 
@@ -42,6 +43,7 @@ done
 [ -f "$BASE" ] || { echo "base image not found: $BASE" >&2; exit 1; }
 [ -f "$SERVICE" ] || { echo "service unit not found: $SERVICE" >&2; exit 1; }
 [ -f "$ZERODESK_UNIT" ] || { echo "service unit not found: $ZERODESK_UNIT" >&2; exit 1; }
+[ -f "$CLEAN_UNIT" ] || { echo "service unit not found: $CLEAN_UNIT" >&2; exit 1; }
 
 mkdir -p "$BUILD"
 echo "==> base    $BASE"
@@ -70,6 +72,7 @@ mkdir-p /opt/cinder
 tar-in $TAR /
 upload $SERVICE /etc/systemd/system/cinder.service
 upload $ZERODESK_UNIT /etc/systemd/system/cinder-zerodesk-install.service
+upload $CLEAN_UNIT /etc/systemd/system/cinder-clean.service
 mkdir-p /var/lib/cinder/payloads
 mkdir-p /var/log/cinder
 chmod 0755 /opt/cinder/bin/cinder
@@ -81,6 +84,7 @@ mkdir-p /etc/systemd/system/multi-user.target.wants
 mkdir-p /etc/systemd/system/sockets.target.wants
 ln-sf /etc/systemd/system/cinder.service /etc/systemd/system/multi-user.target.wants/cinder.service
 ln-sf /etc/systemd/system/cinder-zerodesk-install.service /etc/systemd/system/multi-user.target.wants/cinder-zerodesk-install.service
+ln-sf /etc/systemd/system/cinder-clean.service /etc/systemd/system/multi-user.target.wants/cinder-clean.service
 ln-sf /lib/systemd/system/avahi-daemon.service /etc/systemd/system/multi-user.target.wants/avahi-daemon.service
 ln-sf /lib/systemd/system/avahi-daemon.socket /etc/systemd/system/sockets.target.wants/avahi-daemon.socket
 write /etc/cinder-image "CINDER field console image\ninstalled from $ROOT\n"
@@ -103,6 +107,7 @@ stat /opt/cinder/payloads/payload-selftest/manifest.json
 stat /opt/cinder/assets/fonts/DejaVuSansMono.ttf
 stat /etc/systemd/system/cinder.service
 stat /etc/systemd/system/cinder-zerodesk-install.service
+stat /etc/systemd/system/cinder-clean.service
 stat /opt/cinder/assets/zerodesk/zerodesk-cp0_0.4.3-1+full_arm64.deb
 stat /var/lib/cinder
 stat /var/log/cinder

@@ -1,0 +1,13 @@
+[Unit]
+Description=Remove DarkCard leftovers and stop APPLaunch
+After=local-fs.target
+Before=cinder.service
+ConditionPathExists=!/var/lib/cinder/.darkcard-cleaned
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/cinder/packaging/cinder-clean.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.36 — 2026-12-02
+
+Remove DarkCard-era firmware from the device and image.
+
+### Fixed
+
+- `darkcard-tools` is purged, its launcher entries, images, boot unit and user
+  units are removed, and the old M5 APPLaunch user service is masked so it
+  cannot draw over the CINDER framebuffer.
+- `/etc/issue` and `/etc/motd` now identify CINDER instead of DarkCard.
+- Old `root@darkcard` SSH public-key comments and the stale `mode2.log` cache
+  are cleaned.
+- The image now carries a one-shot `cinder-clean.service` that performs the
+  same cleanup before CINDER starts on first boot.
+
 ## 0.6.35 — 2026-12-02
 
 ZeroDesk in the SD image.
