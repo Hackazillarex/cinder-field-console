@@ -26,11 +26,11 @@ class WifiScreen(ListScreen):
         except Exception:
             cached = 0
         items = [
-            MenuItem("Cached networks", f"{cached} seen", status="available", icon="wifi"),
-            MenuItem("Cached scan list", "text view", status="available", icon="logs"),
-            MenuItem("Live rescan", "ACTIVE", status="available", icon="ir",
+            MenuItem("Live scan", "scan until you stop", status="available", icon="wifi",
                      meta={"active": True}),
-            MenuItem("Continuous scan", "until stopped", status="available", icon="wifi",
+            MenuItem("Saved networks", f"{cached} seen", status="available", icon="logs"),
+            MenuItem("Cached scan list", "text view", status="available", icon="logs"),
+            MenuItem("Quick rescan", "one-shot", status="available", icon="ir",
                      meta={"active": True}),
             MenuItem("Link diagnostics", "iw + NM", status="available", icon="net"),
             MenuItem("Interface details", "phy / link", status="available", icon="net"),
@@ -48,17 +48,17 @@ class WifiScreen(ListScreen):
         self.app.invalidate()
 
     def on_activate(self, item: MenuItem) -> None:
-        if item.label == "Cached networks":
+        if item.label == "Live scan":
+            self.app.require_active("", "Start a live Wi-Fi scan (transmits probe requests "
+                                    "until you stop it).", self._continuous)
+        elif item.label == "Saved networks":
             self.app.push(NetworkListScreen(self.app))
         elif item.label == "Cached scan list":
             run_output(self.app, "Cached scan", lambda job: self._text_job(job, self._cached_text()),
                        "Wi-Fi")
-        elif item.label == "Live rescan":
-            self.app.require_active("", "Request a live Wi-Fi scan (transmits probe requests).",
-                                    self._rescan)
-        elif item.label == "Continuous scan":
-            self.app.require_active("", "Start a continuous Wi-Fi scan (transmits probe "
-                                    "requests until you stop it).", self._continuous)
+        elif item.label == "Quick rescan":
+            self.app.require_active("", "Request a one-shot Wi-Fi rescan (transmits probe "
+                                    "requests).", self._rescan)
         elif item.label == "Link diagnostics":
             run_output(self.app, "Link diagnostics",
                        lambda job: self._lines_job(job, wifi.diagnostics()), "Wi-Fi")

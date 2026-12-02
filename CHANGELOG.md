@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2 — 2026-12-01
+
+### Changed
+
+- **Live scan is front and centre.** The Wi-Fi module now lists *Live scan*
+  (continuous, "scan until you stop") first, followed by *Saved networks* and a
+  one-shot *Quick rescan*, so the live view is the obvious first choice. The
+  live scanner itself updates signal levels every pass and accumulates networks
+  as they are discovered.
+
 ## 0.4.1 — 2026-12-01
 
 ### Fixed
