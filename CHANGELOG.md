@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.4 — 2026-12-02
+
+Browser drag-and-drop DuckyScript uploads.
+
+### Added
+
+- **Browser upload page.** BadUSB can start a local page on port 8081; open it
+  from a phone or computer on the same Wi-Fi and drag `.duck`/`.txt` files onto
+  it. Files are written to `/var/lib/cinder/badusb/scripts`, never executed
+  automatically.
+- **Safety limits.** Uploaded names are sanitized, only `.duck`/`.txt` are
+  accepted, and files are capped at 256 KB.
+
+### Removed
+
+- The restricted-payload catalog was removed; it is not part of CINDER.
+
 ## 0.6.3 — 2026-12-02
 
 DuckyScript loot transcripts and simpler runs.

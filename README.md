@@ -159,8 +159,10 @@ confirmation, but no typed token is required. Transcripts are written to
 CINDER is CPython on Linux; CircuitPython and `usb_hid` are not installed, so
 these are DuckyScript text files interpreted by CINDER, not CircuitPython
 programs. User scripts live under `/var/lib/cinder/badusb/scripts`; read-only
-examples ship under `assets/badusb/`. Run transcripts are saved to
-`/var/lib/cinder/loot/ducky`; nothing is uploaded automatically.
+examples ship under `assets/badusb/`. **Browser upload** starts a local page on
+`:8081`; open it on a phone/laptop on the same Wi-Fi and drag `.duck`/`.txt`
+files onto it. Run transcripts are saved to `/var/lib/cinder/loot/ducky`;
+nothing is uploaded automatically.
 
 ## Safety policy
 

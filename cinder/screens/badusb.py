@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from ..hardware import badusb
+from ..hardware import badusb, ducky_upload
 from ..ui.widgets import MenuItem
 from .base import ListScreen, TextScreen
 from .dialogs import EditorScreen
@@ -29,15 +29,20 @@ class BadUSBScreen(ListScreen):
     def refresh(self) -> None:
         categories = badusb.script_categories(self.app.paths)
         state = "active" if badusb.gadget_active() else "idle"
+        upload = "running :8081" if ducky_upload.running() else "start :8081"
         items = [
             MenuItem("HID gadget", f"{state} / {badusb.udc_state()}",
                      status="available" if state == "active" else "unverified",
                      icon="usb"),
+            MenuItem("Browser upload", upload, status="available", icon="net"),
             MenuItem("Copy example scripts", "to user folder", status="available",
                      icon="logs"),
             MenuItem("Disable HID gadget", "return to host", status="available",
                      icon="power"),
         ]
+        if ducky_upload.running():
+            items.insert(2, MenuItem("Stop upload page", "close :8081",
+                                     status="available", icon="power"))
         for category, count in categories:
             items.append(MenuItem(badusb.category_label(category),
                                   f"{count} scripts", status="available",
@@ -81,6 +86,33 @@ class BadUSBScreen(ListScreen):
                 "CINDER runs CPython. CircuitPython and usb_hid are",
                 "not installed; .duck scripts are plain text.",
             ], "Payloads / BadUSB"))
+        elif item.label == "Browser upload":
+            if not ducky_upload.running():
+                try:
+                    url = ducky_upload.start(self.app.paths)
+                except OSError as exc:
+                    self.app.toast(f"upload page failed: {exc}")
+                    return
+                self.app.log.event("badusb", "upload-page", url=url)
+            else:
+                url = ducky_upload.page_url()
+            self.app.push(TextScreen(self.app, "Ducky Upload", [
+                "# browser upload",
+                f"URL      {url}",
+                f"folder   {badusb.script_dir(self.app.paths)}",
+                "",
+                "Open the URL on a phone or computer on the same Wi-Fi.",
+                "Drag .duck or .txt files onto the page. They are stored,",
+                "not executed automatically. Press r after uploading.",
+                "",
+                "The page listens on the LAN while enabled. Choose",
+                "Stop upload page to close it.",
+            ], "Payloads / BadUSB"))
+            self.refresh()
+        elif item.label == "Stop upload page":
+            ducky_upload.stop()
+            self.app.toast("upload page stopped")
+            self.refresh()
         elif item.label == "Copy example scripts":
             copied = badusb.copy_examples(self.app.paths)
             self.app.toast(f"copied {copied} example scripts")

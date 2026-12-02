@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from cinder.app import App
-from cinder.hardware import badusb
+from cinder.hardware import badusb, ducky_upload
 from cinder.jobs import Job
 from cinder.screens.badusb import BadUSBCategoryScreen, BadUSBScreen
 from cinder.screens.home import HomeScreen
@@ -38,6 +38,23 @@ def test_script_dirs_and_examples(tmp_path):
         assert categories["macos"] >= 3
         assert badusb.copy_examples(app.paths) == len(names)
         assert len(badusb.script_files(app.paths)) >= len(names)
+    finally:
+        app.shutdown()
+
+
+def test_ducky_upload_name_and_size_validation(tmp_path):
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        assert ducky_upload.validate_name("my-script.duck") == "my-script.duck"
+        assert ducky_upload.validate_name("../../evil.duck") == "evil.duck"
+        assert ducky_upload.validate_name("evil.sh") is None
+        ok, message = ducky_upload.save_script(app.paths, "uploaded.duck",
+                                               "STRING hello\nENTER\n")
+        assert ok and "uploaded.duck" in message
+        saved = badusb.script_dir(app.paths) / "uploaded.duck"
+        assert saved.read_text(encoding="utf-8").startswith("STRING")
+        too_big = "x" * (ducky_upload.MAX_BYTES + 1)
+        assert not ducky_upload.save_script(app.paths, "big.duck", too_big)[0]
     finally:
         app.shutdown()
 
