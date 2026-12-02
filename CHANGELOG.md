@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.6 — 2026-12-02
+
+Expanded safe official DuckyScript set.
+
+### Added
+
+- Windows: Talking Duck, RickRoll ASCII, Physical Rick Roll, Hotfix Warning.
+- macOS: macOS RickRoll.
+- All built-in examples continue to dry-run through the CINDER interpreter.
+
+### Excluded
+
+Credential access, exfiltration, backdoor/remote-access, security-disabling and
+destructive upstream payloads remain excluded.
+
 ## 0.6.5 — 2026-12-02
 
 Device-local webhook configuration in the Ducky upload page.
