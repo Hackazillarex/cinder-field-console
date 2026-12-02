@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.10 — 2026-12-02
+
+Fix DarkSecLabz terminal art.
+
+### Fixed
+
+- Replaced the heredoc in the DarkSecLabz prank with one `printf` command per
+  art line, so the target shell does not execute each ASCII line as a command.
+  The macOS script uses the same safe commands.
+
 ## 0.6.9 — 2026-12-02
 
 Prank category and DarkSecLabz terminal art.
