@@ -7,8 +7,13 @@ systemd unit, and can download/install the latest GitHub release.
 
 from __future__ import annotations
 
+import base64
 import json
+import os
+import pwd
+import secrets
 import socket
+import time
 from pathlib import Path
 
 from .capability import run, tool
@@ -127,6 +132,48 @@ def install_latest(cache: Path, job=None) -> tuple[bool, str]:
     if rc != 0:
         return False, (err or out).strip() or "service restart failed"
     return True, f"installed {version_text or ''}".strip()
+
+
+def _device_user() -> tuple[str, int, int]:
+    try:
+        user = pwd.getpwnam("kali")
+        return user.pw_name, user.pw_uid, user.pw_gid
+    except KeyError:
+        return "", os.getuid(), os.getgid()
+
+
+def qr_path() -> Path:
+    _name, uid, _gid = _device_user()
+    return Path(f"/run/user/{uid}") / "zerodesk-qr"
+
+
+def new_qr(ttl: int = 180) -> tuple[str, int]:
+    """Mint a one-time ZeroDesk sign-in QR, like the device screen does."""
+    name, uid, gid = _device_user()
+    key = base64.b32encode(secrets.token_bytes(10)).decode().rstrip("=").lower()
+    expires = int(time.time()) + max(30, ttl)
+    path = qr_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{key} {expires}\n", encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+        if os.geteuid() == 0 and name:
+            os.chown(path, uid, gid)
+    except OSError:
+        pass
+    return f"http://{local_ip()}/q/{key}", expires
+
+
+def qr_matrix(text: str) -> list[list[bool]]:
+    try:
+        import qrcode
+    except ImportError:
+        return []
+    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M,
+                         box_size=1, border=0)
+    code.add_data(text)
+    code.make(fit=True)
+    return [[bool(cell) for cell in row] for row in code.get_matrix()]
 
 
 def status_lines() -> list[str]:

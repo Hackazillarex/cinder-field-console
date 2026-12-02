@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.37 — 2026-12-02
+
+ZeroDesk sign-in QR.
+
+### Added
+
+- The ZeroDesk module now shows a real one-time sign-in QR code for
+  `http://<device-ip>/q/<key>`, generated in the same format the ZeroDesk
+  device screen uses. Scanning it with a phone signs that browser in once.
+- `r` regenerates the QR; it renews automatically after three minutes or after
+  the previous code is used.
+- The module keeps the left-side service/address/action panel and uses the
+  right side for the QR.
+
 ## 0.6.36 — 2026-12-02
 
 Remove DarkCard-era firmware from the device and image.

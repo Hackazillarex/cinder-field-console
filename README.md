@@ -172,11 +172,12 @@ Alfa AWUS036ACS (RTL8811AU) is supported by the image's `rtl88XXau` driver.
 
 **ZeroDesk** is the CardputerZero browser desktop: Finder, Terminal, the
 CardputerZero Store, hardware windows, music, piano and settings in a phone or
-computer browser. CINDER manages the `zerodesk-cp0` systemd service, shows its
-address, reads its journal, and can install or update the latest
-`zerodesk-cp0` `.deb` from GitHub Releases.
+computer browser. CINDER manages the `zerodesk-cp0` systemd service, shows a
+one-time sign-in QR code, reads its journal, and can install or update the
+latest `zerodesk-cp0` `.deb` from GitHub Releases.
 
-Open it from a browser on the same network:
+Open the module and scan the QR code with a phone camera; it signs that browser
+in once. Press `r` for a fresh code. The same screen shows the address:
 
 ```text
 http://<device-ip>:8686
