@@ -1,0 +1,372 @@
+"""CINDER application shell: input loop, screen stack, chrome and policy."""
+
+from __future__ import annotations
+
+import datetime as dt
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from . import theme
+from .config import Paths, load_settings
+from .hardware.capability import Capability, cap, run, tool
+from .input.manager import InputManager
+from .jobs import Job
+from .logging import SessionLog
+from .safety import ScopeGuard
+from .ui.canvas import Canvas, Display
+from .ui.fonts import FontBook
+from .version import __version__
+
+
+class App:
+    def __init__(self, sim: bool = False, stdin: bool = False, snapshot: Path | None = None,
+                 data_dir: Path | None = None):
+        self.sim = sim
+        self.paths = Paths.resolve()
+        if data_dir is not None:
+            self.paths.data = data_dir
+            self.paths.settings = data_dir / "settings.json"
+            self.paths.logs = data_dir / "logs"
+            self.paths.payloads_user = data_dir / "payloads"
+            self.paths.cache = data_dir / "cache"
+            self.paths.scope = data_dir / "scope.json"
+        self.paths.ensure()
+        self.settings = load_settings(self.paths)
+        self.log = SessionLog(self.paths.logs, self.settings.log_retention_days)
+        self.log.purge_old()
+        self.scope = ScopeGuard(True, self.settings.scope_allow)
+        self.fonts = FontBook(self.paths.app)
+        self.canvas = Canvas(self.fonts)
+        self.display = Display(sim=sim, snapshot=snapshot)
+        self.input = InputManager(sim=sim, stdin=stdin)
+        self.stack: list = []
+        self.running = True
+        self.dirty = True
+        self.frame_count = 0
+        self.time_now = time.time()
+        self.toast_text = ""
+        self.toast_until = 0.0
+        self.rf_state = "RF OFF"
+        self.tx_state = "TX 0"
+        self.tx_count = 0
+        self._last_rf = 0.0
+        self._last_clock = 0.0
+        self.caps: dict[str, Capability] = {}
+        self._probe_capabilities()
+        self._apply_accent()
+
+    # ------------------------------------------------------------------
+    # capability probe
+    # ------------------------------------------------------------------
+    def _probe_capabilities(self) -> None:
+        self.caps = {
+            "display": cap("display", "Display", [], node=str(self.display.fb_path), hardware=True,
+                           verified=True,
+                           note=f"ST7789 320x170 fbdev {self.display.fb_node}; unblanked and drawn"),
+            "keyboard": cap("keyboard", "Keyboard", [],
+                            node=getattr(self.input.source, "node", "") or "/dev/input", hardware=True,
+                            verified=True,
+                            note=f"{self.input.name} evdev; Fn arrows, Z/X/C/F aliases, Sym layer"),
+            "wifi": cap("wifi", "Wi-Fi", ["nmcli", "iw"], hardware=True, verified=True,
+                        note="wlan0 up; passive scan works, no monitor-mode injection"),
+            "bluetooth": cap("bluetooth", "Bluetooth", ["bluetoothctl"], hardware=True,
+                             verified=True, note="hci0 up; adapter scan only"),
+            "net": cap("net", "Network tools", ["ping", "curl"], hardware=True,
+                       note="active probes require confirmation"),
+            "ir": Capability("ir", "Infrared", "degraded",
+                             "receive verified on /dev/lirc1; send needs lircd remotes",
+                             ["mode2", "irsend"]),
+            "gpio": cap("gpio", "GPIO", ["gpiodetect", "gpioinfo"], hardware=True, verified=True,
+                        note="gpiochip0/1/2 read-only"),
+            "usb": cap("usb", "USB / serial", ["lsusb"], hardware=True, verified=True,
+                       note="bus inventory only"),
+            "audio": Capability("audio", "Audio", "degraded",
+                                "ES8389 playback verified; capture not recorded",
+                                ["aplay", "arecord"]),
+            "camera": self._camera_cap(),
+            "power": self._power_cap(),
+            "storage": cap("storage", "Storage", [], hardware=False, verified=True,
+                           note="mounted rootfs; auto-expanded to 28.9 GB"),
+            "payloads": cap("payloads", "Payload runtime", ["python3"], hardware=False,
+                            verified=True,
+                            note="self-test and smoke flow passed on target Python"),
+        }
+        if self.sim:
+            for c in self.caps.values():
+                if c.status == "unavailable":
+                    c.status = "unverified"
+                    c.detail = "simulator fixture; dependency absent on host"
+                elif c.status == "verified":
+                    c.status = "unverified"
+                    c.detail = "simulator; verified on the physical device"
+
+    def _camera_cap(self) -> Capability:
+        for cli in ("rpicam-still", "libcamera-still"):
+            if tool(cli):
+                return Capability("camera", "Camera", "unverified",
+                                  f"{cli} present; IMX219 path unverified", [cli])
+        return Capability("camera", "Camera", "unavailable",
+                          "no rpicam-still/libcamera-still; capture CLI not installed")
+
+    def _power_cap(self) -> Capability:
+        for path in Path("/sys/class/power_supply").glob("*"):
+            if (path / "capacity").exists():
+                return Capability("power", "Battery", "verified",
+                                  f"{path.name}; gauge read on device")
+        return Capability("power", "Battery", "unavailable",
+                          "no power_supply capacity; gauge driver not exposed")
+
+    def _apply_accent(self) -> None:
+        palettes = {
+            "teal": ((54, 201, 178), (31, 110, 100)),
+            "acid": ((163, 216, 74), (92, 126, 45)),
+            "amber": ((219, 168, 74), (122, 92, 38)),
+        }
+        accent, dim = palettes.get(self.settings.accent, palettes["teal"])
+        theme.ACCENT = accent
+        theme.ACCENT_DIM = dim
+
+    # ------------------------------------------------------------------
+    # state helpers used by chrome
+    # ------------------------------------------------------------------
+    def clock_text(self) -> str:
+        return dt.datetime.now().strftime("%H:%M")
+
+    def battery_text(self) -> str:
+        if self.sim:
+            return "82%"
+        for base in Path("/sys/class/power_supply").glob("*"):
+            cap_file = base / "capacity"
+            if cap_file.exists():
+                try:
+                    return cap_file.read_text().strip() + "%"
+                except OSError:
+                    return "--%"
+        return ""
+
+    def update_rf_state(self, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and now - self._last_rf < 5.0:
+            return
+        self._last_rf = now
+        if self.sim:
+            self.rf_state = "RF STA"
+            return
+        rc, out, _ = run(["iw", "dev"], timeout=1.5)
+        if rc != 0:
+            self.rf_state = "RF OFF"
+            return
+        if "type monitor" in out:
+            self.rf_state = "RF MON"
+        elif "type managed" in out:
+            self.rf_state = "RF STA"
+        else:
+            self.rf_state = "RF OFF"
+
+    def note_tx(self, label: str = "") -> None:
+        self.tx_count += 1
+        self.tx_state = label[:8] if label else f"TX {self.tx_count}"
+
+    # ------------------------------------------------------------------
+    # screen stack
+    # ------------------------------------------------------------------
+    def push(self, screen) -> None:
+        if self.stack:
+            self.stack[-1].on_exit()
+        self.stack.append(screen)
+        screen.on_enter()
+        self.invalidate()
+
+    def pop(self) -> None:
+        if len(self.stack) <= 1:
+            return
+        self.stack.pop().on_exit()
+        self.stack[-1].on_enter()
+        self.invalidate()
+
+    def back(self) -> None:
+        self.pop()
+
+    def replace_root(self, screen) -> None:
+        while len(self.stack) > 1:
+            self.stack.pop().on_exit()
+        if self.stack:
+            self.stack[0].on_exit()
+            self.stack[0] = screen
+        else:
+            self.stack.append(screen)
+        screen.on_enter()
+        self.invalidate()
+
+    @property
+    def screen(self):
+        return self.stack[-1] if self.stack else None
+
+    def invalidate(self) -> None:
+        self.dirty = True
+
+    def toast(self, text: str, seconds: float = 2.2) -> None:
+        self.toast_text = text[:80]
+        self.toast_until = time.monotonic() + seconds
+        self.invalidate()
+
+    # ------------------------------------------------------------------
+    # dialogs and policy
+    # ------------------------------------------------------------------
+    def confirm(self, title: str, body: str, label: str, on_confirm, danger: bool = False,
+                confirm_key: str = "") -> None:
+        from .screens.dialogs import DialogScreen
+        self.push(DialogScreen(self, title, body, label, on_confirm, danger=danger,
+                               confirm_key=confirm_key))
+
+    def prompt(self, title: str, label: str, initial, on_submit, secret: bool = False) -> None:
+        from .screens.dialogs import PromptScreen
+        self.push(PromptScreen(self, title, label, initial, on_submit, secret=secret))
+
+    def require_active(self, target: str, purpose: str, on_confirm) -> bool:
+        """Scope check + explicit confirmation before an active action."""
+        if target:
+            decision = self.scope.check(target)
+        else:
+            from .safety import Decision
+            decision = Decision(True, "local radio action (no network target)")
+        self.log.event("scope", "check", target=target or "-", allowed=decision.allowed,
+                       reason=decision.reason)
+        if not decision.allowed:
+            self.confirm(
+                "Blocked by scope",
+                f"{purpose}\n\n{decision.reason}\n\nAdd the target in Settings \u2192 Scope "
+                "before sending traffic.",
+                "Close", lambda: None, danger=True,
+            )
+            return False
+        self.confirm(
+            "Confirm active action",
+            f"{purpose}\n\nTarget: {target}\nScope: {decision.reason}\n"
+            "This sends traffic or changes hardware state.",
+            "Run", lambda: (self.note_tx(), on_confirm()), danger=True,
+        )
+        return True
+
+    def start_job(self, label: str, fn, timeout: float | None = None) -> Job:
+        job = Job(label, fn, timeout=timeout)
+        self.log.event("job", "start", label=label)
+        job.start()
+        return job
+
+    # ------------------------------------------------------------------
+    # loops
+    # ------------------------------------------------------------------
+    def push_initial(self) -> None:
+        """Seed the stack with the dashboard (and Wi-Fi, if configured first)."""
+        from .screens.home import HomeScreen
+        self.push(HomeScreen(self))
+        if self.settings.start_screen == "wifi":
+            from .screens.wifi import WifiScreen
+            self.push(WifiScreen(self))
+
+    def run(self) -> int:
+        self.push_initial()
+        self.update_rf_state(force=True)
+        last_draw = 0.0
+        try:
+            while self.running:
+                self.time_now = time.time()
+                for event in self.input.poll(0.06):
+                    if event.ctrl and event.key == "q":  # ctrl+q quits the UI
+                        self.running = False
+                        break
+                    screen = self.screen
+                    if screen is not None:
+                        screen.on_key(screen.normalize_key(event))
+                if not self.running:
+                    break
+                now = time.monotonic()
+                if now - self._last_clock > 1.0:
+                    self._last_clock = now
+                    self.update_rf_state()
+                    self.dirty = True
+                screen = self.screen
+                if screen is not None and screen.on_tick(now):
+                    self.dirty = True
+                if self.toast_until and now > self.toast_until:
+                    self.toast_text = ""
+                    self.toast_until = 0.0
+                    self.dirty = True
+                if self.dirty or now - last_draw > 0.5:
+                    self.draw()
+                    last_draw = now
+                    self.dirty = False
+                time.sleep(0.01)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.shutdown()
+        return 0
+
+    def draw(self) -> None:
+        screen = self.screen
+        if screen is None:
+            return
+        c = self.canvas
+        c.reset()
+        screen.draw(c)
+        if self.toast_text:
+            self._draw_toast(c)
+        self.frame_count += 1
+        self.display.present(c)
+
+    def _draw_toast(self, c: Canvas) -> None:
+        text = c.fit(self.toast_text, theme.WIDTH - 24, theme.TEXT_FONT)
+        w = c.text_width(text, theme.TEXT_FONT) + 20
+        x = (theme.WIDTH - w) // 2
+        y = theme.HEIGHT - theme.BOTTOM_H - 23
+        c.rect((x, y, x + w, y + 20), fill=theme.BLACK, outline=theme.ACCENT_DIM)
+        c.text((x + 10, y + 10), text, theme.TEXT_FONT, theme.TEXT, anchor="lm")
+
+    def shutdown(self) -> None:
+        try:
+            self.input.close()
+        except Exception:
+            pass
+        try:
+            self.display.close()
+        except Exception:
+            pass
+        self.log.close()
+
+    # ------------------------------------------------------------------
+    # system actions (explicit confirmation only)
+    # ------------------------------------------------------------------
+    def system_action(self, action: str) -> None:
+        if self.sim:
+            self.toast(f"simulator: {action} requested")
+            return
+
+        def do() -> None:
+            self.log.event("system", action)
+            if action == "poweroff":
+                subprocess.Popen(["systemctl", "poweroff"])
+                self.running = False
+            elif action == "reboot":
+                subprocess.Popen(["systemctl", "reboot"])
+                self.running = False
+            elif action == "restart":
+                subprocess.Popen(["systemctl", "restart", "cinder.service"])
+                self.running = False
+
+        self.confirm("System", f"{action} the device now?", action.title(), do, danger=True)
+
+    def storage_text(self) -> str:
+        try:
+            usage = shutil.disk_usage(self.paths.data)
+            free = usage.free / (1024 ** 3)
+            total = usage.total / (1024 ** 3)
+            return f"{free:.1f}/{total:.1f} GB free"
+        except OSError:
+            return "unknown"
+
+    def version_text(self) -> str:
+        return f"CINDER {__version__}"

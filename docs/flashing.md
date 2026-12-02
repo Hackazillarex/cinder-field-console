@@ -1,0 +1,132 @@
+# Flashing the SD card
+
+> **Status:** the 0.1.1 application was booted from an updated card on a
+> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.4.0
+> image adds SCALPEL and is checked structurally, not booted separately. Its
+> capture path also needs a monitor-capable USB adapter; the internal radio is
+> managed/AP/IBSS only. Verify with `sha256sum -c` before writing, and keep a
+> known-good card as backup.
+
+## 1. Build or obtain the image
+
+```sh
+./tools/build-image.sh --xz
+```
+
+Outputs:
+
+| File | Purpose |
+|---|---|
+| `build/cinder-cardputerzero.img` | raw SD-card image |
+| `build/cinder-cardputerzero.img.sha256` | checksum |
+| `build/cinder-cardputerzero.img.xz` | compressed copy (with `--xz`) |
+| `build/cinder-cardputerzero.img.xz.sha256` | archive checksum |
+| `build/cinder-0.4.0-source.tar.gz` | source, docs, assets and tests |
+| `build/cinder-0.4.0-source.tar.gz.sha256` | source checksum |
+
+The build needs `qemu-img`, `guestfish`, `tar` and `sha256sum`. It does not
+need root. The base image defaults to `../build/darkcard.img`; override with
+`--base`.
+
+What the script changes inside the image:
+
+- adds `/opt/cinder`, built-in payloads and the DejaVu Mono fonts;
+- installs `/etc/systemd/system/cinder.service`;
+- creates `/var/lib/cinder` and `/var/log/cinder`;
+- removes `/etc/systemd/system/display-manager.service`;
+- removes `getty@tty1` from the wants directory;
+- enables `cinder.service` in `multi-user.target.wants`.
+
+It does not touch the boot partition, firmware, kernel, partition table or
+PARTUUID.
+
+## 2. Verify the checksum
+
+```sh
+cd build
+sha256sum -c cinder-cardputerzero.img.sha256
+# if you downloaded the .xz:
+sha256sum -c cinder-cardputerzero.img.xz.sha256
+xz -dk cinder-cardputerzero.img.xz
+```
+
+Do not flash a file that fails the checksum.
+
+## 3. Write the card
+
+Power the device off, remove the microSD card, and use a card reader.
+
+### Raspberry Pi Imager
+
+Choose **Use custom image** and select the `.img` or `.img.xz`. Select the SD
+card. Write, then eject.
+
+### dd (Linux/macOS)
+
+```sh
+lsblk
+sudo dd if=cinder-cardputerzero.img of=/dev/sdX bs=4M conv=fsync status=progress
+sync
+```
+
+`/dev/sdX` must be the whole card, not a partition such as `/dev/sdX1`. The
+included helper asks for confirmation:
+
+```sh
+sudo ./tools/flash-sd.sh build/cinder-cardputerzero.img /dev/sdX
+```
+
+### balenaEtcher
+
+Select the image and the card, then Flash. Etcher verifies by default.
+
+## 4. First boot
+
+1. Insert the card.
+2. Connect power to **USB-C2** (the documented power/charge port).
+3. Power on and wait. The first boot can take longer while services settle.
+4. CINDER should draw on the panel. If the panel stays black but the device is
+   alive, see [troubleshooting.md](troubleshooting.md).
+
+Expected on a healthy boot:
+
+- `cinder.service` active on tty1;
+- no LightDM/XFCE session fighting for the framebuffer;
+- logs under `/var/log/cinder`;
+- the dashboard status bar shows battery, RF state, TX count and clock.
+
+## 5. Capacity and card choice
+
+Use a good-quality card of 8 GB or larger. The base image is a fixed-size
+~15.9 GB image (about 19 GB raw). On first boot the graft's
+`cz-firstboot-resize.service` grows the second partition and the ext4
+filesystem to fill the card, then creates `/var/lib/cz-graft/.resized`.
+The tested 29.1 GB card ended up with a 28.9 GB root filesystem.
+
+Check the result after the first boot:
+
+```sh
+df -h /
+systemctl status cz-firstboot-resize.service
+```
+
+If you need to grow it manually:
+
+```sh
+sudo parted /dev/sdX resizepart 2 100%
+sudo e2fsck -f /dev/sdX2
+sudo resize2fs /dev/sdX2
+```
+
+This is optional and increases first-boot risk; back up first.
+
+## 6. Back up before you experiment
+
+Copy off at least:
+
+```
+/var/lib/cinder      settings, user payloads, captures
+/var/log/cinder      session logs
+```
+
+See [recovery.md](recovery.md) for the recovery workflow.

@@ -1,0 +1,155 @@
+# Install and first run
+
+## 1. On a CardputerZero that already boots Kali
+
+The device must reach a shell. The verified base image boots Kali with the
+CardputerZero graft; CINDER replaces the desktop session, not the OS.
+
+Requirements:
+
+- Python 3.9 or newer (the verified image has 3.13)
+- `python3-pil` (Pillow)
+- optional: `python3-numpy` for a faster 16-bit framebuffer path
+- systemd
+
+```sh
+cd /path/to/cinder
+sudo ./packaging/install.sh
+sudo systemctl start cinder
+```
+
+The installer:
+
+1. copies the app to `/opt/cinder`;
+2. creates `/var/lib/cinder` and `/var/log/cinder`;
+3. installs `/etc/systemd/system/cinder.service`;
+4. disables the desktop display manager and `getty@tty1`;
+5. enables `cinder.service` on tty1.
+
+It does not modify the kernel, firmware, partition table or boot config.
+
+Check status and logs:
+
+```sh
+systemctl status cinder
+journalctl -u cinder -f
+```
+
+Stop or disable:
+
+```sh
+sudo systemctl stop cinder
+sudo systemctl disable cinder
+```
+
+Re-enable the desktop if you need it:
+
+```sh
+sudo systemctl enable --now lightdm
+```
+
+Uninstall (keeps data):
+
+```sh
+sudo ./packaging/uninstall.sh
+# add --purge to delete /var/lib/cinder and /var/log/cinder
+```
+
+## 2. From a checkout, without installing
+
+Use this for development or to review the UI on a workstation:
+
+```sh
+python3 -m venv /tmp/cinder-venv
+/tmp/cinder-venv/bin/pip install pillow numpy pytest
+/tmp/cinder-venv/bin/python bin/cinder --sim
+```
+
+`--sim` never opens `/dev/fb0` or `/dev/input`. Add `--stdin` to type commands
+into the simulator:
+
+```
+down
+down
+enter
+sleep:0.3
+esc
+```
+
+Commands: `up`, `down`, `left`, `right`, `enter`, `esc`, `tab`, `space`,
+`backspace`, `delete`, `home`, `end`, `pageup`, `pagedown`, `text:hello`,
+`key:r`, `ctrl:s`, `sleep:0.2`.
+
+Render documentation screenshots:
+
+```sh
+/tmp/cinder-venv/bin/python tools/render_screens.py
+```
+
+Run tests:
+
+```sh
+/tmp/cinder-venv/bin/python -m pytest
+```
+
+## 3. Controls
+
+| Key | Action |
+|---|---|
+| Arrows | move / scroll / change a choice |
+| `Z` `X` `C` `F` | arrows without Fn: Z=Left, X=Down, C=Right, F=Up |
+| `Alt` + `Z/X/C/F` | cursor movement inside a text field |
+| Enter | open, run or confirm |
+| Esc | back; on Home it opens the session menu |
+| Tab | next field or dialog choice |
+| `/` | filter the current list |
+| `r` | refresh a list or scan |
+| `?` | key help |
+| `Ctrl+Q` | quit the UI (console use) |
+| Fn + Z/X/C/F | real arrow keycodes (still works) |
+| Fn + H | help |
+| Fn + J | screenshot (kernel `KEY_SYSRQ`) |
+| Fn + Y/U | brightness down/up |
+
+Menus and scrollable views treat plain `Z/X/C/F` as arrows. Text-entry screens
+(prompts and the payload editor) keep those letters for typing; use
+`Alt+Z/X/C/F` or the Fn arrows to move the cursor there.
+
+Every destructive action is confirmed. Active actions show an `ACTIVE` badge
+and require explicit confirmation before they can transmit.
+
+## 4. First run
+
+1. Home shows the module grid and a safety banner.
+2. Open **Settings** and review **Scope allowlist**. The default allows RFC1918
+   IPv4 ranges only.
+3. Open **Help / Recovery → Run diagnostics** to confirm the framebuffer,
+   keyboard node, tools and storage.
+4. Open **Payloads → Payload self-test → Dry run**. It should pass without
+   sending traffic.
+5. Try a passive scan in **Wi-Fi Recon → Cached networks**. The cache may be
+   empty until a rescan or NetworkManager scan has run.
+6. **Wi-Fi Recon → SCALPEL handshake** is disabled unless a monitor-capable
+   adapter is attached. The internal radio is managed/AP/IBSS only. Active
+   mode sends a scoped deauth burst and requires typing `SCALPEL` to authorize;
+   use it only on networks you own or have written permission to test.
+
+## 5. Runtime paths
+
+| Path | Contents |
+|---|---|
+| `/opt/cinder` | application, built-in payloads, docs |
+| `/var/lib/cinder` | settings, user payloads, captures, payload data |
+| `/var/log/cinder` | session logs (plain text) |
+| `/var/lib/cinder/settings.json` | settings |
+| `/var/lib/cinder/payloads` | user payload folders |
+
+Repo mode uses `/tmp/cinder-data` unless `CINDER_DATA` / `CINDER_LOGS` are set.
+
+## 6. Resource profile
+
+CINDER is a single Python process that redraws only when state changes (with a
+500 ms heartbeat). It does not start a browser, compositor or desktop. Payloads
+are the only additional processes, and they are capped by memory, CPU, file
+size and wall clock. Actual RAM, heat and battery impact still need a hardware
+measurement; see [testing.md](testing.md).

@@ -1,0 +1,13 @@
+{
+  "id": "wifi-inventory",
+  "name": "Wi-Fi inventory",
+  "version": "1.0.0",
+  "author": "CINDER",
+  "description": "Read the cached scan list and write a local inventory. No probes are sent.",
+  "category": "wifi",
+  "risk": "passive",
+  "timeout": 30,
+  "entry": "main.py",
+  "requires": ["nmcli"],
+  "args": []
+}

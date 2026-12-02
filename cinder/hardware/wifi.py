@@ -1,0 +1,365 @@
+"""Wi-Fi inventory, link diagnostics and a continuous live scanner.
+
+Cached paths read scan results the driver already has.  A live scan transmits
+probe requests, so it is always gated behind an explicit confirmation.  The
+continuous scanner parses the raw ``iw scan`` beacons (signal in dBm, channel,
+security and vendor OUI) and loops until the operator stops it.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+import time
+from dataclasses import dataclass
+
+from .capability import run, tool
+
+
+@dataclass
+class WifiNetwork:
+    ssid: str
+    bssid: str
+    signal: int
+    channel: str
+    security: str
+    in_use: str = ""
+
+    @property
+    def display(self) -> str:
+        bar = signal_bar(self.signal)
+        return f"{bar} {self.ssid or '<hidden>'}"
+
+    @property
+    def detail(self) -> str:
+        return f"{self.signal}%  ch{self.channel}  {self.security or 'open'}"
+
+
+def signal_bar(signal: int) -> str:
+    if signal >= 75:
+        return "\u2588\u2588\u2588\u2588"
+    if signal >= 50:
+        return "\u2588\u2588\u2588\u2591"
+    if signal >= 25:
+        return "\u2588\u2588\u2591\u2591"
+    return "\u2588\u2591\u2591\u2591"
+
+
+def interfaces() -> list[str]:
+    rc, out, _ = run(["iw", "dev"], timeout=2)
+    result = []
+    if rc == 0:
+        for line in out.splitlines():
+            line = line.strip()
+            if line.startswith("Interface "):
+                result.append(line.split()[1])
+    return result
+
+
+def cached_networks(iface: str | None = None) -> list[WifiNetwork]:
+    if tool("nmcli") is None:
+        return []
+    argv = ["nmcli", "-t", "-f", "IN-USE,SSID,BSSID,SIGNAL,CHAN,SECURITY", "dev", "wifi", "list",
+            "--rescan", "no"]
+    if iface:
+        argv += ["ifname", iface]
+    rc, out, err = run(argv, timeout=8)
+    if rc != 0:
+        return []
+    rows: list[WifiNetwork] = []
+    for line in out.splitlines():
+        parts = line.split(":")
+        if len(parts) < 6:
+            continue
+        in_use = parts[0]
+        # BSSID contains colons; rejoin from the right.
+        signal = parts[-3]
+        channel = parts[-2]
+        security = parts[-1]
+        middle = parts[1:-3]
+        ssid = middle[0] if middle else ""
+        bssid = ":".join(middle[1:]) if len(middle) > 1 else ""
+        try:
+            sig = int(signal)
+        except ValueError:
+            sig = 0
+        rows.append(WifiNetwork(ssid, bssid, sig, channel, security, in_use))
+    rows.sort(key=lambda n: n.signal, reverse=True)
+    return rows
+
+
+def rescan(iface: str | None = None) -> tuple[bool, str]:
+    if tool("nmcli") is None:
+        return False, "nmcli missing"
+    argv = ["nmcli", "dev", "wifi", "rescan"]
+    if iface:
+        argv += ["ifname", iface]
+    rc, out, err = run(argv, timeout=12)
+    if rc == 0:
+        return True, "scan requested"
+    return False, (err or out).strip() or f"exit {rc}"
+
+
+def diagnostics(iface: str | None = None) -> list[str]:
+    if tool("nmcli") is None:
+        return ["!nmcli is not installed"]
+    ifaces = interfaces()
+    if not ifaces:
+        return ["!no wireless interface reported by iw"]
+    target = iface or ifaces[0]
+    lines = [f"# interface {target}"]
+    rc, out, _ = run(["iw", "dev", target, "link"], timeout=3)
+    lines.append(out.strip() if rc == 0 and out.strip() else "not associated")
+    rc, out, _ = run(["iw", "dev", target, "info"], timeout=3)
+    if rc == 0:
+        lines += ["", "# phy"] + out.splitlines()
+    rc, out, _ = run(["nmcli", "-f", "GENERAL,IP4,IP6,WIFI-PROPERTIES", "dev", "show", target],
+                     timeout=5)
+    if rc == 0:
+        lines += ["", "# network manager"] + out.splitlines()
+    rc, out, _ = run(["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,CHAN,SECURITY", "dev", "wifi",
+                      "list", "--rescan", "no", "ifname", target], timeout=6)
+    if rc == 0:
+        lines += ["", "# cached scan"] + out.splitlines()[:12]
+    return lines
+
+
+def monitor_capable(iface: str | None = None) -> tuple[bool, str]:
+    """Report whether monitor mode is advertised; never changes the radio."""
+    if tool("iw") is None:
+        return False, "iw missing"
+    ifaces = interfaces()
+    if not ifaces:
+        return False, "no wireless interface"
+    rc, out, _ = run(["iw", "list"], timeout=3)
+    if rc == 0 and "monitor" in out:
+        return True, "monitor mode advertised; not enabled by CINDER"
+    return False, "monitor mode not advertised"
+
+
+def sim_networks() -> list[WifiNetwork]:
+    return [
+        WifiNetwork("FIELD-LAB", "02:11:22:33:44:55", 82, "6", "WPA2", "*"),
+        WifiNetwork("cinder-demo", "02:aa:bb:cc:dd:ee", 61, "11", "WPA2", ""),
+        WifiNetwork("guest-open", "02:de:ad:be:ef:01", 38, "1", "open", ""),
+        WifiNetwork("", "02:00:00:00:00:09", 22, "36", "WPA3", ""),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Continuous live scan
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ScanEntry:
+    bssid: str
+    ssid: str = ""
+    dbm: int = 0
+    channel: str = ""
+    freq: str = ""
+    security: str = "open"
+    vendor: str = ""
+    clients: int = 0
+    first_seen: float = 0.0
+    last_seen: float = 0.0
+
+    @property
+    def signal(self) -> int:
+        return signal_from_dbm(self.dbm)
+
+    @property
+    def display(self) -> str:
+        return f"{signal_bar(self.signal)} {self.ssid or '<hidden>'}"
+
+
+def signal_from_dbm(dbm: int) -> int:
+    """Map RSSI to a 0-100 quality figure (-90 dBm -> 0, -30 dBm -> 100)."""
+    return max(0, min(100, int(round((dbm + 90) * 100 / 60))))
+
+
+_OUI: dict[str, str] | None = None
+
+
+def _oui_db() -> dict[str, str]:
+    global _OUI
+    if _OUI is not None:
+        return _OUI
+    db: dict[str, str] = {}
+    for path in ("/usr/share/ieee-data/oui.txt", "/var/lib/ieee-data/oui.txt",
+                 "/usr/share/nmap/nmap-mac-prefixes"):
+        try:
+            with open(path, encoding="utf-8", errors="ignore") as fh:
+                for line in fh:
+                    m = re.match(r"^\s*([0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2})\s+\(hex\)", line)
+                    if not m:
+                        continue
+                    name = line.split(")", 1)[-1].strip()
+                    key = m.group(1).upper()
+                    if name and key not in db:
+                        db[key] = name.split(",")[0].strip()[:28]
+        except OSError:
+            continue
+        if db:
+            break
+    _OUI = db
+    return db
+
+
+def vendor_for(bssid: str) -> str:
+    oui = bssid.replace(":", "-")[:8].upper()
+    return _oui_db().get(oui, "")
+
+
+def security_from_block(block: str) -> str:
+    """Best-effort WPA/WPA2/WPA3/open from an ``iw scan`` BSS block."""
+    has_rsn = "RSN:" in block
+    has_wpa = bool(re.search(r"(?m)^\s*WPA:", block))
+    sae = "SAE" in block
+    eap = "802.1X" in block or "802.1x" in block
+    if has_rsn and sae and "PSK" in block:
+        return "WPA2/3"
+    if has_rsn and sae:
+        return "WPA3"
+    if has_rsn and eap:
+        return "WPA2-EAP"
+    if has_rsn:
+        return "WPA2"
+    if has_wpa:
+        return "WPA"
+    if "WEP" in block:
+        return "WEP"
+    return "open"
+
+
+def parse_iw_scan(text: str) -> list[ScanEntry]:
+    """Turn ``iw dev <iface> scan`` output into ScanEntry records."""
+    entries: list[ScanEntry] = []
+    for block in re.split(r"(?m)^BSS ", text)[1:]:
+        first, _, rest = block.partition("\n")
+        m = re.match(r"([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})", first)
+        if not m:
+            continue
+        bssid = m.group(1).lower()
+        dbm = 0
+        md = re.search(r"signal:\s*(-?\d+)\.\d+ dBm", rest)
+        if md:
+            dbm = int(md.group(1))
+        channel = freq = ""
+        mc = re.search(r"DS Parameter set: channel (\d+)", rest)
+        if mc:
+            channel = mc.group(1)
+        mf = re.search(r"freq:\s*(\d+)", rest)
+        if mf:
+            freq = mf.group(1)
+        ssid = ""
+        ms = re.search(r"(?m)^\s*SSID: (.*)", rest)
+        if ms:
+            ssid = ms.group(1).strip()
+        clients = 0
+        mst = re.search(r"station count:\s*(\d+)", rest)
+        if mst:
+            clients = int(mst.group(1))
+        entries.append(ScanEntry(
+            bssid=bssid,
+            ssid=ssid,
+            dbm=dbm,
+            channel=channel,
+            freq=freq,
+            security=security_from_block(first + "\n" + rest),
+            vendor=vendor_for(bssid),
+            clients=clients,
+        ))
+    return entries
+
+
+class WifiScanner:
+    """Run ``iw scan`` in a loop until stopped, accumulating by BSSID."""
+
+    def __init__(self, iface: str | None = None, dwell: float = 0.5,
+                 scan_timeout: float = 6.0):
+        self.iface = iface or (interfaces()[0] if interfaces() else "wlan0")
+        self.dwell = dwell
+        self.scan_timeout = scan_timeout
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._networks: dict[str, ScanEntry] = {}
+        self.cycles = 0
+        self.revision = 0
+        self.total_seen = 0
+        self.started_at = 0.0
+        self.last_error = ""
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self.started_at = time.monotonic()
+        self._thread = threading.Thread(target=self._loop, daemon=True,
+                                        name="cinder-wifiscan")
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=6.0)
+        self._thread = None
+
+    def elapsed(self) -> float:
+        return time.monotonic() - self.started_at if self.started_at else 0.0
+
+    def snapshot(self) -> tuple[int, int, list[ScanEntry]]:
+        with self._lock:
+            nets = sorted(self._networks.values(), key=lambda n: n.signal, reverse=True)
+            return self.revision, self.cycles, list(nets)
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            if tool("iw") is None:
+                self.last_error = "iw missing"
+                self._stop.wait(1.0)
+                continue
+            rc, out, err = run(["iw", "dev", self.iface, "scan"], timeout=self.scan_timeout)
+            now = time.monotonic()
+            if rc == 0:
+                entries = parse_iw_scan(out)
+                with self._lock:
+                    for e in entries:
+                        existing = self._networks.get(e.bssid)
+                        if existing is None:
+                            e.first_seen = now
+                            e.last_seen = now
+                            self._networks[e.bssid] = e
+                            self.total_seen += 1
+                        else:
+                            existing.dbm = e.dbm
+                            existing.ssid = e.ssid or existing.ssid
+                            existing.channel = e.channel or existing.channel
+                            existing.freq = e.freq or existing.freq
+                            existing.security = e.security
+                            existing.vendor = e.vendor or existing.vendor
+                            existing.clients = e.clients
+                            existing.last_seen = now
+                    # Drop networks that have been gone for a while.
+                    stale = [k for k, v in self._networks.items() if now - v.last_seen > 20.0]
+                    for k in stale:
+                        del self._networks[k]
+                    self.cycles += 1
+                    self.revision += 1
+                self.last_error = ""
+            else:
+                self.last_error = (err or out).strip()[:80] or f"exit {rc}"
+            self._stop.wait(self.dwell)
+
+
+def sim_scan_entries() -> list[ScanEntry]:
+    now = time.monotonic()
+    return [
+        ScanEntry("02:11:22:33:44:55", "FIELD-LAB", -44, "6", "2437", "WPA2",
+                  "M5Stack", 3, now, now),
+        ScanEntry("02:aa:bb:cc:dd:ee", "cinder-demo", -58, "11", "2462", "WPA2/3",
+                  "Raspberry Pi", 1, now, now),
+        ScanEntry("02:de:ad:be:ef:01", "guest-open", -72, "1", "2412", "open",
+                  "TP-Link", 0, now, now),
+        ScanEntry("02:00:00:00:00:09", "", -81, "36", "5180", "WPA3", "", 0, now, now),
+    ]

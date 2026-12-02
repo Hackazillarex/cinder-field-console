@@ -1,0 +1,25 @@
+#!/bin/sh
+# Remove CINDER from a running system.  Keeps user data unless --purge.
+set -eu
+PURGE=0
+[ "${1:-}" = "--purge" ] && PURGE=1
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "uninstall.sh: run as root" >&2
+    exit 1
+fi
+
+systemctl disable --now cinder.service 2>/dev/null || true
+rm -f /etc/systemd/system/cinder.service
+systemctl daemon-reload
+rm -rf /opt/cinder
+
+if [ "$PURGE" -eq 1 ]; then
+    echo "purging /var/lib/cinder and /var/log/cinder"
+    rm -rf /var/lib/cinder /var/log/cinder
+else
+    echo "kept /var/lib/cinder and /var/log/cinder (use --purge to remove)"
+fi
+
+echo "CINDER removed. Re-enable your display manager if needed:"
+echo "  systemctl enable --now lightdm"

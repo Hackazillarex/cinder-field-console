@@ -1,0 +1,192 @@
+# Changelog
+
+## 0.4.0 — 2026-12-01
+
+Repository, README and over-the-air updates.
+
+### Added
+
+- **Over-the-air updates.** A new *Updates* screen (System → Updates) checks a
+  self-hosted release feed, downloads the source tarball, verifies its SHA-256,
+  backs up `/opt/cinder` and applies the update, then restarts on request.
+  Nothing runs automatically and `/var/lib/cinder` and `/var/log/cinder` are
+  never touched. `tools/make-release.sh` produces the feed (`version.json` +
+  tarball); the feed URL is set in Settings → Update URL.
+- **Repository hygiene.** A `.gitignore` and a rewritten `README.md` document
+  the read-only console, install, image build and OTA publishing flow.
+- Host tests cover version ordering, checksum verification, manifest
+  validation and artifact-name validation (`tests/test_update.py`).
+
+### Removed
+
+- DarkCard remnants (launcher, web UI, boot splash, services, app data and the
+  `darkcard` hostname) are no longer part of the device; the console boots
+  directly into CINDER.
+
+## 0.3.0 — 2026-12-01
+
+Continuous Wi-Fi scanning and a Wi-Fi-first boot.
+
+### Added
+
+- **Continuous live scan.** The Wi-Fi module gains a "Continuous scan" entry
+  that loops `iw dev wlan0 scan` until the operator presses esc. Each pass is
+  parsed from raw beacons into BSSID, SSID, RSSI in dBm, a 0–100 signal
+  figure, channel, security (WPA/WPA2/WPA2-EAP/WPA3/WPA2+WPA3/open), vendor
+  (IEEE OUI) and the associated-client count from the BSS Load element.
+  Results are accumulated by BSSID, pruned when a network disappears, and
+  shown as a live-scrolling list with a running "seen" total and elapsed time.
+  Enter opens a full detail screen.
+- **Boot into Wi-Fi.** A new *Start screen* setting (dashboard or Wi-Fi)
+  makes the console open on the Wi-Fi module when set, instead of the
+  dashboard. Esc still returns to the dashboard.
+- Host tests cover beacon parsing, security classification, signal mapping and
+  the Wi-Fi-first boot path (`tests/test_wifi_scan.py`, `tests/test_ui.py`).
+
+### Safety
+
+- The continuous scan transmits probe requests, so it is gated behind the
+  same explicit confirmation and scope check as the existing live rescan.
+  It remains read-only otherwise: no association, handshake capture,
+  deauthentication, injection or monitor mode.
+
+## 0.2.0 — 2026-12-01
+
+Readable type and a working Sym key.
+
+### Changed
+
+- **Proportional UI font.** Menus, titles, dialogs, the dashboard and the
+  status bars now render in DejaVu Sans at larger sizes (11 pt body, 16 pt
+  title, 9 pt small). Logs, prompts and the payload editor keep DejaVu Sans
+  Mono so columns and the caret stay aligned. `assets/fonts` ships both faces
+  plus their bold variants.
+- **Higher-contrast palette.** Text, lines and accent colours were lifted for
+  the ST7789's washed, slightly tinted gamut; the deterministic grain was
+  removed so large charcoal areas stay clean.
+- **Larger layout metrics.** Taller top/bottom bars, roomier menu rows,
+  wider tile and panel spacing, and text measured with `anchor` so every line
+  is clipped (with ellipsis) instead of overflowing.
+
+### Added
+
+- **Sym symbol layer.** The Sym key now produces a full ASCII punctuation set
+  from the physical TCA8418 scan codes (`EV_MSC`/`MSC_SCAN`) instead of the
+  stock keypad/media layer. Tap once for one-shot, hold to keep the layer
+  while held, double-tap to lock, tap again while locked to cancel. A `SYM` /
+  `SYM L` indicator appears in the top bar. The Help screen documents the
+  layout.
+- `SymLayer` state machine is a pure, host-tested class mirroring the driver's
+  tap/hold/lock timing; `tests/test_sym.py` covers the symbol table and the
+  state transitions.
+- Layout and overlap audits now run over every screen with zero out-of-bounds
+  or overlapping text; the screenshot renderer tolerates output paths outside
+  the repository.
+
+### Known limitations
+
+Unchanged from 0.1.1. Sym key behaviour and the larger type still need a
+final visual pass on the physical panel.
+
+## 0.1.1 — 2026-12-02
+
+Hardware-validated maintenance release.
+
+### Fixed
+
+- **Black panel with the backlight on.** The ST7789 DRM fbdev registers at
+  `blank=4` (powerdown) and `fbcon=map:99` suppresses the console takeover
+  that would normally unblank it. `Display` now selects the panel node
+  (`CINDER_FB`, `/dev/fb_lcd`, sysfs panel name, `/dev/fb0`) and unblanks it
+  through sysfs and `FBIOBLANK` before the first frame. Verified on hardware.
+- **Keyboard was never opened.** The raw evdev reader used an invalid
+  `EVIOCGNAME` constant and queried `EVIOCGBIT` for `EV_SYN` instead of
+  `EV_KEY`, so no device matched. Both ioctl numbers are now built correctly;
+  the TCA8418 node is selected and navigation/Enter work on hardware.
+- **IR receive opened the transmitter.** `/dev/lirc0` is the GPIO IR
+  transmitter on the CardputerZero; the receiver is `/dev/lirc1`. CINDER now
+  selects an RX-capable node and forces `mode2 -H default`, because the stock
+  `lirc_options.conf` uses the `devinput` driver that cannot read raw LIRC.
+- **Fonts were missing from installs and images.** `assets/` was not copied by
+  the installer or image builder, so the panel used PIL's fallback bitmap
+  font. Both paths now ship the DejaVu Mono files and `LICENSE`.
+
+### Added
+
+- **Arrow keys without Fn.** Navigation and scrolling views treat plain
+  Z/X/C/F as Left/Down/Right/Up, matching the arrow legends on the keyboard.
+  Prompts and the payload editor keep the letters and accept Alt+Z/X/C/F for
+  cursor movement. The Fn arrow keycodes still work.
+- Capability status now distinguishes `VERIFIED` hardware from `UNVERIFIED`
+  or `DEGRADED` paths, with accurate notes for IR receive and audio playback.
+- Physical hardware test evidence in `docs/testing.md` and a `VERIFIED`
+  status in `docs/compatibility.md`.
+- Documented key layout in Help, `README.md` and troubleshooting.
+- IR receiver and transmitter identification in the IR status screen.
+
+### Verified on hardware
+
+- Cold boot to the CINDER dashboard on a CM0 Rev 1.0.
+- 320×170 panel at 16 bpp, stride 640, unblanked automatically.
+- TCA8418 keyboard (`/dev/input/event3`): Z/X/C/F arrows without Fn, Fn
+  arrow keycodes, Enter, Esc, Backspace and text keys. The user confirmed
+  that Z/X/C/F navigate menus and still type letters in a text prompt.
+- Wi-Fi link and scan list, Bluetooth adapter, battery gauge, RTC, thermal
+  zones, USB inventory, GPIO/I²C inventory, IR receive, audio playback,
+  session logs and the payload self-test dry run.
+
+### Known limitations
+
+- Camera capture remains unavailable: the image has no `rpicam-still` or
+  `libcamera-still`, and the IMX219 probe fails on this unit.
+- IR send remains unavailable until a lircd remote database is installed and
+  lircd is running.
+- GPIO writes intentionally disabled.
+- Wi-Fi monitor mode, packet injection, deauthentication and jamming are
+  intentionally absent.
+- Full text entry, audio recording, active network probes, Bluetooth
+  discovery and power actions were not exhaustively exercised.
+
+### Security posture
+
+Unchanged: passive by default, explicit confirmation and scope checks for
+active actions, no credential capture, stealth persistence, unauthorized
+access, exfiltration, deauthentication, jamming or disruptive traffic.
+
+## 0.1.0 — 2026-12-01
+
+First independent CINDER release.
+
+### Added
+
+- Framebuffer UI at 320×170 with a charcoal / muted-teal visual language.
+- Keyboard-first navigation, global search, help, dialogs, editors and
+  progress/error states.
+- Modules: Dashboard, Wi-Fi recon, Bluetooth, Network utilities, Python
+  payloads, Infrared, USB/serial, GPIO/I²C, Camera/Audio, Logs, System
+  (including update status), Settings and Help/Recovery.
+- Python payload runtime with manifests, SDK, dry-run, argument prompts,
+  timeout, memory/CPU/file limits, process-group cancellation and local
+  artifacts.
+- Built-in payloads: `system-report`, `wifi-inventory`, `dns-audit`,
+  `tls-expiry`, `gpio-snapshot`, `ir-capture`, `payload-selftest`.
+- Scope guard and explicit confirmation for every active action.
+- Local timestamped session logs with review, deletion and retention.
+- Rootless image builder (`tools/build-image.sh`) and SD writer
+  (`tools/flash-sd.sh`).
+- Host test suite, screenshot renderer and a scripted simulator smoke flow.
+
+### Known limitations
+
+- Not booted or operated on physical CardputerZero hardware.
+- Camera capture unavailable (no `rpicam-still` / `libcamera-still`).
+- IR send needs a lircd remote database.
+- GPIO writes intentionally disabled.
+- Wi-Fi monitor mode and packet injection intentionally absent.
+- Bluetooth version and battery capacity reported differently by some
+  secondary sources; see `docs/research.md`.
+
+### Security posture
+
+Passive by default. No credential capture, stealth persistence, unauthorized
+access, exfiltration, deauthentication, jamming or disruptive traffic.

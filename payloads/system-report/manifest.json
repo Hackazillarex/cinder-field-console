@@ -1,0 +1,13 @@
+{
+  "id": "system-report",
+  "name": "System report",
+  "version": "1.0.0",
+  "author": "CINDER",
+  "description": "Collect read-only host facts into a local report.",
+  "category": "diagnostics",
+  "risk": "passive",
+  "timeout": 30,
+  "entry": "main.py",
+  "requires": [],
+  "args": []
+}

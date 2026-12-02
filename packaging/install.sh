@@ -1,0 +1,77 @@
+#!/bin/sh
+# Install CINDER on a running CardputerZero (or any compatible Debian/Kali host).
+#
+#   sudo ./packaging/install.sh
+#
+# This installs the application to /opt/cinder, disables the desktop display
+# manager, and enables the cinder.service unit on tty1.  It does not touch the
+# SD card, the kernel or the boot firmware.
+set -eu
+
+SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$SELF_DIR/.." && pwd)
+DEST=/opt/cinder
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "install.sh: run as root (sudo ./packaging/install.sh)" >&2
+    exit 1
+fi
+
+echo "==> checking runtime"
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "python3 is required" >&2
+    exit 1
+fi
+if ! python3 -c 'import PIL' >/dev/null 2>&1; then
+    echo "python3-pil is missing; install it first:" >&2
+    echo "  apt-get install python3-pil python3-numpy" >&2
+    exit 1
+fi
+PYVER=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+
+echo "==> installing to $DEST"
+install -d -m 0755 "$DEST"
+for entry in cinder payloads docs assets bin packaging tools pyproject.toml README.md CHANGELOG.md LICENSE; do
+    if [ -e "$ROOT/$entry" ]; then
+        cp -a "$ROOT/$entry" "$DEST/"
+    fi
+done
+find "$DEST" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
+find "$DEST" -name '*.pyc' -delete 2>/dev/null || true
+chmod 0755 "$DEST/bin/cinder"
+
+echo "==> creating runtime directories"
+install -d -m 0755 /var/lib/cinder /var/lib/cinder/payloads /var/log/cinder /var/log/cinder/cache
+
+echo "==> installing systemd unit"
+install -m 0644 "$ROOT/packaging/cinder.service" /etc/systemd/system/cinder.service
+
+# A desktop compositor would fight CINDER for the framebuffer.
+if [ -L /etc/systemd/system/display-manager.service ] || \
+   [ -e /etc/systemd/system/display-manager.service ]; then
+    echo "==> disabling desktop display manager"
+    systemctl disable --now display-manager.service 2>/dev/null || true
+fi
+for dm in lightdm gdm3 sddm xdm; do
+    systemctl disable --now "$dm.service" 2>/dev/null || true
+done
+# tty1 belongs to CINDER now.
+systemctl disable getty@tty1.service 2>/dev/null || true
+
+systemctl daemon-reload
+systemctl enable cinder.service
+
+cat <<EOF
+==> installed CINDER $(python3 -c 'import sys; sys.path.insert(0,"'"$DEST"'"); from cinder.version import __version__; print(__version__)')
+
+Python        $PYVER
+Application   $DEST
+Data          /var/lib/cinder
+Logs          /var/log/cinder
+Service       cinder.service (tty1)
+
+Start now:     systemctl start cinder
+View logs:     journalctl -u cinder -f
+Stop:          systemctl stop cinder
+Disable:       systemctl disable --now cinder
+EOF

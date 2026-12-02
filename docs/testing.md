@@ -1,0 +1,353 @@
+# Test evidence and limitations
+
+CINDER separates three kinds of evidence:
+
+1. **Physical hardware runs** on a CardputerZero.
+2. **Host tests** that exercise the simulator, payload runner and UI.
+3. **Image layout checks** that prove files exist, not that hardware works.
+
+This document records what was actually run and keeps the untested paths
+explicit.
+
+## 1. Physical hardware run
+
+| Item | Value |
+|---|---|
+| Date | 2026-12-02 |
+| Device | M5Stack CardputerZero, Raspberry Pi CM0 Rev 1.0 |
+| Hardware ID | `0x06` |
+| RAM / CPU | 512 MB / 1 GHz |
+| Storage | 29.1 GB microSD |
+| Base | Kali Linux 2026.3 arm64 RPi + CardputerZero graft |
+| Kernel | `6.18.39+rpt-rpi-v8` |
+| Target Python | 3.14.7 |
+| Display | `panel-mipi-dbid`, `/dev/fb0` (alias `/dev/fb_lcd`), 320×170, 16 bpp, stride 640 |
+| Keyboard | `tca8418c`, `/dev/input/event3` |
+| Network | `wlan0` on `WentzATTNetwork`, SSH on port 22 |
+
+### 1.1 Cold boot
+
+`cinder.service` was enabled, the temporary display diagnostic was disabled,
+and the device was power-cycled. After boot:
+
+```text
+systemctl is-enabled cinder.service   -> enabled
+systemctl is-enabled cinder-diag.service -> disabled
+systemctl is-active cinder.service    -> active
+systemctl --failed                    -> 0 loaded units listed
+cat /sys/class/graphics/fb0/blank     -> 0
+pgrep -af "python3 -m cinder"         -> /usr/bin/python3 -m cinder
+```
+
+The user confirmed the CINDER dashboard appeared on the panel without any
+manual command, and that it survived a cold boot.
+
+### 1.2 Display root cause and fix
+
+The panel was registered correctly but powered down. The diagnostic log from
+the first boot recorded:
+
+```text
+/proc/fb: 0 panel-mipi-dbid
+fb {'dev': '/dev/fb0', 'name': 'panel-mipi-dbid',
+    'virtual_size': '320,170', 'stride': 640, 'bpp': 16, 'blank': '4'}
+sysfs /sys/class/graphics/fb0: ... blank=4
+```
+
+Writing pixels returned success but nothing appeared, because the backlight
+is a separate PWM rail and `fbcon=map:99` suppressed the console takeover
+that would normally unblank the framebuffer.
+
+The fix unblanks the selected fbdev before writing:
+
+```text
+blank /dev/fb_lcd: before=4 after=0 ioctl=ok
+step 1: os.write solid RED   ok bytes=108800 bpp=16
+step 2: mmap solid GREEN     ok bytes=108800 bpp=16
+step 3: os.write solid BLUE  ok bytes=108800 bpp=16
+final blank state: 0
+```
+
+The user confirmed red → green → blue → the final DISPLAY TEST card, then the
+CINDER dashboard after switching from the diagnostic to `cinder.service`.
+
+### 1.3 Keyboard
+
+The first build opened no input device. A probe showed why:
+
+```text
+CINDER EVIOCGNAME constant      0x80006a13  (invalid)
+correct EVIOCGNAME(256)         0x81004506
+CINDER EVIOCGBIT request        0x80604520  (EV_SYN)
+correct EVIOCGBIT(EV_KEY, 96)   0x80604521
+```
+
+After fixing both ioctl numbers, CINDER held `/dev/input/event3` open and
+accepted keys. Raw capture confirmed Linux keycodes:
+
+```text
+code=103 KEY_UP     code=108 KEY_DOWN
+code=105 KEY_LEFT   code=106 KEY_RIGHT
+code=28  KEY_ENTER  code=1   KEY_ESC
+code=14  KEY_BACKSPACE
+```
+
+The CardputerZero exposes the arrows on its Fn layer. Without Fn, the same
+physical keys emit `Z`/`X`/`C`/`F`; holding Fn makes them emit
+Left/Down/Right/Up. The user confirmed Fn arrows and Enter work.
+
+CINDER 0.1.1 adds no-Fn aliases: navigation screens remap unmodified
+Z/X/C/F to Left/Down/Right/Up, while prompts and the editor keep the letters
+and accept Alt+Z/X/C/F for cursor movement. `tests/test_arrows.py` proves both
+behaviours in the simulator. The user then confirmed on the physical device
+that Z/X/C/F move the dashboard selection without Fn and that the same keys
+still type letters inside a text prompt.
+
+```text
+plain Z/X/C/F -> left/down/right/up in menus and scrolling views
+plain Z/X/C/F -> literal letters in prompts and the payload editor
+Alt + Z/X/C/F -> cursor movement in text fields
+```
+
+### 1.4 Hardware inventory exercised
+
+| Subsystem | Observed on the device | Result |
+|---|---|---|
+| Wi-Fi | `nmcli dev wifi` listed nearby APs; `wlan0` connected to `WentzATTNetwork`, `192.168.1.244` | working |
+| Bluetooth | `hci0` up and running, `F0:40:AF:90:8B:6F`, not blocked | adapter working |
+| IR receive | `/dev/lirc1` is the RX node; raw `mode2 -H default -d /dev/lirc1` captured 746 pulse/space lines from a remote | working |
+| IR send | `/dev/lirc0` is the GPIO transmitter; lircd inactive, no loaded remotes | unavailable |
+| GPIO | `gpiochip0` (pinctrl-bcm2835, 54 lines), `gpiochip1` (SPI CS), `gpiochip2` (m5ioe1, 14 lines) | working (read-only) |
+| I²C | `i2cdetect -y 1` responded with devices at `0x10`, `0x34`, `0x51`, `0x68` | working (read-only) |
+| USB | root hub, Genesys Logic hub, USB Ethernet adapter visible in `lsusb` | working |
+| Audio playback | ES8389 card enumerated, default ALSA device is card 1, test tone audible | working |
+| Audio record | ES8389 capture device enumerated, microphone not recorded | not tested |
+| Battery | `bq27220-0`: 90%, 4.008 V, discharging, health Good | working |
+| RTC | `rtc-ds1307 1-0032`, date/time read correctly | working |
+| Thermal | thermal zones at 48.3 °C and 35.1 °C | working |
+| Camera | IMX219 probe fails with `-121`; no `/dev/video*` capture node, no `rpicam-still`/`libcamera-still` | unavailable |
+| Logs | session files created under `/var/log/cinder` for each start | working |
+| Storage | rootfs auto-expanded to 28.9 GB; 14 GB free after the image | working |
+
+No active network probe, Bluetooth discovery, IR send, GPIO write or system
+power action was performed during this run.
+
+### 1.5 Payload runtime on the target
+
+`tools/smoke_flow.py` was copied to the device and run with the target Python
+3.14.7:
+
+```text
+1. dashboard
+  ok  dashboard rendered with the first tile selected
+  ok  framebuffer canvas is 320x170
+  ok  keyboard navigation reached Payloads
+  ok  Enter opened the payload list
+2. self-test dry run
+  ok  dry run opened an output screen
+  ok  dry run finished before the timeout
+  ok  the runner announced dry-run mode
+  ok  the SDK active guard fired
+  ok  self-test exited cleanly
+3. active confirmation and cancel
+  ok  nothing was transmitted before confirmation
+  ok  cancel did not start a payload job
+  ok  cancel did not increment the TX counter
+4. interaction state
+  ok  session log was created
+smoke flow passed
+```
+
+This proves the screen stack, subprocess runner and logging work on ARM. It
+does not prove an active payload against real network equipment.
+
+### 1.6 Continuous Wi-Fi scan
+
+The 0.3.0 continuous scanner was exercised on the device (its own network)
+from a shell, using the same `parse_iw_scan` and `WifiScanner` code the UI
+runs:
+
+```text
+ifaces: ['wlan0']
+scan rc: 0 bytes: 13113
+   78%  -43dBm ch6 WPA2    5c HUMAX Co.              WentzATT_Guest
+   75%  -45dBm ch6 WPA2    9c HUMAX Co.              WentzATTNetwork
+   48%  -61dBm ch6 WPA2    3c TP-Link Systems Inc.   WentzATTNetwork
+   33%  -70dBm ch6 WPA2    2c TP-Link Systems Inc.   WentzATTNetwork_EXT
+   28%  -73dBm ch6 WPA2    0c ?                      VTECH_5764_0873
+scanner cycles: 1 total_seen: 5 nets: 5
+```
+
+This proves the beacon parser extracts BSSID, RSSI in dBm, channel, security,
+vendor OUI and the BSS Load client count from real `iw scan` output, and that
+the loop accumulates networks. It does **not** prove the on-panel list view
+(the UI was not observed on the display during this run); that remains a
+physical confirmation item in section 6.
+
+## 2. Host test run
+
+Environment for the recorded host run:
+
+| Item | Value |
+|---|---|
+| Date | 2026-12-01 |
+| Host | x86_64 Linux workstation |
+| Python | 3.13.5 |
+| pytest | 9.2.0 |
+| Pillow | 13.0.0 |
+| NumPy | not installed on the host; the image provides it |
+| Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
+
+Result: **69 passed, 0 failed**.
+
+Static check:
+
+```sh
+/tmp/cinder-venv/bin/ruff check --select F,E9 cinder tests tools
+# All checks passed!
+```
+
+### What the 69 tests cover
+
+| File | Tests | Covers |
+|---|---:|---|
+| `tests/test_keys.py` | 4 | Linux keycodes, Shift/Sym characters, modifier handling |
+| `tests/test_scope.py` | 5 | In-scope/out-of-scope IPs, invalid targets, explicit hosts, disabled-scope fail-closed |
+| `tests/test_payloads.py` | 6 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import |
+| `tests/test_runner.py` | 4 | Dry-run self-test, active denial in dry-run, unconfirmed active payload refusal, missing entry reporting |
+| `tests/test_interaction.py` | 4 | One-shot search prompt, active confirmation, out-of-scope block, active payload confirmation before starting |
+| `tests/test_arrows.py` | 5 | No-Fn Z/X/C/F navigation, text-entry preservation, Alt cursor movement, scrolling |
+| `tests/test_sym.py` | 7 | Sym scan-code table, punctuation coverage, tap/hold/lock state machine, prompt symbol entry |
+| `tests/test_wifi_scan.py` | 4 | `iw scan` beacon parsing, security classification, signal mapping, OUI lookup |
+| `tests/test_scalpel.py` | 8 | WPA/WPA2 security gate, `airmon-ng` parsing, scoped `airodump-ng`/`aireplay-ng` commands, monitor detection, handshake detection, typed `SCALPEL` authorization, simulator screens |
+| `tests/test_ui.py` | 22 | Every module constructs and renders at 320×170, home navigation, help, updates, capability/recovery screens, live-scan screen, Wi-Fi-first boot |
+
+The tests do not require `/dev/fb0`, `/dev/input`, root, a radio or a network
+connection. Network-facing active helpers are either dry-run or expected to be
+refused.
+
+## 3. Scripted simulator flow
+
+`tools/smoke_flow.py` drives the real screen stack and payload runner in
+simulator mode:
+
+```sh
+/tmp/cinder-venv/bin/python tools/smoke_flow.py
+```
+
+Recorded host result: **passed**. The same flow also passed on the target
+(see section 1.5). It moves the dashboard selection to **Payloads**, opens the
+self-test, runs a dry run, opens an active payload, verifies the safe
+confirmation choice, cancels, and checks that no job or TX counter was
+started.
+
+## 4. Screenshots
+
+`tools/render_screens.py` draws every screen through the same canvas code used
+on the device, at 3× scale (960×510):
+
+```sh
+/tmp/cinder-venv/bin/python tools/render_screens.py
+```
+
+The output is 19 PNGs in `docs/screenshots/`:
+
+| File | Screen |
+|---|---|
+| `01-home.png` | Dashboard |
+| `02-home-payloads.png` | Dashboard with Payloads selected |
+| `03-wifi.png` | Wi-Fi recon |
+| `04-bluetooth.png` | Bluetooth inventory |
+| `05-network.png` | Network utilities |
+| `06-payloads.png` | Payload list |
+| `07-infrared.png` | Infrared |
+| `08-usb-serial.png` | USB / serial |
+| `09-gpio.png` | GPIO / I²C |
+| `10-camera-audio.png` | Camera / audio |
+| `11-logs.png` | Local logs |
+| `12-system.png` | System |
+| `13-settings.png` | Settings |
+| `14-help.png` | Key help |
+| `15-recovery.png` | Help / recovery |
+| `16-payload-output.png` | Payload output and progress |
+| `17-active-confirm.png` | Active-action confirmation |
+| `18-updates.png` | Update policy and image marker |
+| `19-wifi-live-scan.png` | Continuous Wi-Fi live scan |
+
+Screenshots are rendered from simulator fixtures. They show layout; the
+physical dashboard was confirmed separately.
+
+## 5. Image build and structural verification
+
+Build command:
+
+```sh
+./tools/build-image.sh
+```
+
+Base: a verified Kali Linux 2026.3 arm64 Raspberry Pi image with the
+CardputerZero graft (`../build/darkcard.img`, kernel
+`6.18.39+rpt-rpi-v8`). The builder uses a qcow2 overlay, `guestfish` file
+injection and `qemu-img convert`; it does not need root and does not execute
+arm64 binaries on the host.
+
+Recorded artifact from the 0.1.1 build:
+
+| Item | Value |
+|---|---|
+| Path | `build/cinder-cardputerzero.img` |
+| Format | raw |
+| Virtual size | 20,220,215,296 bytes (18.8 GiB / 19,283 MiB) |
+| Checksum | `build/cinder-cardputerzero.img.sha256` |
+
+The checksum changes whenever the image is rebuilt. Verify the artifact you
+actually have rather than copying a hash from prose:
+
+```sh
+cd build
+sha256sum -c cinder-cardputerzero.img.sha256
+```
+
+What the builder verifies with a read-only `guestfish` mount:
+
+- `/opt/cinder` exists and contains the application, payloads, docs and tools;
+- `/opt/cinder/cinder/__main__.py` and the built-in self-test manifest exist;
+- `/opt/cinder/assets/fonts/DejaVuSansMono.ttf` exists (the panel font);
+- `/etc/systemd/system/cinder.service` exists;
+- `/var/lib/cinder` and `/var/log/cinder` exist;
+- `cinder.service` is linked into `multi-user.target.wants`;
+- `display-manager.service` and `getty@tty1` are removed/disabled.
+
+This is a filesystem-layout check. The 0.1.1 code was also booted from an
+updated card; see section 1.
+
+## 6. What is still unverified
+
+| Area | Status | Why |
+|---|---|---|
+| Panel colour order / gamma | UNVERIFIED | The dashboard and test card look correct, but no colourimeter or reference test was used |
+| Full text entry | PARTIAL | No-Fn arrows and letter typing were confirmed, but a long editor session was not run |
+| Wi-Fi live rescan from the UI | UNVERIFIED | `nmcli` scanning was exercised from a shell, not by the menu action |
+| Continuous Wi-Fi scan (on-panel list) | UNVERIFIED | Scanner backend verified on device (§1.6); the live list view was not observed on the display |
+| SCALPEL capture | UNVERIFIED | The internal radio has no monitor mode; command construction and gating are host-tested, but no monitor-capable adapter was attached |
+| Boot into Wi-Fi (cold boot) | UNVERIFIED | The setting is tested in the simulator; not yet observed across a reboot |
+| Active network probes | UNVERIFIED | Ping/TCP/HTTP/traceroute were not sent during the hardware run |
+| Bluetooth discovery | UNVERIFIED | Adapter presence was checked; no scan/pairing was performed |
+| IR send | UNAVAILABLE | lircd has no loaded remotes |
+| IR receive with a named remote | PARTIAL | Raw pulses were captured; no remote definition was decoded |
+| Audio record | UNVERIFIED | Capture device enumerated, microphone not recorded |
+| Camera | UNAVAILABLE | No capture CLI; IMX219 probe fails on this unit |
+| GPIO writes | DISABLED | Deliberately not exposed |
+| Active payload against equipment | UNVERIFIED | Only the self-test dry run was executed |
+| Poweroff / reboot actions | UNVERIFIED | Not triggered from the UI |
+| Thermal / battery endurance | UNVERIFIED | One snapshot only; no drain or stress test |
+
+## 7. Honest limits of these tests
+
+- Host unit tests run on x86_64; the target smoke flow ran on ARM.
+- The target run used one CM0 unit and one microSD card.
+- The simulator uses fixture data; it does not call real radios.
+- The image layout check cannot detect a kernel/overlay mismatch.
+- No thermal, power, startup-time or battery-drain measurement has been made.
+- A passing test is not a promise that a different unit or card will behave
+  identically.

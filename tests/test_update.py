@@ -1,0 +1,47 @@
+"""Over-the-air update client: version compare, checksum and manifest checks."""
+
+from __future__ import annotations
+
+import hashlib
+
+import pytest
+
+from cinder.hardware import update
+
+
+def test_version_ordering():
+    assert update._version_key("0.3.0") < update._version_key("0.4.0")
+    assert update._version_key("0.3.0") < update._version_key("0.10.0")
+    assert update._version_key("0.3.0") == update._version_key("0.3.0")
+    assert update.newer("0.4.0", "0.3.0")
+    assert not update.newer("0.3.0", "0.3.0")
+    assert not update.newer("0.2.0", "0.3.0")
+
+
+def test_verify_sha256(tmp_path):
+    data = b"cinder update payload"
+    path = tmp_path / "a.tar.gz"
+    path.write_bytes(data)
+    expected = hashlib.sha256(data).hexdigest()
+    assert update.verify_sha256(path, expected)
+    assert not update.verify_sha256(path, "0" * 64)
+    assert update.verify_sha256(path, expected.upper())  # case-insensitive
+
+
+def test_manifest_validation(monkeypatch):
+    good = {"version": "0.4.0", "artifact": "cinder-0.4.0-source.tar.gz",
+            "sha256": "a" * 64}
+    monkeypatch.setattr(update, "_fetch_json", lambda url, timeout=10: good)
+    assert update.check("https://example.test/cinder") == good
+
+    for missing in ("version", "artifact", "sha256"):
+        bad = dict(good)
+        bad[missing] = ""
+        monkeypatch.setattr(update, "_fetch_json", lambda url, timeout=10, b=bad: b)
+        with pytest.raises(ValueError):
+            update.check("https://example.test/cinder")
+
+
+def test_download_rejects_path_in_artifact_name():
+    with pytest.raises(ValueError):
+        update.download("https://example.test/cinder", "../evil.tar.gz", "a" * 64, __import__("pathlib").Path("/tmp"))

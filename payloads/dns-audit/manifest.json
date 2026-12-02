@@ -1,0 +1,13 @@
+{
+  "id": "dns-audit",
+  "name": "DNS audit",
+  "version": "1.0.0",
+  "author": "CINDER",
+  "description": "Resolve a fixed documentation host set and report addresses.",
+  "category": "network",
+  "risk": "passive",
+  "timeout": 25,
+  "entry": "main.py",
+  "requires": [],
+  "args": []
+}

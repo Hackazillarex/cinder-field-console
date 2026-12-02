@@ -1,0 +1,225 @@
+"""Home dashboard: status strip, safety banner and the module grid."""
+
+from __future__ import annotations
+
+from .. import theme
+from ..ui.canvas import Canvas
+from ..ui.widgets import draw_bottom_bar, draw_top_bar
+from .base import Screen
+
+MODULES = [
+    ("wifi", "Wi-Fi", "wifi", "passive scan"),
+    ("bluetooth", "Bluetooth", "bt", "inventory"),
+    ("net", "Network", "net", "tools"),
+    ("payloads", "Payloads", "code", "python"),
+    ("ir", "Infrared", "ir", "LIRC"),
+    ("usb", "USB / Serial", "usb", "inventory"),
+    ("gpio", "GPIO", "gpio", "read-only"),
+    ("media", "Camera / Audio", "media", "media"),
+    ("logs", "Logs", "logs", "local"),
+    ("system", "System", "shield", "status"),
+    ("settings", "Settings", "settings", "policy"),
+    ("help", "Help / Recovery", "help", "guide"),
+]
+
+
+class HomeScreen(Screen):
+    title = "Dashboard"
+    breadcrumb = "Home"
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.index = 0
+        self.right_hint = f"{len(MODULES)} modules"
+
+    def hints(self):
+        return [("arrows", "Move"), ("enter", "Open"), ("s", "Search"), ("?", "Help")]
+
+    def on_enter(self) -> None:
+        self.app.update_rf_state()
+
+    def on_key(self, event) -> bool:
+        cols = 3
+        if event.key == "left":
+            self.index = (self.index - 1) % len(MODULES)
+        elif event.key == "right":
+            self.index = (self.index + 1) % len(MODULES)
+        elif event.key == "up":
+            self.index = (self.index - cols) % len(MODULES)
+        elif event.key == "down":
+            self.index = (self.index + cols) % len(MODULES)
+        elif event.key in ("enter", "space"):
+            self.open(self.index)
+        elif event.key in ("s", "/"):
+            from .search import SearchScreen
+            self.app.push(SearchScreen(self.app))
+        elif event.key in ("?", "help"):
+            from .base import HelpScreen
+            self.app.push(HelpScreen(self.app))
+        elif event.key == "esc":
+            self._power_menu()
+        elif event.key == "f10":
+            self.app.system_action("restart")
+        else:
+            return False
+        self.app.invalidate()
+        return True
+
+    def open(self, index: int) -> None:
+        key = MODULES[index][0]
+        screen = _make_screen(self.app, key)
+        if screen is not None:
+            self.app.push(screen)
+
+    def _power_menu(self) -> None:
+        items = [
+            ("Restart CINDER", "reload the interface", lambda: self.app.system_action("restart")),
+            ("Reboot", "restart the device", lambda: self.app.system_action("reboot")),
+            ("Power off", "halt safely", lambda: self.app.system_action("poweroff")),
+        ]
+        from .base import ListScreen
+        from ..ui.widgets import MenuItem
+
+        class PowerScreen(ListScreen):
+            title = "Session"
+            breadcrumb = "Session"
+
+            def __init__(self, app):
+                super().__init__(app)
+                self.set_items([MenuItem(label=a, detail=b) for a, b, _ in items])
+                self.on_activate = lambda item: dict((a, c) for a, _, c in items)[item.label]()
+
+            def hints(self):
+                return [("up/down", "Move"), ("enter", "Select"), ("esc", "Back")]
+
+        self.app.push(PowerScreen(self.app))
+
+    def draw(self, c: Canvas) -> None:
+        draw_top_bar(c, self.app, self)
+        # status strip
+        c.text((theme.PAD, theme.CONTENT_TOP + 2), "FIELD CONSOLE", theme.SMALL_FONT,
+               theme.ACCENT, bold=True)
+        c.text((theme.WIDTH - theme.PAD, theme.CONTENT_TOP + 2),
+               self.app.paths.app.name.upper() if self.app.paths.app.name else "CINDER",
+               theme.SMALL_FONT, theme.TEXT_FAINT, anchor="ra")
+        line2 = (f"BAT {self.app.battery_text() or '--'}     "
+                 f"{self.app.storage_text()}     scope on")
+        c.text((theme.PAD, theme.CONTENT_TOP + 14),
+               c.fit(line2, theme.WIDTH - 2 * theme.PAD, theme.SMALL_FONT),
+               theme.SMALL_FONT, theme.TEXT_DIM)
+        # grid
+        cols = 3
+        gap = 3
+        tile_w = (theme.WIDTH - 2 * theme.PAD - gap * (cols - 1)) // cols
+        tile_h = 24
+        top = theme.CONTENT_TOP + 25
+        for i, (key, label, icon, sub) in enumerate(MODULES):
+            row, col = divmod(i, cols)
+            x = theme.PAD + col * (tile_w + gap)
+            y = top + row * (tile_h + gap)
+            selected = i == self.index
+            c.rect((x, y, x + tile_w, y + tile_h),
+                   fill=theme.PANEL_HI if selected else theme.PANEL,
+                   outline=theme.ACCENT if selected else theme.LINE_SOFT)
+            if selected:
+                c.rect((x, y, x + 3, y + tile_h), fill=theme.ACCENT)
+            c.icon(icon, x + 7, y + 5, theme.ACCENT if selected else theme.TEXT_DIM, 14)
+            c.text((x + 27, y + 6), c.fit(label, tile_w - 31, 10, bold=True), 10,
+                   theme.TEXT if selected else theme.TEXT_DIM, bold=selected, anchor="lm")
+            status = self._module_status(key, sub)
+            c.text((x + 27, y + 18), c.fit(status, tile_w - 31, theme.SMALL_FONT),
+                   theme.SMALL_FONT, theme.status_colour(self._module_colour(key)), anchor="lm")
+        draw_bottom_bar(c, self, self.right_hint)
+
+    def _module_status(self, key: str, fallback: str) -> str:
+        if key == "help":
+            return "keys + recovery"
+        if key == "settings":
+            return "policy + scope"
+        if key == "logs":
+            return "this session"
+        if key == "system":
+            return "capabilities"
+        if key == "media":
+            camera = self.app.caps.get("camera")
+            audio = self.app.caps.get("audio")
+            if camera and audio and camera.ok and audio.ok:
+                return "camera + audio"
+            if camera and not camera.ok and audio and audio.ok:
+                return "audio only"
+            if audio and not audio.ok and camera and camera.ok:
+                return "camera only"
+            if camera and not camera.ok and audio and not audio.ok:
+                return "unavailable"
+            return fallback
+        if key == "payloads":
+            try:
+                from ..payloads.store import PayloadStore
+                count = len(PayloadStore(self.app.paths).scan())
+                return f"{count} payloads"
+            except Exception:
+                return fallback
+        if key == "ir":
+            ir = self.app.caps.get("ir")
+            if ir is not None and ir.status == "degraded":
+                return "receive only"
+        cap = self.app.caps.get(key)
+        if cap is None:
+            return fallback
+        if not cap.ok:
+            return "unavailable"
+        if cap.status == "verified":
+            return "verified"
+        if cap.status == "degraded":
+            return "partial"
+        if cap.status == "unverified":
+            return "unverified"
+        if cap.status == "ready":
+            return "ready"
+        return fallback
+
+    def _module_colour(self, key: str) -> str:
+        cap = self.app.caps.get(key)
+        if cap is None:
+            return "available"
+        return cap.status
+
+
+def _make_screen(app, key: str):
+    if key == "wifi":
+        from .wifi import WifiScreen
+        return WifiScreen(app)
+    if key == "bluetooth":
+        from .bluetooth import BluetoothScreen
+        return BluetoothScreen(app)
+    if key == "net":
+        from .network import NetworkScreen
+        return NetworkScreen(app)
+    if key == "payloads":
+        from .payloads import PayloadsScreen
+        return PayloadsScreen(app)
+    if key == "ir":
+        from .ir import IRScreen
+        return IRScreen(app)
+    if key == "usb":
+        from .usb import USBScreen
+        return USBScreen(app)
+    if key == "gpio":
+        from .gpio import GPIOScreen
+        return GPIOScreen(app)
+    if key == "media":
+        from .media import MediaScreen
+        return MediaScreen(app)
+    if key == "logs":
+        from .logs import LogsScreen
+        return LogsScreen(app)
+    if key == "system":
+        from .system_screen import SystemScreen
+        return SystemScreen(app)
+    if key == "settings":
+        from .settings import SettingsScreen
+        return SettingsScreen(app)
+    if key == "help":
+        from .recovery import RecoveryScreen
+        return RecoveryScreen(app)
+    return None

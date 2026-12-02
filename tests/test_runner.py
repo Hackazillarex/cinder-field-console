@@ -1,0 +1,76 @@
+"""Payload runner: dry-run, isolation and limits on the host."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from cinder.config import Paths, Settings
+from cinder.jobs import Job
+from cinder.payloads.runner import PayloadRunner
+from cinder.payloads.store import PayloadStore
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def make_paths(tmp_path: Path) -> Paths:
+    data = tmp_path / "data"
+    logs = tmp_path / "logs"
+    paths = Paths(
+        app=ROOT,
+        payloads_builtin=ROOT / "payloads",
+        data=data,
+        payloads_user=data / "payloads",
+        logs=logs,
+        cache=data / "cache",
+        settings=data / "settings.json",
+        scope=data / "scope.json",
+    )
+    paths.ensure()
+    return paths
+
+
+def builtin(paths: Paths, payload_id: str):
+    return next(p for p in PayloadStore(paths).scan() if p.id == payload_id)
+
+
+def test_selftest_payload_passes(tmp_path):
+    paths = make_paths(tmp_path)
+    payload = builtin(paths, "payload-selftest")
+    job = Job("selftest", lambda j: None)
+    code = PayloadRunner(paths, Settings()).run(payload, job, dry_run=True)
+    text = "\n".join(job.lines)
+    assert code == 0, text
+    assert "dry-run: True" in text
+    assert "active guard fired as expected" in text
+    assert (paths.data / "payload-data" / payload.id / "selftest.txt").exists()
+
+
+def test_active_payload_dry_run_denies_network(tmp_path):
+    paths = make_paths(tmp_path)
+    payload = builtin(paths, "tls-expiry")
+    job = Job("tls", lambda j: None)
+    code = PayloadRunner(paths, Settings()).run(payload, job, dry_run=True,
+                                                 args={"host": "example.com"})
+    text = "\n".join(job.lines)
+    assert code == 3, text
+    assert "dry-run" in text.lower()
+
+
+def test_active_payload_requires_confirmation(tmp_path):
+    paths = make_paths(tmp_path)
+    payload = builtin(paths, "tls-expiry")
+    job = Job("tls", lambda j: None)
+    code = PayloadRunner(paths, Settings()).run(payload, job, dry_run=False,
+                                                 allow_active=False)
+    assert code == 4
+    assert "not confirmed" in "\n".join(job.lines)
+
+
+def test_missing_entry_is_reported(tmp_path):
+    paths = make_paths(tmp_path)
+    payload = builtin(paths, "system-report")
+    payload.path = tmp_path / "gone"
+    job = Job("missing", lambda j: None)
+    code = PayloadRunner(paths, Settings()).run(payload, job, dry_run=True)
+    assert code == 2
+    assert "not found" in "\n".join(job.lines)

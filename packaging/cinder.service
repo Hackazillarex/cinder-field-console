@@ -1,0 +1,27 @@
+[Unit]
+Description=CINDER Field Console
+Documentation=file:///opt/cinder/docs/install.md
+After=systemd-udev-settle.service systemd-user-sessions.service
+Wants=systemd-udev-settle.service
+Conflicts=display-manager.service
+Before=display-manager.service
+ConditionPathExists=/dev/fb0
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/cinder
+Environment=CINDER_INSTALLED=1
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m cinder
+Restart=on-failure
+RestartSec=2
+KillMode=control-group
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

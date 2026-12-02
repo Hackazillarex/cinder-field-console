@@ -1,0 +1,42 @@
+"""Command line entry point for CINDER."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from .app import App
+from .version import __version__
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="cinder",
+        description="CINDER field console for the M5Stack CardputerZero.",
+    )
+    parser.add_argument("--sim", action="store_true",
+                        help="simulator mode: do not open /dev/fb0 or evdev")
+    parser.add_argument("--stdin", action="store_true",
+                        help="with --sim, read key commands from stdin")
+    parser.add_argument("--snapshot", type=Path, default=None,
+                        help="with --sim, write the latest frame to this PNG")
+    parser.add_argument("--data-dir", type=Path, default=None,
+                        help="override the runtime data directory")
+    parser.add_argument("--version", action="version", version=f"CINDER {__version__}")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        app = App(sim=args.sim, stdin=args.stdin, snapshot=args.snapshot,
+                  data_dir=args.data_dir)
+    except Exception as exc:  # a bad framebuffer must fail with a clear message
+        print(f"cinder: cannot start: {exc}", file=sys.stderr)
+        return 1
+    return app.run()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

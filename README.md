@@ -1,0 +1,134 @@
+# CINDER — Field Console
+
+A keyboard-first, read-only security-testing console for the **M5Stack
+CardputerZero**. CINDER is an independent project: it is not an extension of
+any earlier firmware and shares no code, branding or assets with the Hak5
+WiFi Pineapple Pager or with any prior DarkCard build.
+
+> **Hardware status:** CINDER 0.3.0 has been booted on a physical
+> **M5Stack CardputerZero** (CM0 Rev 1.0). Cold boot to the dashboard, the
+> 320×170 panel, the TCA8418 keyboard (Z/X/C/F arrows without Fn, plus a Sym
+> symbol layer), Wi-Fi (cached + continuous live scan), Bluetooth, IR receive,
+> audio playback, battery, RTC, USB, GPIO/I²C, logs and the payload dry run
+> were exercised on the device. Camera capture is unavailable on this
+> image/unit, and IR send needs a lircd remote database. See
+> [docs/compatibility.md](docs/compatibility.md) and
+> [docs/testing.md](docs/testing.md) for exactly what was and was not tested.
+
+![CINDER dashboard](docs/screenshots/01-home.png)
+
+## What it is
+
+- A 320×170 framebuffer UI written in Python. No X, no Wayland, no desktop.
+- A module grid: Wi-Fi recon (cached scan, continuous live scan, link
+  diagnostics), Bluetooth inventory, network utilities, Python payloads, IR,
+  USB/serial, GPIO, camera/audio, logs, system, settings and recovery.
+- A small Python payload runtime with manifests, a documented SDK, dry-run,
+  timeouts, memory limits, cancellation and local logs.
+- Over-the-air updates from a self-hosted release feed (see below).
+- Passive by default. Anything that transmits or changes hardware is labelled
+  `ACTIVE`, requires explicit confirmation, and must pass the scope allowlist.
+- Local-only logs. No telemetry, no cloud, no credential capture, no
+  deauthentication, jamming, injection, persistence or exfiltration helpers.
+
+## Screens
+
+| | |
+|---|---|
+| ![Wi-Fi](docs/screenshots/03-wifi.png) | ![Network](docs/screenshots/05-network.png) |
+| ![Payloads](docs/screenshots/06-payloads.png) | ![Settings](docs/screenshots/13-settings.png) |
+| ![Active confirmation](docs/screenshots/17-active-confirm.png) | ![Help](docs/screenshots/14-help.png) |
+
+## Install on a running device
+
+```sh
+sudo ./packaging/install.sh
+sudo systemctl start cinder
+```
+
+This installs to `/opt/cinder`, disables the desktop display manager, and
+enables `cinder.service` on tty1. It requires `python3` and `python3-pil`
+(`python3-numpy` is optional but recommended).
+
+## Run from a checkout (host simulator)
+
+```sh
+python3 -m venv /tmp/cinder-venv
+/tmp/cinder-venv/bin/pip install pillow pytest
+/tmp/cinder-venv/bin/python bin/cinder --sim
+/tmp/cinder-venv/bin/python -m pytest
+/tmp/cinder-venv/bin/python tools/smoke_flow.py
+/tmp/cinder-venv/bin/python tools/render_screens.py
+```
+
+`--sim` never opens `/dev/fb0` or `/dev/input`; it is safe on a workstation.
+
+## Build an SD image
+
+```sh
+./tools/build-image.sh --xz
+```
+
+The script needs `qemu-img` and `guestfish` but not root. It takes a verified
+Kali + CardputerZero base image, injects CINDER, flattens the overlay and
+writes a checksum. Read [docs/flashing.md](docs/flashing.md) before writing a
+card.
+
+## Over-the-air updates
+
+CINDER updates itself from a small, self-hosted release feed — a `version.json`
+manifest plus a source tarball and its SHA-256. Nothing happens automatically:
+each step is confirmed, the download is checksum-verified, and the previous
+install is backed up before the new one is extracted.
+
+**Publish a release**
+
+```sh
+./tools/make-release.sh
+```
+
+This writes two files under `build/release/`:
+
+- `version.json` — version, artifact name and SHA-256
+- `cinder-<version>-source.tar.gz` — the application source
+
+Host both files over HTTPS (a GitHub release, a static site, or any web
+server). Then on the device set **Settings → Update URL** to the directory URL
+that serves `version.json`.
+
+**Update the device**
+
+System → **Updates** → **Check for updates** → **Apply …** → **Restart**.
+
+The updater never touches `/var/lib/cinder` or `/var/log/cinder`, so settings,
+payloads and logs survive an update.
+
+## Documentation
+
+- [docs/research.md](docs/research.md) — hardware and runtime research, with
+  primary sources.
+- [docs/compatibility.md](docs/compatibility.md) — what is ready, unverified,
+  unavailable or deliberately disabled.
+- [docs/payload-api.md](docs/payload-api.md) — payload manifest and SDK.
+- [docs/install.md](docs/install.md) — host install, controls and first run.
+- [docs/flashing.md](docs/flashing.md) — image writing and first boot.
+- [docs/recovery.md](docs/recovery.md) — backup, recovery and reflash.
+- [docs/testing.md](docs/testing.md) — test evidence and limitations.
+- [docs/troubleshooting.md](docs/troubleshooting.md) — common failures.
+- [CHANGELOG.md](CHANGELOG.md) — release history.
+
+## Safety policy
+
+CINDER is a diagnostic field console, not an attack platform. It does not
+implement credential theft, stealth persistence, unauthorized access, traffic
+exfiltration, jamming, deauthentication or automatic disruptive traffic.
+Active actions are limited to ordinary, operator-confirmed probes inside the
+operator's own configured scope. Wi-Fi scanning stays read-only; monitor mode
+and packet injection are not enabled by CINDER.
+
+## Licensing
+
+Application code is MIT licensed (see `LICENSE`). Bundled DejaVu Sans and
+DejaVu Sans Mono fonts are covered by the DejaVu licence in
+`assets/fonts/DejaVu-LICENSE.txt`. CardputerZero and M5Stack are trademarks of
+their owners; CINDER is not affiliated with them or with Hak5.

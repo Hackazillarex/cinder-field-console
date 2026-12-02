@@ -1,0 +1,107 @@
+"""Runtime paths, settings and scope policy."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from dataclasses import dataclass, field, asdict
+from pathlib import Path
+
+APP_ID = "cinder"
+
+
+def _env_path(name: str, fallback: Path) -> Path:
+    value = os.environ.get(name)
+    return Path(value).expanduser() if value else fallback
+
+
+def _repo_root() -> Path | None:
+    here = Path(__file__).resolve()
+    candidate = here.parent.parent
+    if (candidate / "payloads").is_dir() and (candidate / "pyproject.toml").is_file():
+        return candidate
+    return None
+
+
+@dataclass
+class Paths:
+    app: Path
+    payloads_builtin: Path
+    data: Path
+    payloads_user: Path
+    logs: Path
+    cache: Path
+    settings: Path
+    scope: Path
+
+    @classmethod
+    def resolve(cls) -> "Paths":
+        repo = _repo_root()
+        if repo is not None and os.environ.get("CINDER_INSTALLED") != "1":
+            app = repo
+            data = _env_path("CINDER_DATA", Path(tempfile.gettempdir()) / "cinder-data")
+            logs = _env_path("CINDER_LOGS", data / "logs")
+            return cls(
+                app=app,
+                payloads_builtin=app / "payloads",
+                data=data,
+                payloads_user=data / "payloads",
+                logs=logs,
+                cache=data / "cache",
+                settings=data / "settings.json",
+                scope=data / "scope.json",
+            )
+        app = Path(os.environ.get("CINDER_HOME", "/opt/cinder"))
+        data = _env_path("CINDER_DATA", Path("/var/lib/cinder"))
+        logs = _env_path("CINDER_LOGS", Path("/var/log/cinder"))
+        return cls(
+            app=app,
+            payloads_builtin=app / "payloads",
+            data=data,
+            payloads_user=data / "payloads",
+            logs=logs,
+            cache=data / "cache",
+            settings=data / "settings.json",
+            scope=data / "scope.json",
+        )
+
+    def ensure(self) -> None:
+        for path in (self.data, self.payloads_user, self.logs, self.cache):
+            path.mkdir(parents=True, exist_ok=True)
+
+
+@dataclass
+class Settings:
+    accent: str = "teal"
+    reduced_motion: bool = False
+    show_clock: bool = True
+    start_screen: str = "home"  # "home" | "wifi"
+    update_url: str = ""  # base URL of the OTA release feed
+    payload_timeout_default: int = 60
+    payload_memory_mb: int = 256
+    scope_allow: list[str] = field(default_factory=lambda: ["192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12"])
+    log_retention_days: int = 30
+    first_run: bool = True
+
+
+def load_settings(paths: Paths) -> Settings:
+    try:
+        raw = json.loads(paths.settings.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return Settings()
+    defaults = Settings()
+    for key in asdict(defaults):
+        if key not in raw:
+            raw[key] = getattr(defaults, key)
+    try:
+        return Settings(**{k: raw[k] for k in asdict(defaults)})
+    except TypeError:
+        return defaults
+
+
+def save_settings(paths: Paths, settings: Settings) -> None:
+    paths.ensure()
+    tmp = paths.settings.with_suffix(".tmp")
+    tmp.write_text(json.dumps(asdict(settings), indent=2) + "\n", encoding="utf-8")
+    tmp.replace(paths.settings)

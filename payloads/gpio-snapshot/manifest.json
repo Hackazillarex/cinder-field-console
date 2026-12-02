@@ -1,0 +1,13 @@
+{
+  "id": "gpio-snapshot",
+  "name": "GPIO snapshot",
+  "version": "1.0.0",
+  "author": "CINDER",
+  "description": "Read gpioinfo and save a line map. Read-only.",
+  "category": "gpio",
+  "risk": "passive",
+  "timeout": 20,
+  "entry": "main.py",
+  "requires": ["gpioinfo"],
+  "args": []
+}

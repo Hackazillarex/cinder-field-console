@@ -1,0 +1,90 @@
+# Compatibility and hardware status
+
+Status words used everywhere in CINDER:
+
+| Status | Meaning |
+|---|---|
+| **VERIFIED** | Exercised on a physical CardputerZero (CM0 Rev 1.0) with the recorded image. |
+| **READY** | Exercised by the host test suite; no hardware needed. |
+| **UNVERIFIED** | Dependencies and device nodes exist, but the physical path has not been exercised. |
+| **DEGRADED** | Part of the path is verified and part is not (for example IR receive works but send needs lircd remotes). |
+| **UNAVAILABLE** | A required dependency, node or piece of hardware is absent in this image/unit. The menu item is disabled with a reason. |
+| **DISABLED** | Deliberately not exposed for safety or scope reasons. |
+
+The application never upgrades `UNVERIFIED` to `VERIFIED` on its own. The
+hardware evidence behind each **VERIFIED** row is in
+[testing.md](testing.md).
+
+## Module matrix
+
+| Module | Backend | Status | Notes |
+|---|---|---|---|
+| Framebuffer UI | `/dev/fb_lcd` → panel fb → `/dev/fb0`, Pillow | VERIFIED | 320×170, 16 bpp, stride 640; unblanked via sysfs + `FBIOBLANK`; cold boot to dashboard confirmed |
+| Keyboard | raw `/dev/input/event*` | VERIFIED | TCA8418 at `event3`; Fn arrows plus no-Fn Z/X/C/F navigation, Enter, Esc, Backspace and letter keys captured |
+| Wi-Fi inventory | `nmcli`, `iw` | VERIFIED | `nmcli dev wifi` listed APs; no automatic monitor switch |
+| Wi-Fi live rescan | `nmcli dev wifi rescan` | UNVERIFIED | **ACTIVE**, confirmed, scope-gated; shell scan worked, menu action not run |
+| Wi-Fi continuous scan | `iw dev wlan0 scan` loop | VERIFIED | Beacon parser and scan loop exercised on device (§1.6); on-panel list view not yet observed |
+| Wi-Fi link diagnostics | `iw dev link/info`, `nmcli dev show` | VERIFIED | Link and address read from the connected `wlan0` |
+| Monitor capability | `iw dev` + `iw phy info` | VERIFIED | Internal `wlan0` reports IBSS/managed/AP only; SCALPEL requires a monitor-capable adapter |
+| SCALPEL capture | `airmon-ng`, `airodump-ng`, `aireplay-ng`, `wpapcap2john` | UNVERIFIED | Command construction, gating and typed authorization are host-tested; no hardware capture was run because this unit has no monitor interface |
+| Bluetooth inventory | `bluetoothctl` | VERIFIED | `hci0` up, `F0:40:AF:90:8B:6F` |
+| Bluetooth discovery | `bluetoothctl scan on` | UNVERIFIED | **ACTIVE**, confirmed, 8 s; not performed in the hardware run |
+| DNS lookup | `getaddrinfo` | READY | Local resolver only, no packets sent by CINDER |
+| Ping / TCP / HTTP / traceroute | `ping`, socket, `curl`, `traceroute` | UNVERIFIED | **ACTIVE**, confirmed, scope-gated; not sent in the hardware run |
+| Payload runtime | `python3` subprocess | VERIFIED | Self-test dry run, SDK guard, active-confirmation cancel and logging passed on target Python 3.14.7 |
+| IR receive | `mode2 -H default` + RX `/dev/lirc*` | VERIFIED | RX is `/dev/lirc1`; 746 raw pulse/space lines captured from a remote |
+| IR send | `irsend` + lircd remotes | UNAVAILABLE | `/dev/lirc0` is the transmitter; lircd inactive and no remotes loaded |
+| USB inventory | `lsusb`, `lsblk` | VERIFIED | Root hub, Genesys hub and USB Ethernet adapter enumerated |
+| Serial ports | `/dev/ttyACM*`, `ttyUSB*`, … | VERIFIED | No serial device was attached; presence scan returned none |
+| GPIO read | `gpiodetect`, `gpioinfo`, `gpioget` | VERIFIED | `gpiochip0/1/2` and 54+1+14 lines reported |
+| GPIO write | — | DISABLED | Not exposed in this release |
+| I²C scan | `i2cdetect -y 1` | VERIFIED | Responded on `0x10`, `0x34`, `0x51`, `0x68` |
+| Camera capture | `rpicam-still` / `libcamera-still` | UNAVAILABLE | No CLI; IMX219 probe fails with `-121` on this unit |
+| Audio playback | `aplay` | VERIFIED | ES8389 is the default card; test tone was audible |
+| Audio record | `arecord` | UNVERIFIED | Capture device enumerated; microphone not recorded |
+| Battery / charger | `/sys/class/power_supply` | VERIFIED | BQ27220: 90%, 4.008 V, discharging, health Good |
+| Thermal | `/sys/class/thermal` | VERIFIED | Two zones read (48.3 °C and 35.1 °C during the run) |
+| RTC | `/sys/class/rtc/rtc0` | VERIFIED | `rtc-ds1307 1-0032` returned a valid date/time |
+| Logs | local filesystem | VERIFIED | Session files written under `/var/log/cinder` on the device |
+| Settings | JSON file | READY | Atomic write |
+| System actions | `systemctl reboot/poweroff` | UNVERIFIED | Confirmed before acting; not triggered in the hardware run |
+
+## Application compatibility
+
+| Item | Requirement |
+|---|---|
+| OS | Debian/Kali arm64 with systemd |
+| Python | 3.9+ (verified image ships 3.14.7) |
+| Python packages | `Pillow` required; `numpy` optional (faster RGB565) |
+| Display | Linux framebuffer; prefers `CINDER_FB`, `/dev/fb_lcd`, a sysfs panel match, then `/dev/fb0`. 16 bpp RGB565 and 32 bpp BGRX are supported |
+| Input | Linux evdev keyboard; TCA8418 preferred, keyboard-like fallback |
+| Payload packages | Standard library by default; extra modules must be installed in the image |
+| Architecture | aarch64 target; host tests run on x86_64 |
+
+## CardputerZero revision caveats
+
+- Official docs: 1750 mAh battery. Some secondary sources: 1500 mAh.
+- Official docs: Bluetooth 4.2/BLE. Some secondary sources: Bluetooth 5.0.
+- The 320×170 geometry is confirmed on the tested unit. Colour order, gamma
+  and long-term backlight behaviour were not measured.
+- The arrow glyphs are printed on Z/X/C/F. The keyboard only emits real
+  arrow keycodes while Fn is held, so CINDER aliases the plain letters in
+  navigation views. Text fields keep the letters and accept Alt+Z/X/C/F for
+  cursor movement.
+- The standard model has a camera connector and IR transceiver; the tested
+  unit's IMX219 probe failed, so camera support cannot be assumed.
+
+## Known limitations
+
+1. **Camera is unavailable** on this image/unit: no tested capture CLI and the
+   IMX219 probe fails.
+2. **IR send** needs a remote database and a running lircd; neither is present.
+3. **GPIO writes** are intentionally absent.
+4. **Internal Wi-Fi monitor mode** is unavailable: `wlan0` advertises
+   IBSS/managed/AP only. SCALPEL remains disabled until a monitor-capable USB
+   adapter is attached. Active SCALPEL sends scoped deauth frames and requires
+   the typed `SCALPEL` confirmation; it is not a background or automatic path.
+5. **Active network probes** were not sent during the hardware run; their
+   code paths remain host-tested and scope-gated.
+6. **Full text entry and editor use** were not exhaustively exercised on the
+   physical keyboard.

@@ -1,0 +1,80 @@
+"""Continuous Wi-Fi scanner: beacon parsing and the scan loop state."""
+
+from __future__ import annotations
+
+from cinder.hardware.wifi import (
+    parse_iw_scan,
+    security_from_block,
+    signal_from_dbm,
+    vendor_for,
+)
+
+SAMPLE = """BSS 98:03:8e:cf:99:75(on wlan0)
+	freq: 2437.0
+	signal: -56.00 dBm
+	SSID: WentzATTNetwork
+	DS Parameter set: channel 6
+	capability: ESS Privacy (0x0411)
+	RSN:\t * Version: 1
+		 * Group cipher: CCMP
+		 * Pairwise ciphers: CCMP
+		 * Authentication suites: PSK
+	BSS Load:
+		 * station count: 3
+BSS 6c:4b:b4:fb:cf:34(on wlan0) -- associated
+	freq: 2437.0
+	signal: -49.00 dBm
+	SSID:
+	DS Parameter set: channel 6
+	RSN:\t * Version: 1
+		 * Authentication suites: SAE PSK
+	BSS Load:
+		 * station count: 1
+BSS 02:de:ad:be:ef:01(on wlan0)
+	freq: 2412.0
+	signal: -72.00 dBm
+	SSID: guest-open
+	DS Parameter set: channel 1
+	capability: ESS (0x0401)
+"""
+
+
+def test_signal_from_dbm_is_bounded_and_monotonic():
+    assert signal_from_dbm(-90) == 0
+    assert signal_from_dbm(-30) == 100
+    assert signal_from_dbm(-56) == 57
+    assert 0 <= signal_from_dbm(-120) <= 100
+
+
+def test_security_detection():
+    assert security_from_block("RSN:\nAuthentication suites: PSK") == "WPA2"
+    assert security_from_block("RSN:\nAuthentication suites: SAE") == "WPA3"
+    assert security_from_block("RSN:\nAuthentication suites: SAE PSK") == "WPA2/3"
+    assert security_from_block("RSN:\nAuthentication suites: 802.1X") == "WPA2-EAP"
+    assert security_from_block("WPA:\t * Version: 1") == "WPA"
+    assert security_from_block("capability: ESS") == "open"
+
+
+def test_parse_iw_scan_extracts_fields():
+    entries = parse_iw_scan(SAMPLE)
+    assert len(entries) == 3
+    by_bssid = {e.bssid: e for e in entries}
+    first = by_bssid["98:03:8e:cf:99:75"]
+    assert first.ssid == "WentzATTNetwork"
+    assert first.dbm == -56
+    assert first.channel == "6"
+    assert first.freq == "2437"
+    assert first.security == "WPA2"
+    assert first.clients == 3
+    hidden = by_bssid["6c:4b:b4:fb:cf:34"]
+    assert hidden.ssid == ""
+    assert hidden.security == "WPA2/3"
+    assert hidden.clients == 1
+    open_ap = by_bssid["02:de:ad:be:ef:01"]
+    assert open_ap.security == "open"
+    assert open_ap.channel == "1"
+
+
+def test_vendor_lookup_matches_oui_format():
+    # The host may not ship the IEEE OUI file; the lookup must never raise.
+    assert vendor_for("98:03:8e:cf:99:75") in ("", "TP-Link Systems Inc.")

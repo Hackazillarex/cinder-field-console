@@ -1,0 +1,13 @@
+{
+  "id": "ir-capture",
+  "name": "IR capture",
+  "version": "1.0.0",
+  "author": "CINDER",
+  "description": "Capture raw IR timings for 8 seconds with mode2. Receive only.",
+  "category": "ir",
+  "risk": "passive",
+  "timeout": 15,
+  "entry": "main.py",
+  "requires": ["mode2"],
+  "args": []
+}

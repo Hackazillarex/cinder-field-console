@@ -1,0 +1,128 @@
+#!/bin/bash
+# Build a bootable CINDER SD-card image from a verified Kali + CardputerZero
+# base image, without root on the build host.
+#
+#   ./tools/build-image.sh [--base PATH] [--out PATH] [--xz] [--keep-overlay]
+#
+# How it works:
+#   1. qemu-img creates a qcow2 overlay backed by the read-only base image.
+#   2. guestfish injects /opt/cinder, the systemd unit and runtime dirs using
+#      file APIs only (it cannot execute arm64 binaries on the host).
+#   3. The overlay is flattened to a raw .img and hashed.
+#
+# The result is structurally verified, but NOT hardware-tested.  See
+# docs/testing.md before claiming it boots.
+set -euo pipefail
+
+SELF_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ROOT=$(cd -- "$SELF_DIR/.." && pwd)
+BUILD="${BUILD_DIR:-$ROOT/build}"
+BASE="${BASE_IMAGE:-$ROOT/../build/darkcard.img}"
+OUT="${OUT_IMAGE:-$BUILD/cinder-cardputerzero.img}"
+OVERLAY="$BUILD/cinder-overlay.qcow2"
+SERVICE="$ROOT/packaging/cinder.service"
+MAKE_XZ=0
+KEEP_OVERLAY=0
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --base) BASE="$2"; shift 2 ;;
+        --out) OUT="$2"; shift 2 ;;
+        --xz) MAKE_XZ=1; shift ;;
+        --keep-overlay) KEEP_OVERLAY=1; shift ;;
+        -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+        *) echo "unknown option: $1" >&2; exit 2 ;;
+    esac
+done
+
+for tool in qemu-img guestfish tar sha256sum; do
+    command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 1; }
+done
+[ -f "$BASE" ] || { echo "base image not found: $BASE" >&2; exit 1; }
+[ -f "$SERVICE" ] || { echo "service unit not found: $SERVICE" >&2; exit 1; }
+
+mkdir -p "$BUILD"
+echo "==> base    $BASE"
+echo "==> output  $OUT"
+
+# ---- 1. overlay -----------------------------------------------------------
+rm -f "$OVERLAY"
+qemu-img create -q -f qcow2 -F raw -b "$BASE" "$OVERLAY"
+
+# ---- 2. payload tree ------------------------------------------------------
+TAR=$(mktemp "$BUILD/cinder-tree.XXXXXX.tar")
+trap 'rm -f "$TAR"' EXIT
+echo "==> packing application"
+tar -C "$ROOT" \
+    --exclude='__pycache__' --exclude='*.pyc' --exclude='.pytest_cache' \
+    --owner=0 --group=0 \
+    --transform='s,^,opt/cinder/,' \
+    -cf "$TAR" cinder payloads docs assets bin packaging tools pyproject.toml README.md CHANGELOG.md LICENSE
+
+# ---- 3. inject ------------------------------------------------------------
+echo "==> injecting into overlay"
+guestfish --rw -a "$OVERLAY" <<EOF
+run
+mount /dev/sda2 /
+mkdir-p /opt/cinder
+tar-in $TAR /
+upload $SERVICE /etc/systemd/system/cinder.service
+mkdir-p /var/lib/cinder/payloads
+mkdir-p /var/log/cinder
+chmod 0755 /opt/cinder/bin/cinder
+chmod 0755 /var/lib/cinder
+chmod 0755 /var/log/cinder
+rm-f /etc/systemd/system/display-manager.service
+rm-f /etc/systemd/system/getty.target.wants/getty@tty1.service
+ln-sf /etc/systemd/system/cinder.service /etc/systemd/system/multi-user.target.wants/cinder.service
+write /etc/cinder-image "CINDER field console image\ninstalled from $ROOT\n"
+sync
+umount-all
+EOF
+
+# ---- 4. flatten -----------------------------------------------------------
+echo "==> flattening to raw (this can take a few minutes)"
+rm -f "$OUT"
+qemu-img convert -p -O raw "$OVERLAY" "$OUT"
+
+# ---- 5. verify structural layout -----------------------------------------
+echo "==> verifying filesystem layout"
+guestfish --ro -a "$OUT" <<'EOF' >/dev/null
+run
+mount /dev/sda2 /
+stat /opt/cinder/cinder/__main__.py
+stat /opt/cinder/payloads/payload-selftest/manifest.json
+stat /opt/cinder/assets/fonts/DejaVuSansMono.ttf
+stat /etc/systemd/system/cinder.service
+stat /var/lib/cinder
+stat /var/log/cinder
+EOF
+
+SIZE=$(stat -c '%s' "$OUT")
+SUM=$(sha256sum "$OUT" | cut -d' ' -f1)
+printf '%s  %s\n' "$SUM" "$(basename "$OUT")" > "$OUT.sha256"
+echo "==> image   $OUT"
+echo "==> size    $((SIZE / 1024 / 1024)) MiB"
+echo "==> sha256  $SUM"
+
+if [ "$MAKE_XZ" -eq 1 ]; then
+    echo "==> compressing (long)"
+    xz -T0 -6 -f "$OUT" > "$OUT.xz.part"
+    mv "$OUT.xz.part" "$OUT.xz"
+    sha256sum "$OUT.xz" > "$OUT.xz.sha256"
+    echo "==> archive $OUT.xz"
+fi
+
+if [ "$KEEP_OVERLAY" -eq 0 ]; then
+    rm -f "$OVERLAY"
+fi
+
+cat <<EOF
+
+Next:
+  1. This image is structurally verified only. It has NOT been booted on
+     CardputerZero hardware. Write it to a card and report the result.
+  2. Flash with Raspberry Pi Imager or:
+       sudo dd if=$(basename "$OUT") of=/dev/sdX bs=4M conv=fsync status=progress
+  3. See docs/flashing.md and docs/recovery.md.
+EOF

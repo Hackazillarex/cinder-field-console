@@ -1,0 +1,247 @@
+# Troubleshooting
+
+Start with **Help / Recovery → Run diagnostics** inside CINDER. It checks the
+framebuffer, input node, directories, tools, capabilities, storage and network
+addresses without transmitting.
+
+## The UI does not start
+
+```sh
+systemctl status cinder
+journalctl -u cinder -b --no-pager | tail -60
+```
+
+Common causes:
+
+| Message | Fix |
+|---|---|
+| `cannot open /dev/fb0` | framebuffer not exposed; check the display overlay. CINDER also tries `/dev/fb_lcd` and a sysfs panel match |
+| `no usable framebuffer` | no `/dev/fb*` has a sysfs entry; check `cat /proc/fb` |
+| `ModuleNotFoundError: PIL` | `sudo apt-get install python3-pil` |
+| `Permission denied: /dev/input` | run the service as root (default) or add the user to `input` |
+| `Address already in use` / flicker | a display manager is still running |
+
+Stop the desktop and start CINDER manually:
+
+```sh
+sudo systemctl stop lightdm
+sudo systemctl start cinder
+```
+
+## The panel is black but the backlight is on
+
+This is the signature of a **powered-down framebuffer**, not a dead panel. The
+ST7789 DRM fbdev is registered at `blank=4` and `fbcon=map:99` stops the text
+console from unblanking it. The backlight is a separate PWM rail, so it stays
+lit while the LCD is off.
+
+Check and clear the blank state:
+
+```sh
+cat /sys/class/graphics/fb0/blank
+sudo sh -c 'echo 0 > /sys/class/graphics/fb0/blank'
+```
+
+CINDER 0.1.1 selects the panel fbdev and does this automatically with sysfs
+and `FBIOBLANK` before its first frame. If the panel stays black under
+CINDER, check the service and the selected node:
+
+```sh
+systemctl status cinder --no-pager
+journalctl -u cinder -b --no-pager | tail -40
+cat /proc/fb
+ls -l /dev/fb_lcd /dev/fb0
+cat /sys/class/graphics/fb0/name
+```
+
+A healthy device reports `panel-mipi-dbid`, `virtual_size=320,170`,
+`stride=640`, `bits_per_pixel=16` and `blank=0`.
+
+## The panel has the wrong colours or size
+
+- Inverted or swapped colours: the tested panel is **16 bpp** with stride
+  640. CINDER also handles a 32 bpp BGRX fbdev. Report the exact values:
+
+```sh
+cat /sys/class/graphics/fb0/bits_per_pixel
+cat /sys/class/graphics/fb0/stride
+cat /sys/class/graphics/fb0/virtual_size
+```
+
+- Wrong size: the panel is 320×170. CINDER does not scale to other geometries.
+
+## Keys do nothing or repeat
+
+```sh
+cat /proc/bus/input/devices | grep -i -A4 tca
+dmesg | grep -i tca8418
+ls -l /dev/input/by-path/
+```
+
+The tested unit exposes the keyboard as `/dev/input/event3` (`tca8418c`).
+CINDER keeps that node open while running; check:
+
+```sh
+PID=$(systemctl show -p MainPID --value cinder)
+sudo ls -l /proc/$PID/fd | grep input
+```
+
+If no TCA8418 node exists, the problem is below CINDER. If a node exists but
+CINDER does not react, check whether another process (a getty, a desktop, a
+custom daemon) is reading the same device.
+
+**Arrow keys work without Fn** in CINDER. The keyboard legends are on
+`Z`/`X`/`C`/`F`; menus and scrollable views treat those plain letters as
+arrows:
+
+| Keys | Result |
+|---|---|
+| Z | Left |
+| X | Down |
+| C | Right |
+| F | Up |
+| Alt + Z/X/C/F | cursor movement in a text field |
+| Fn + Z/X/C/F | real arrow keycodes (still supported) |
+
+Prompts and the payload editor keep `Z/X/C/F` as letters so text can be typed.
+Enter, Esc and Backspace work without Fn everywhere.
+
+## Wi-Fi module says unavailable
+
+```sh
+nmcli dev status
+iw dev
+rfkill list
+```
+
+- `nmcli`/`iw` missing: install NetworkManager and `iw`.
+- Interface blocked: `sudo rfkill unblock wifi`.
+- No interface: check `dmesg` for `brcmfmac` and the SDIO/overlay setup.
+
+The internal CardputerZero `wlan0` reports IBSS/managed/AP only. SCALPEL is
+therefore disabled on it. Attach a monitor-capable USB adapter and check:
+
+```sh
+for i in $(iw dev | awk '/Interface/ {print $2}'); do
+  phy=$(iw dev "$i" info | awk '/wiphy/ {print "phy"$2}')
+  echo "$i $phy"; iw phy "$phy" info | grep -A8 'interface modes'
+done
+```
+
+A phy that lists `* monitor` can be used by **Wi-Fi Recon → SCALPEL handshake**.
+The normal Wi-Fi list and rescan do not switch monitor mode by themselves.
+
+## Wi-Fi shows no networks
+
+Cached results may be empty. Use **Wi-Fi Recon → Live rescan** (active,
+confirmed). It requests an ordinary NetworkManager scan; it does not inject or
+deauthenticate. SCALPEL is a separate, explicitly authorized capture action.
+
+## Bluetooth unavailable
+
+```sh
+systemctl status bluetooth
+bluetoothctl show
+rfkill list bluetooth
+```
+
+`bluetoothctl show` must return an adapter. CINDER does not pair or transfer
+files.
+
+## IR receive shows nothing
+
+The CardputerZero has two LIRC nodes. `/dev/lirc0` is the **transmitter**;
+`/dev/lirc1` is the **receiver**. The stock `lirc_options.conf` selects the
+`devinput` driver, which cannot read a raw LIRC node, so ask for the `default`
+driver explicitly:
+
+```sh
+ls -l /dev/lirc*
+sudo mode2 -H default -d /dev/lirc1
+```
+
+If no `/dev/lirc*` exists, the IR overlay or driver is missing. If `mode2`
+prints `pulse`/`space` lines, the receiver works; a remote must be pointed at
+the receiver window. CINDER 0.1.1 selects an RX-capable node and uses
+`-H default` automatically.
+
+IR send is unavailable until a remote database is installed and lircd is
+running:
+
+```sh
+ls /etc/lirc/lircd.conf.d/
+sudo systemctl restart lircd
+irsend LIST "" ""
+```
+
+## GPIO read fails
+
+```sh
+gpiodetect
+gpioinfo
+gpioget --numeric gpiochip0 17
+```
+
+Use the exact chip name from `gpiodetect`. Writes are intentionally absent; do
+not work around this with `gpioset` on a live board.
+
+## A payload will not run
+
+- Check **Inspect** for the manifest and entry file.
+- Check the `requires` list against `which <tool>`.
+- Try **Dry run** first.
+- Read the run log; missing imports and tracebacks are streamed there.
+- Active payloads require confirmation and a target inside scope.
+
+## An active action is blocked by scope
+
+This is expected. Add the target's network to **Settings → Scope allowlist**
+(for example `192.168.1.0/24`), then retry. CINDER resolves hostnames and
+re-checks the resolved address, so a name that resolves off-scope is also
+blocked.
+
+## No space left
+
+Delete old logs and captures from the Logs and Camera/Audio modules, or from a
+shell:
+
+```sh
+du -sh /var/log/cinder /var/lib/cinder
+```
+
+The image's first-boot service (`cz-firstboot-resize.service`) grows the root
+partition to fill the card once, then creates `/var/lib/cz-graft/.resized`.
+The tested 29.1 GB card expanded to a 28.9 GB root filesystem automatically.
+If expansion did not happen, check:
+
+```sh
+systemctl status cz-firstboot-resize.service
+ls -l /var/lib/cz-graft/.resized
+df -h /
+```
+
+To grow it manually after the fact:
+
+```sh
+sudo parted /dev/mmcblk0 resizepart 2 100%
+sudo resize2fs /dev/mmcblk0p2
+```
+
+## The image will not boot
+
+See [recovery.md](recovery.md). Verify the checksum, try another card, and
+record whether the panel, backlight or USB came alive.
+
+## Reporting a problem
+
+Include the output of:
+
+```sh
+CINDER version
+uname -a
+cat /proc/device-tree/model
+systemctl status cinder --no-pager
+journalctl -u cinder -b --no-pager | tail -100
+```
+
+and whether you are on real hardware or the simulator.

@@ -1,0 +1,15 @@
+{
+  "id": "tls-expiry",
+  "name": "TLS expiry check",
+  "version": "1.0.0",
+  "author": "CINDER",
+  "description": "Connect to an allowed host and report certificate expiry. Active.",
+  "category": "network",
+  "risk": "active",
+  "timeout": 30,
+  "entry": "main.py",
+  "requires": [],
+  "args": [
+    {"name": "host", "label": "Hostname", "default": "example.com"}
+  ]
+}

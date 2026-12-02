@@ -1,0 +1,272 @@
+"""System status, capabilities and power actions."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from ..config import save_settings
+from ..hardware import power, system
+from ..ui.widgets import MenuItem
+from ..version import __version__
+from .base import ListScreen, TextScreen
+from .run import run_output
+
+
+class SystemScreen(ListScreen):
+    title = "System"
+    breadcrumb = "System"
+    subtitle = "Board facts, capability matrix and safe power actions."
+
+    def on_enter(self) -> None:
+        items = [
+            MenuItem("Status", "host + power", status="available", icon="shield"),
+            MenuItem("Capabilities", "module matrix", status="available", icon="settings"),
+            MenuItem("Power / thermal", "battery + temp", status="available", icon="power"),
+            MenuItem("Storage", self.app.storage_text(), status="available", icon="logs"),
+            MenuItem("Network addresses", "ip addr", status="available", icon="net"),
+            MenuItem("Updates", "image-based", status="available", icon="code"),
+            MenuItem("Reboot", "confirmed", status="available", icon="power"),
+            MenuItem("Power off", "confirmed", status="available", icon="power"),
+        ]
+        self.set_items(items, keep=True)
+
+    def refresh(self) -> None:
+        self.on_enter()
+        self.app.invalidate()
+
+    def on_activate(self, item: MenuItem) -> None:
+        if item.label == "Status":
+            run_output(self.app, "System status",
+                       lambda job: _lines(job, system.summary_lines()), "System / Status", timeout=10)
+        elif item.label == "Capabilities":
+            self.app.push(CapabilityScreen(self.app))
+        elif item.label == "Power / thermal":
+            run_output(self.app, "Power / thermal",
+                       lambda job: _lines(job, power.lines()), "System / Power", timeout=8)
+        elif item.label == "Storage":
+            run_output(self.app, "Storage",
+                       lambda job: _lines(job, _storage_lines(self.app)), "System / Storage", timeout=6)
+        elif item.label == "Network addresses":
+            run_output(self.app, "Addresses",
+                       lambda job: _lines(job, _address_lines()), "System / Network", timeout=6)
+        elif item.label == "Updates":
+            self.app.push(UpdatesScreen(self.app))
+        elif item.label == "Reboot":
+            self.app.system_action("reboot")
+        elif item.label == "Power off":
+            self.app.system_action("poweroff")
+
+
+class UpdatesScreen(ListScreen):
+    """Over-the-air updates from the configured release feed."""
+
+    title = "Updates"
+    breadcrumb = "System / Updates"
+    subtitle = "Checks, downloads and applies from the configured feed."
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.latest: dict | None = None
+
+    def on_enter(self) -> None:
+        self._build()
+
+    def _build(self) -> None:
+        url = self.app.settings.update_url
+        items = [
+            MenuItem("Current version", __version__, status="available", icon="settings"),
+            MenuItem("Update feed", url or "not configured", status="available", icon="net"),
+        ]
+        if self.latest:
+            version = self.latest.get("version", "?")
+            items.append(MenuItem(f"Apply {version}",
+                                  self.latest.get("notes", "") or "download + install",
+                                  status="available", icon="code", meta={"active": True}))
+        items.append(MenuItem("Check for updates", "network fetch",
+                              status="available" if url else "unavailable",
+                              enabled=bool(url), reason="set the Update URL first",
+                              icon="net", meta={"active": True}))
+        items.append(MenuItem("How updates work", "policy + rollback", status="available",
+                              icon="shield"))
+        self.set_items(items, keep=True)
+
+    def refresh(self) -> None:
+        self._build()
+        self.app.invalidate()
+
+    def on_activate(self, item: MenuItem) -> None:
+        if item.label == "Check for updates":
+            self._check()
+        elif item.label.startswith("Apply "):
+            self._apply()
+        elif item.label == "Update feed":
+            self.app.prompt("Update URL", "HTTPS base URL of the release feed",
+                            self.app.settings.update_url, self._set_url, max_len=200)
+        elif item.label == "How updates work":
+            self.app.push(TextScreen(self.app, "Updates / How", _update_policy_lines(),
+                                     "System / Updates"))
+
+    def _set_url(self, text: str) -> None:
+        value = text.strip().rstrip("/")
+        if value and not value.startswith(("https://", "http://")):
+            self.app.toast("Use an http(s) URL")
+            return
+        self.app.settings.update_url = value
+        save_settings(self.app.paths, self.app.settings)
+        self._build()
+        self.app.toast("update feed set")
+
+    def _check(self) -> None:
+        base = self.app.settings.update_url
+
+        def work(job):
+            from ..hardware import update
+            job.log(f"$ check {update.manifest_url(base)}")
+            try:
+                manifest = update.check(base)
+            except Exception as exc:  # network / JSON / validation
+                job.log("!" + str(exc))
+                return None
+            job.log(f"version  {manifest['version']}")
+            job.log(f"artifact {manifest['artifact']}")
+            if update.newer(manifest["version"]):
+                job.log(f"+ version {manifest['version']} is available")
+                return manifest
+            job.log("+ already up to date")
+            return None
+
+        self.app.confirm("Check for updates",
+                         f"Contact the release feed at\n{base}\n\nThis makes a network request.",
+                         "Check", lambda: self._start("Check for updates", work, self._on_checked))
+
+    def _on_checked(self, manifest) -> None:
+        self.latest = manifest
+        self._build()
+        self.app.toast(f"update {manifest['version']} available" if manifest else "up to date")
+
+    def _apply(self) -> None:
+        manifest = self.latest
+        if manifest is None:
+            self.app.toast("check for updates first")
+            return
+        base = self.app.settings.update_url
+
+        def work(job):
+            from ..hardware import update
+            dest = self.app.paths.cache / "updates"
+            job.log(f"$ download {manifest['artifact']}")
+            job.progress(0.1, "downloading")
+            try:
+                tarball = update.download(base, manifest["artifact"],
+                                          manifest["sha256"], dest, timeout=300)
+            except Exception as exc:
+                job.log("!" + str(exc))
+                return False
+            job.log(f"+ checksum verified: {tarball.name}")
+            job.progress(0.6, "applying")
+            try:
+                backup = update.apply(tarball, Path("/opt/cinder"))
+            except Exception as exc:
+                job.log("!" + str(exc))
+                return False
+            job.log(f"+ previous install backed up: {backup}")
+            job.log("+ applied; restart CINDER to complete")
+            job.progress(1.0, "applied")
+            return True
+
+        self.app.confirm("Apply update",
+                         f"Download and install {manifest['version']} from\n{base}\n\n"
+                         "The current install is backed up first.",
+                         "Apply", lambda: self._start("Apply update", work, self._on_applied),
+                         danger=True)
+
+    def _on_applied(self, ok) -> None:
+        self.latest = None
+        self._build()
+        if ok:
+            self.app.confirm("Restart CINDER", "Update applied. Restart the interface now "
+                             "to run the new version?", "Restart",
+                             lambda: self.app.system_action("restart"), danger=True)
+        else:
+            self.app.toast("update failed")
+
+    def _start(self, label, work, on_done) -> None:
+        self.start(label, work, on_done=on_done, timeout=360)
+
+
+def _update_policy_lines() -> list[str]:
+    return [
+        "# how updates work",
+        "CINDER pulls from a small self-hosted feed:",
+        "a version.json manifest plus a source",
+        "tarball and its SHA-256 checksum.",
+        "",
+        "1. Check   fetch and compare versions",
+        "2. Apply   download, verify checksum,",
+        "           back up /opt/cinder, extract",
+        "3. Restart reload the interface",
+        "",
+        "# safety",
+        "Nothing downloads or applies without an",
+        "explicit confirmation. A failed apply",
+        "restores the previous install. /var/lib",
+        "and /var/log/cinder are never touched.",
+        "",
+        "The feed is the operator's own URL, set in",
+        "Settings -> Update URL. No automatic",
+        "updates, no background checks, no upload.",
+    ]
+
+
+class CapabilityScreen(ListScreen):
+    title = "Capabilities"
+    breadcrumb = "System / Capabilities"
+    subtitle = "VERIFIED on this device. READY host-tested. UNVERIFIED not tested here."
+
+    def on_enter(self) -> None:
+        items = []
+        for key, cap in self.app.caps.items():
+            items.append(MenuItem(cap.label, detail=cap.status, status=cap.status,
+                                  icon="shield", data=cap))
+        self.set_items(items, keep=True)
+
+    def on_activate(self, item: MenuItem) -> None:
+        cap = item.data
+        self.app.push(TextScreen(self.app, cap.label, [
+            f"# {cap.label}",
+            f"status   {cap.status}",
+            f"detail   {cap.detail or '-'}",
+            "",
+            "# tools probed",
+        ] + (cap.tools or ["none"]), f"System / {cap.label}"))
+
+
+def _lines(job, lines) -> int:
+    for line in lines:
+        job.log(line)
+    job.progress(1.0, "done")
+    return 0
+
+
+def _storage_lines(app) -> list[str]:
+    lines = ["# storage", f"data        {app.paths.data}",
+             f"logs        {app.paths.logs}",
+             f"payloads    {app.paths.payloads_user}",
+             f"free        {app.storage_text()}"]
+    try:
+        usage = __import__("shutil").disk_usage("/")
+        lines += [f"root total  {usage.total // (1024**3)} GiB",
+                  f"root used   {usage.used // (1024**3)} GiB",
+                  f"root free   {usage.free // (1024**3)} GiB"]
+    except OSError:
+        lines.append("root        unknown")
+    return lines
+
+
+def _address_lines() -> list[str]:
+    from ..hardware.capability import run
+    rc, out, _ = run(["ip", "-br", "addr"], timeout=3)
+    lines = ["# addresses"] + (out.splitlines() if rc == 0 else ["ip addr unavailable"])
+    rc, out, _ = run(["ip", "route", "show", "default"], timeout=3)
+    lines += ["", "# default route"] + (out.splitlines() if rc == 0 else ["unavailable"])
+    return lines

@@ -1,0 +1,164 @@
+"""Sandboxed payload execution.
+
+A payload runs as a separate process group with a hard wall-clock timeout,
+bounded address space, no inherited UI input, and an environment that makes
+the dry-run / active-confirmation decision explicit.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import resource
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+from ..config import Paths, Settings
+from .store import Payload
+
+
+class PayloadRunner:
+    def __init__(self, paths: Paths, settings: Settings):
+        self.paths = paths
+        self.settings = settings
+        self.sdk_dir = Path(__file__).resolve().parent
+        self.app_root = self.sdk_dir.parent
+
+    def run(self, payload: Payload, job, dry_run: bool = False,
+            allow_active: bool = False, args: dict | None = None) -> int:
+        if payload.error or payload.manifest_error:
+            job.log("!" + (payload.error or payload.manifest_error))
+            return 2
+        ok, why = self._check_requires(payload)
+        if not ok:
+            job.log("!missing requirement: " + why)
+            return 3
+        entry = payload.path / str(payload.manifest.get("entry", "main.py"))
+        if not entry.exists():
+            job.log(f"!entry not found: {entry}")
+            return 2
+        data = self.paths.data / "payload-data" / payload.id
+        data.mkdir(parents=True, exist_ok=True)
+        env = os.environ.copy()
+        env.update({
+            "CINDER_PAYLOAD_ID": payload.id,
+            "CINDER_DRY_RUN": "1" if dry_run else "0",
+            "CINDER_ALLOW_ACTIVE": "1" if (allow_active and not dry_run) else "0",
+            "CINDER_SCOPE_JSON": json.dumps({
+                "enabled": True,
+                "allow": self.settings.scope_allow,
+            }),
+            "CINDER_DATA_DIR": str(data),
+            "CINDER_ARGS": json.dumps(args or {}),
+            "CINDER_LOG_FILE": str(self.paths.logs / "payload.log"),
+            "PYTHONPATH": os.pathsep.join([str(self.app_root), str(self.sdk_dir)]),
+            "PYTHONUNBUFFERED": "1",
+            "HOME": str(data),
+            "TMPDIR": str(self.paths.cache),
+        })
+        timeout = min(payload.timeout, max(5, self.settings.payload_timeout_default * 5))
+        job.log(f"# {payload.name} v{payload.version} ({payload.risk})")
+        if dry_run:
+            job.log("# dry-run: active helpers are disabled")
+        if payload.risk == "active" and not allow_active and not dry_run:
+            job.log("!active payload was not confirmed")
+            return 4
+        argv = ["python3", "-u", str(entry)]
+        job.log("$ " + " ".join(argv))
+        try:
+            proc = subprocess.Popen(
+                argv,
+                cwd=str(payload.path),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+                errors="replace",
+                start_new_session=True,
+                preexec_fn=self._limits,
+            )
+        except OSError as exc:
+            job.log(f"!{exc}")
+            return 126
+        deadline = time.monotonic() + timeout
+        assert proc.stdout is not None
+        try:
+            while True:
+                line = proc.stdout.readline()
+                if line:
+                    self._consume(job, line.rstrip("\n"))
+                if job.cancel_event.is_set():
+                    self._kill(proc)
+                    job.log("!cancelled")
+                    return 130
+                if proc.poll() is not None:
+                    break
+                if time.monotonic() > deadline:
+                    self._kill(proc)
+                    job.log(f"!timed out after {timeout}s")
+                    return 124
+                if not line:
+                    time.sleep(0.02)
+            code = proc.wait(timeout=2)
+            job.log(f"# exit {code}")
+            return code
+        finally:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
+
+    def _consume(self, job, line: str) -> None:
+        if line.startswith("@@PROGRESS "):
+            parts = line.split(" ", 2)
+            try:
+                fraction = float(parts[1]) / 100.0
+            except (IndexError, ValueError):
+                fraction = 0.0
+            job.progress(fraction, parts[2] if len(parts) > 2 else "")
+            job.log(line)
+        else:
+            job.log(line)
+
+    def _check_requires(self, payload: Payload) -> tuple[bool, str]:
+        import shutil
+        for name in payload.requires:
+            if shutil.which(name) is None and not Path(name).exists():
+                return False, name
+        return True, ""
+
+    def _limits(self) -> None:
+        try:
+            limit = max(64, self.settings.payload_memory_mb) * 1024 * 1024
+            resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+        except (ValueError, OSError):
+            pass
+        try:
+            resource.setrlimit(resource.RLIMIT_CPU, (300, 300))
+            resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024 * 1024, 64 * 1024 * 1024))
+            resource.setrlimit(resource.RLIMIT_NOFILE, (128, 128))
+        except (ValueError, OSError):
+            pass
+
+    def _kill(self, proc: subprocess.Popen) -> None:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        except OSError:
+            try:
+                proc.terminate()
+            except OSError:
+                return
+        try:
+            proc.wait(timeout=1.5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except OSError:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass

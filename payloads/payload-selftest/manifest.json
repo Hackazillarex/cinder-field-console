@@ -1,0 +1,13 @@
+{
+  "id": "payload-selftest",
+  "name": "Payload self-test",
+  "version": "1.0.0",
+  "author": "CINDER",
+  "description": "Exercise the SDK: logging, progress, confinement and dry-run.",
+  "category": "system",
+  "risk": "passive",
+  "timeout": 15,
+  "entry": "main.py",
+  "requires": [],
+  "args": []
+}

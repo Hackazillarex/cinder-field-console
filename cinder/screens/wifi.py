@@ -1,0 +1,346 @@
+"""Wi-Fi recon and diagnostics, passive by default."""
+
+from __future__ import annotations
+
+from .. import theme
+from ..hardware import wifi
+from ..ui.canvas import Canvas
+from ..ui.widgets import MenuItem
+from .base import ListScreen, Screen, TextScreen
+from .run import run_output
+
+
+class WifiScreen(ListScreen):
+    title = "Wi-Fi Recon"
+    breadcrumb = "Wi-Fi"
+    subtitle = "Cached scans and link facts. Live rescan is explicit and active."
+
+    def on_enter(self) -> None:
+        self._build()
+
+    def _build(self) -> None:
+        cap = self.app.caps["wifi"]
+        cached = 0
+        try:
+            cached = len(wifi.cached_networks())
+        except Exception:
+            cached = 0
+        items = [
+            MenuItem("Cached networks", f"{cached} seen", status="available", icon="wifi"),
+            MenuItem("Cached scan list", "text view", status="available", icon="logs"),
+            MenuItem("Live rescan", "ACTIVE", status="available", icon="ir",
+                     meta={"active": True}),
+            MenuItem("Continuous scan", "until stopped", status="available", icon="wifi",
+                     meta={"active": True}),
+            MenuItem("Link diagnostics", "iw + NM", status="available", icon="net"),
+            MenuItem("Interface details", "phy / link", status="available", icon="net"),
+            MenuItem("Monitor capability", "report only", status="unverified", icon="shield"),
+            MenuItem("Adapter capability", cap.status, status=cap.status, icon="settings"),
+        ]
+        if not cap.ok:
+            for item in items[:6]:
+                item.enabled = False
+                item.reason = cap.detail or "Wi-Fi tools unavailable"
+        self.set_items(items, keep=False)
+
+    def refresh(self) -> None:
+        self._build()
+        self.app.invalidate()
+
+    def on_activate(self, item: MenuItem) -> None:
+        if item.label == "Cached networks":
+            self.app.push(NetworkListScreen(self.app))
+        elif item.label == "Cached scan list":
+            run_output(self.app, "Cached scan", lambda job: self._text_job(job, self._cached_text()),
+                       "Wi-Fi")
+        elif item.label == "Live rescan":
+            self.app.require_active("", "Request a live Wi-Fi scan (transmits probe requests).",
+                                    self._rescan)
+        elif item.label == "Continuous scan":
+            self.app.require_active("", "Start a continuous Wi-Fi scan (transmits probe "
+                                    "requests until you stop it).", self._continuous)
+        elif item.label == "Link diagnostics":
+            run_output(self.app, "Link diagnostics",
+                       lambda job: self._lines_job(job, wifi.diagnostics()), "Wi-Fi")
+        elif item.label == "Interface details":
+            self.app.push(TextScreen(self.app, "Interfaces",
+                                     _interfaces_lines(), "Wi-Fi / Interfaces"))
+        elif item.label == "Monitor capability":
+            ok, why = wifi.monitor_capable()
+            self.app.push(TextScreen(self.app, "Monitor mode", [
+                "# capability",
+                f"monitor advertised: {ok}",
+                why,
+                "",
+                "CINDER does not enable monitor mode or inject frames.",
+                "This screen only reports what the driver says.",
+            ], "Wi-Fi / Monitor"))
+        elif item.label == "Adapter capability":
+            self.app.push(TextScreen(self.app, "Adapter",
+                                     [self.app.caps["wifi"].as_text(), ""] + _interfaces_lines(),
+                                     "Wi-Fi / Adapter"))
+
+    def _rescan(self) -> None:
+        def work(job):
+            ok, message = wifi.rescan()
+            job.log(("+ " if ok else "!") + message)
+            job.progress(1.0, "done")
+            return ok
+
+        self.start("Live rescan", work,
+                   on_done=lambda ok: (self.app.toast("scan complete" if ok else "scan failed"),
+                                       self._build()), timeout=20)
+
+    def _continuous(self) -> None:
+        self.app.push(WifiLiveScanScreen(self.app))
+
+    @staticmethod
+    def _text_job(job, lines):
+        for line in lines:
+            job.log(line)
+        job.progress(1.0, "done")
+        return 0
+
+    @classmethod
+    def _lines_job(cls, job, lines):
+        return cls._text_job(job, lines)
+
+    @staticmethod
+    def _cached_text() -> list[str]:
+        rows = wifi.cached_networks()
+        if not rows:
+            return ["No cached results.", "Use Live rescan (active) to populate the cache."]
+        out = ["# cached scan (no probes sent)"]
+        for row in rows:
+            out.append(f"{row.signal:>3}%  ch{row.channel:<3} {row.security:<6} "
+                       f"{row.ssid or '<hidden>'}  {row.bssid}")
+        return out
+
+
+class NetworkListScreen(ListScreen):
+    title = "Cached Networks"
+    breadcrumb = "Wi-Fi / Cached"
+    empty_text = "No cached scan results."
+
+    def refresh(self) -> None:
+        rows = wifi.sim_networks() if self.app.sim else wifi.cached_networks()
+        items = []
+        for row in rows:
+            detail = row.detail
+            if self.app.sim:
+                detail += "  SIM"
+            items.append(MenuItem(row.display, detail, status="available", data=row))
+        self.set_items(items, keep=True)
+
+    def on_enter(self) -> None:
+        self.refresh()
+
+    def on_activate(self, item: MenuItem) -> None:
+        row = item.data
+        lines = [
+            "# network",
+            f"ssid        {row.ssid or '<hidden>'}",
+            f"bssid       {row.bssid}",
+            f"signal      {row.signal}%  {wifi.signal_bar(row.signal)}",
+            f"channel     {row.channel}",
+            f"security    {row.security or 'open'}",
+            f"in use      {row.in_use or 'no'}",
+            "",
+            "# safety",
+            "CINDER reads this from the scan cache.",
+            "It does not associate or transmit to this network.",
+        ]
+        self.app.push(TextScreen(self.app, "Network", lines, "Wi-Fi / Network"))
+
+    def hints(self):
+        return [("up/down", "Move"), ("enter", "Details"), ("r", "Refresh"), ("esc", "Back")]
+
+
+def _interfaces_lines() -> list[str]:
+    rows = wifi.interfaces()
+    if not rows:
+        return ["iw reported no wireless interfaces"]
+    out = []
+    for iface in rows:
+        out.append(f"# {iface}")
+        from ..hardware.capability import run
+        rc, text, _ = run(["iw", "dev", iface, "info"], timeout=3)
+        out += text.splitlines() if rc == 0 else ["!iw info failed"]
+        rc, text, _ = run(["ip", "addr", "show", iface], timeout=3)
+        out += ["", "# address"] + (text.splitlines() if rc == 0 else ["!ip addr failed"])
+    return out
+
+
+class WifiLiveScanScreen(Screen):
+    """Continuous live scan.  Loops until the operator presses esc."""
+
+    title = "Live Scan"
+    breadcrumb = "Wi-Fi / Live"
+    subtitle = "Runs until you stop it. Active: sends probe requests."
+
+    HEADER_H = 28
+    ROW_H = 17
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.index = 0
+        self.top = 0
+        self._entries: list[wifi.ScanEntry] = []
+        self._revision = -1
+        self.scanner: wifi.WifiScanner | None = None
+        if not app.sim:
+            self.scanner = wifi.WifiScanner()
+        else:
+            self._entries = wifi.sim_scan_entries()
+
+    def on_enter(self) -> None:
+        if self.scanner is not None:
+            self.scanner.start()
+
+    def on_exit(self) -> None:
+        if self.scanner is not None:
+            self.scanner.stop()
+
+    def hints(self):
+        return [("up/down", "Scroll"), ("enter", "Details"), ("r", "Restart"), ("esc", "Stop")]
+
+    # ----------------------------------------------------------------
+    def on_key(self, event) -> bool:
+        if event.key == "esc":
+            self.app.back()
+            return True
+        if event.key == "enter":
+            if self._entries and self.index < len(self._entries):
+                self._details(self._entries[self.index])
+            return True
+        if event.key == "r":
+            if self.scanner is not None:
+                self.scanner.stop()
+                self.scanner.start()
+            self.app.toast("scan restarted")
+            return True
+        if event.key == "up":
+            self.index = max(0, self.index - 1)
+            if self.index < self.top:
+                self.top = self.index
+            self.app.invalidate()
+            return True
+        if event.key == "down":
+            if self._entries:
+                self.index = min(len(self._entries) - 1, self.index + 1)
+                v = self._visible()
+                if self.index >= self.top + v:
+                    self.top = self.index - v + 1
+            self.app.invalidate()
+            return True
+        return False
+
+    def on_tick(self, now: float) -> bool:
+        if self.scanner is None:
+            return False
+        revision, _, entries = self.scanner.snapshot()
+        if revision != self._revision:
+            self._revision = revision
+            self._entries = entries
+            self._clamp()
+            return True
+        return False
+
+    def _clamp(self) -> None:
+        self.index = min(self.index, max(0, len(self._entries) - 1))
+        v = self._visible()
+        if self.top > max(0, len(self._entries) - v):
+            self.top = max(0, len(self._entries) - v)
+        if self.index < self.top:
+            self.top = self.index
+
+    def _visible(self) -> int:
+        _x0, y0, _x1, y1 = self.body_rect()
+        return max(1, (y1 - y0 - self.HEADER_H) // self.ROW_H)
+
+    def _details(self, e: wifi.ScanEntry) -> None:
+        started = self.scanner.started_at if self.scanner else 0.0
+        def seen(t: float) -> str:
+            return f"T+{max(0, int(t - started))}s" if started else "-"
+        lines = [
+            "# access point",
+            f"ssid      {e.ssid or '<hidden>'}",
+            f"bssid     {e.bssid}",
+            f"vendor    {e.vendor or 'unknown'}",
+            f"signal    {e.dbm} dBm  ({e.signal}%)",
+            f"channel   {e.channel}  freq {e.freq} MHz",
+            f"security  {e.security}",
+            f"clients   {e.clients}",
+            f"first     {seen(e.first_seen)}",
+            f"last      {seen(e.last_seen)}",
+            "",
+            "# safety",
+            "Read from beacons only. CINDER does not",
+            "associate or inject frames here.",
+        ]
+        self.app.push(TextScreen(self.app, "Access point", lines, "Wi-Fi / Live / AP"))
+
+    # ----------------------------------------------------------------
+    def draw_body(self, c: Canvas) -> None:
+        x0, y0, x1, y1 = self.body_rect()
+        # status header
+        if self.scanner is not None:
+            live = len(self._entries)
+            total = self.scanner.total_seen
+            state = (f"SCANNING  cycle {self.scanner.cycles}   "
+                     f"{live} live / {total} seen   {_fmt(self.scanner.elapsed())}")
+            mode = f"active probe (iw scan)  iface {self.scanner.iface}"
+            if self.scanner.last_error:
+                mode = "!" + self.scanner.last_error
+        else:
+            state = "SIMULATOR   4 sample networks   passive"
+            mode = "no frames transmitted"
+        c.text((x0, y0), c.fit(state, x1 - x0, theme.SMALL_FONT), theme.SMALL_FONT,
+               theme.ACCENT, bold=True)
+        c.text((x0, y0 + 12), c.fit(mode, x1 - x0, theme.SMALL_FONT), theme.SMALL_FONT,
+               theme.TEXT_FAINT)
+        c.rect((x0, y0 + 24, x1, y0 + 24), fill=theme.ACCENT_DIM)
+        top = y0 + self.HEADER_H
+        v = self._visible()
+        if not self._entries:
+            c.text(((x0 + x1) // 2, top + 12), "No networks yet\u2026", theme.BODY_FONT,
+                   theme.TEXT_FAINT, anchor="ma")
+            return
+        row_h = self.ROW_H
+        for i in range(v):
+            idx = self.top + i
+            if idx >= len(self._entries):
+                break
+            e = self._entries[idx]
+            ry = top + i * row_h
+            sel = idx == self.index
+            if sel:
+                c.rect((x0, ry, x1, ry + row_h - 1), fill=theme.PANEL_HI)
+                c.rect((x0, ry, x0 + 2, ry + row_h - 1), fill=theme.ACCENT)
+            mid = ry + row_h // 2
+            bar = wifi.signal_bar(e.signal)
+            bar_col = theme.ACID if e.signal >= 50 else theme.AMBER
+            c.text((x0 + 4, mid), bar, theme.SMALL_FONT, bar_col, mono=True, anchor="lm")
+            bx = x0 + 4 + c.text_width(bar, theme.SMALL_FONT, mono=True) + 4
+            label = e.ssid or "<hidden>"
+            if e.clients:
+                label += f"  {e.clients}c"
+            right = f"ch{e.channel} {e.security} {e.signal}%"
+            rw = c.text_width(right, theme.SMALL_FONT)
+            lw = (x1 - 6) - bx - rw - 8
+            label = c.fit(label, max(20, lw), theme.BODY_FONT, bold=sel)
+            c.text((bx, mid), label, theme.BODY_FONT,
+                   theme.TEXT if sel else theme.TEXT_DIM, bold=sel, anchor="lm")
+            c.text((x1 - 6, mid), right, theme.SMALL_FONT, theme.TEXT_FAINT, anchor="rm")
+            if i < v - 1:
+                c.line((x0 + 4, ry + row_h - 1, x1 - 1, ry + row_h - 1), fill=theme.LINE_SOFT)
+        if self.top > 0:
+            c.text((x1 - 2, top), "\u25b2", theme.SMALL_FONT, theme.TEXT_FAINT, anchor="ra")
+        if self.top + v < len(self._entries):
+            c.text((x1 - 2, y1 - 2), "\u25bc", theme.SMALL_FONT, theme.TEXT_FAINT, anchor="rb")
+        self.right_hint = f"{min(self.top + v, len(self._entries))}/{len(self._entries)}"
+
+
+def _fmt(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    return f"{seconds // 60:02d}:{seconds % 60:02d}"
