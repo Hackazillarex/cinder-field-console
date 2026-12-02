@@ -1,0 +1,20 @@
+{
+  "id": "shard",
+  "name": "SHARD",
+  "version": "1.0.0",
+  "author": "sinXne0",
+  "description": "802.11 A-MSDU fragment injection test (CVE-2020-24588). Sends one canary frame to a selected WPA2 client. Monitor adapter required.",
+  "category": "wireless",
+  "risk": "active",
+  "timeout": 180,
+  "entry": "main.py",
+  "requires": [],
+  "args": [
+    {"name": "iface", "label": "Monitor interface (auto/wlan1mon)", "default": "auto"},
+    {"name": "bssid", "label": "Target AP BSSID", "default": ""},
+    {"name": "client", "label": "Target client MAC", "default": ""},
+    {"name": "channel", "label": "Target channel", "default": "6"},
+    {"name": "mode", "label": "Canary mode (amsdu/dns/icmp)", "default": "amsdu"},
+    {"name": "verify", "label": "Verify with tcpdump? yes/no", "default": "yes"}
+  ]
+}

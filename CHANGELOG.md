@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.30 — 2026-12-02
+
+SHARD port as a separate GPLv3 payload.
+
+### Added
+
+- **SHARD 1.0.0** — 802.11 A-MSDU fragment injection test (CVE-2020-24588).
+  Select an AP BSSID, client MAC and channel; send one `amsdu`, `dns` or
+  `icmp` canary and optionally verify with tcpdump. Monitor auto-detect and
+  `airmon-ng` setup work the same way as FTKRACK.
+- Fixed SHARD's `interface_exists()` check, which compared every interface to
+  `ARPHRD_ETHER` and would have rejected a radiotap monitor interface.
+
+### Licensing
+
+- SHARD is kept as a **separate GPLv3 payload** with its upstream `LICENSE`
+  and a `NOTICE.md`. CINDER remains MIT and launches SHARD as a payload
+  subprocess. This avoids relicensing either project.
+
 ## 0.6.29 — 2026-12-02
 
 FTKRACK port and monitor-adapter support.

@@ -19,6 +19,7 @@ LED/display calls with the CINDER payload API.
 | MIRRORCAST | `user/interception/mirrorcast` 1.0.0 | IoT / Devices | Active | `main.py` wrapper for scan/honeypot/castjack; loot redirected; SSDP description fetches parallelised so a busy LAN scan finishes in seconds |
 | PWRLVL9000 | `user/interception/pwrlvl9000` 1.0.0 | Wireless | Active | `main.py` wrapper, token-gated API/SSE, LAN or local bind, root shell disabled by default, loot redirected |
 | FTKRACK | `user/interception/ftkrack` 1.0.0 | Wireless | Active | `main.py` wrapper around the 802.11r capture/replay engine; monitor auto-detect, target BSSID, sniff window and replay count; loot redirected |
+| SHARD | `user/reconnaissance/shard` 1.0.0 | Wireless | Active | GPLv3 payload; `main.py` wrapper around the A-MSDU engine; monitor auto-detect, target AP/client/channel, canary mode and optional tcpdump verification; loot redirected |
 
 ### GITGREP
 
@@ -102,6 +103,20 @@ afterwards.
 The internal `wlan0` cannot monitor. Use the AWUS036ACS (RTL8811AU) or another
 monitor-capable adapter; the image already loads `rtl88XXau`.
 
+### SHARD
+
+802.11 A-MSDU fragment injection test for CVE-2020-24588. Sends one canary
+frame (`amsdu`, `dns` or `icmp`) to a selected WPA2 client and optionally runs
+a tcpdump verification window.
+
+Arguments: `iface` (`auto` or a monitor interface), target AP `bssid`, target
+`client` MAC, `channel`, canary `mode` and `verify` (`yes`/`no`). The wrapper
+auto-detects or creates a monitor interface from a non-`wlan0` USB adapter and
+restores it afterwards.
+
+**SHARD is GPLv3.** Its folder carries the upstream `LICENSE` and a `NOTICE.md`.
+CINDER invokes SHARD as a separate payload subprocess and remains MIT-licensed.
+
 ## PWRLVL9000 safety adaptation
 
 The upstream server has no authentication and exposes a root shell on
@@ -125,7 +140,7 @@ hardware or a policy model that CINDER does not currently expose:
 |---|---|
 | SCALPEL | Already implemented natively in CINDER's Wi-Fi target menu |
 | VENUS, EVILPORTAL | Require an AP/hostapd/captive-portal stack and credential capture |
-| KEYSMITH, SHARD | GPLv3 engines; CINDER is MIT, so they need a deliberate licensing decision |
+| KEYSMITH | GPLv3 engine; CINDER is MIT, so it needs a deliberate licensing decision. It can be added as a separate GPL payload like SHARD |
 | NULLGATE | Unauthenticated RCE exploit against UniFi OS; outside CINDER's current safety policy |
 | ELRSJACK | Requires the Glytch Mesh Mod SX1262 hardware, which the CardputerZero does not have |
 

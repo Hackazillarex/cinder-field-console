@@ -38,9 +38,10 @@ WiFi Pineapple Pager or with any prior DarkCard build.
   timeouts, memory limits, cancellation and local logs. Payloads are grouped
   by workflow: Wireless, Recon/OSINT, Network, IoT, Hardware and System.
 - Ported Pager tools: **GITGREP**, **PHONEPHREAK**, **IoTJACK Recon**,
-  **MIRRORCAST**, the token-gated **PWRLVL9000** web console and **FTKRACK**
-  (monitor adapter required), with loot kept in the payload's private data
-  directory. See [docs/ported-payloads.md](docs/ported-payloads.md).
+  **MIRRORCAST**, the token-gated **PWRLVL9000** web console, **FTKRACK** and
+  **SHARD** (both need a monitor adapter), with loot kept in the payload's
+  private data directory. SHARD is a separate GPLv3 payload; CINDER itself
+  remains MIT. See [docs/ported-payloads.md](docs/ported-payloads.md).
 - Over-the-air updates from a self-hosted release feed (see below).
 - Passive by default. Anything that transmits or changes hardware is labelled
   `ACTIVE` and requires explicit confirmation. Scope enforcement is on by

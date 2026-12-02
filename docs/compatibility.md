@@ -42,6 +42,7 @@ hardware evidence behind each **VERIFIED** row is in
 | MIRRORCAST | ported mDNS/SSDP engine | VERIFIED | `ifaces` and a live LAN scan completed on the device; honeypot ran in the host lab |
 | PWRLVL9000 | ported web console + token gate | VERIFIED | Console served, API rejected without token, accepted with token, shell-disabled response confirmed on the device |
 | FTKRACK | ported 802.11r capture/replay engine | READY | Hardware-free engine suite passes; dry-run and monitor detection verified. Live capture/replay awaits the AWUS036ACS monitor adapter |
+| SHARD | ported A-MSDU injection engine (GPLv3) | READY | Simulated engine flow and dry-run verified; live injection awaits the AWUS036ACS monitor adapter |
 | IR receive | `mode2 -H default` + RX `/dev/lirc*` | VERIFIED | RX is `/dev/lirc1`; 746 raw pulse/space lines captured from a remote |
 | IR send | `irsend` + lircd remotes | UNAVAILABLE | `/dev/lirc0` is the transmitter; lircd inactive and no remotes loaded |
 | USB inventory | `lsusb`, `lsblk` | VERIFIED | Root hub, Genesys hub and USB Ethernet adapter enumerated |
