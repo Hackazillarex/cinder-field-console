@@ -21,6 +21,8 @@ Target-aware Wi-Fi payloads and SCALPEL.
   target when launched from the AP menu.
 - OTA release packaging now includes SCALPEL and the target-aware payload
   files; the previous repository exclusion is removed.
+- `tools/publish-ota.sh` publishes the signed manifest/artifact pair to the
+  `gh-pages` feed at `https://sinXne0.github.io/cinder-field-console`.
 
 ### Safety
 

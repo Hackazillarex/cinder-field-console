@@ -88,17 +88,28 @@ install is backed up before the new one is extracted.
 **Publish a release**
 
 ```sh
-./tools/make-release.sh
+./tools/publish-ota.sh
 ```
 
-This writes two files under `build/release/`:
+This builds the feed and publishes it to the `gh-pages` branch. The live feed
+is:
+
+```text
+https://sinXne0.github.io/cinder-field-console/version.json
+```
+
+`tools/make-release.sh` alone writes the same files under `build/release/` if
+you prefer to host them somewhere else:
 
 - `version.json` — version, artifact name and SHA-256
 - `cinder-<version>-source.tar.gz` — the application source
+- `cinder-<version>-source.tar.gz.sha256` — checksum
 
-Host both files over HTTPS (a GitHub release, a static site, or any web
-server). Then on the device set **Settings → Update URL** to the directory URL
-that serves `version.json`.
+On the device set **Settings → Update URL** to:
+
+```text
+https://sinXne0.github.io/cinder-field-console
+```
 
 **Update the device**
 
