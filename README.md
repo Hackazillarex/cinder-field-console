@@ -151,14 +151,16 @@ the right USB-C device port. Move the small switch above the **left USB-A**
 port **up/top (DEVICE)**, plug the target into the **right USB-C** port with a
 data cable, then run a script. The right port charges and carries data in
 device mode; the left USB-C is host-only. Scripts are grouped into **Windows,
-Linux, macOS and General**. Live injection requires typing `BADUSB` to
-authorize. The HID gadget stays active until you choose **Disable HID gadget**
-or flip the switch back to HOST.
+Linux, macOS and General**. Live injection still uses the normal ACTIVE
+confirmation, but no typed token is required. Transcripts are written to
+`/var/lib/cinder/loot/ducky`. The HID gadget stays active until you choose
+**Disable HID gadget** or flip the switch back to HOST.
 
 CINDER is CPython on Linux; CircuitPython and `usb_hid` are not installed, so
 these are DuckyScript text files interpreted by CINDER, not CircuitPython
 programs. User scripts live under `/var/lib/cinder/badusb/scripts`; read-only
-examples ship under `assets/badusb/`.
+examples ship under `assets/badusb/`. Run transcripts are saved to
+`/var/lib/cinder/loot/ducky`; nothing is uploaded automatically.
 
 ## Safety policy
 

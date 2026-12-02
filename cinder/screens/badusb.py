@@ -191,7 +191,6 @@ class BadUSBScriptScreen(ListScreen):
                 "This types arbitrary keystrokes on the target. Use only on "
                 "systems you own or have written authorization to test.",
                 lambda: self._execute(False),
-                confirm_key="BADUSB",
             )
         elif item.label == "Dry run":
             self._execute(True)

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.3 — 2026-12-02
+
+DuckyScript loot transcripts and simpler runs.
+
+### Changed
+
+- **No typed BADUSB token.** Live injection still uses the normal ACTIVE
+  confirmation, but the extra typed word is removed.
+- **Local DuckyScript transcripts.** Every run writes a timestamped transcript
+  to `/var/lib/cinder/loot/ducky` with the script name, parsed commands,
+  delays, unknown commands and result. Dry runs are logged too.
+- The BadUSB examples stay in Windows / Linux / macOS / General categories.
+
+### Safety
+
+- No automatic webhook upload or network exfiltration is included. Script
+  output stays local on the device.
+
 ## 0.6.2 — 2026-12-02
 
 Official DuckyScript categories.

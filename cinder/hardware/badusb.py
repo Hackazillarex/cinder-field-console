@@ -10,6 +10,7 @@ are plain text and are interpreted by this module.
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 import shutil
 import subprocess
@@ -348,10 +349,38 @@ def _sleep(job, seconds: float) -> None:
         time.sleep(min(0.05, end - time.monotonic()))
 
 
+class _TeeJob:
+    """Mirror a job's log into the loot transcript."""
+
+    def __init__(self, job, handle):
+        self.job = job
+        self.handle = handle
+        self.cancel_event = job.cancel_event
+
+    def log(self, line) -> None:
+        self.job.log(line)
+        try:
+            self.handle.write(str(line) + "\n")
+            self.handle.flush()
+        except (OSError, ValueError):
+            pass
+
+    def progress(self, *args, **kwargs) -> None:
+        self.job.progress(*args, **kwargs)
+
+
 def run_script(path: Path, paths: Paths, job, dry_run: bool = False) -> int:
-    """Execute a DuckyScript file; dry-run parses and logs without HID access."""
+    """Execute a DuckyScript file and save its transcript under loot/ducky."""
+    loot = paths.data / "loot" / "ducky"
+    loot.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    transcript = loot / f"{stamp}-{path.stem}.log"
+    handle = open(transcript, "w", encoding="utf-8")
+    job = _TeeJob(job, handle)
     job.log(f"# BadUSB {path.name}")
+    job.log(f"# transcript {transcript}")
     job.log("# CircuitPython is not used; this is the CINDER DuckyScript interpreter.")
+    result = 2
     hid = None
     try:
         if not dry_run:
@@ -401,7 +430,8 @@ def run_script(path: Path, paths: Paths, job, dry_run: bool = False) -> int:
         for index, line in enumerate(lines, start=1):
             if job.cancel_event.is_set():
                 job.log("!cancelled")
-                return 130
+                result = 130
+                return result
             stripped = line.strip()
             if stripped.upper().startswith("REPEAT ") and previous is not None:
                 try:
@@ -417,10 +447,14 @@ def run_script(path: Path, paths: Paths, job, dry_run: bool = False) -> int:
                     previous = line
         job.progress(1.0, "payload finished")
         job.log("+ DuckyScript finished")
-        return 0
+        result = 0
+        return result
     except Exception as exc:
         job.log(f"!BadUSB: {exc}")
-        return 2
+        result = 2
+        return result
     finally:
         if hid is not None:
             hid.close()
+        job.log(f"# result {result}")
+        handle.close()

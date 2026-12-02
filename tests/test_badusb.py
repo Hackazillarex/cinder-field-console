@@ -74,6 +74,9 @@ def test_dry_run_parses_without_hid(tmp_path):
         assert "KEY CTRL+ALT+t" in text
         assert "DuckyScript finished" in text
         assert "CircuitPython is not used" in text
+        logs = list((app.paths.data / "loot" / "ducky").glob("*-demo.log"))
+        assert logs
+        assert "KEY CTRL+ALT+t" in logs[0].read_text(encoding="utf-8")
     finally:
         app.shutdown()
 

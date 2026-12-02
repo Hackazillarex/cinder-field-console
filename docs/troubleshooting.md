@@ -154,7 +154,8 @@ path:
 HOST mode keeps the USB-A, left USB-C, Ethernet and external Wi-Fi adapter
 working, but cannot expose the HID gadget. The left USB-C is host-only. The two
 modes are mutually exclusive. CINDER uses CPython; CircuitPython and `usb_hid`
-are not installed.
+are not installed. DuckyScript transcripts are saved under
+`/var/lib/cinder/loot/ducky`.
 
 ## Bluetooth unavailable
 
