@@ -13,6 +13,7 @@ MODULES = [
     ("wifi", "Wi-Fi", "wifi", "passive scan"),
     ("bluetooth", "Bluetooth", "bt", "recon"),
     ("recon", "Recon", "net", "APs + clients"),
+    ("zerodesk", "ZeroDesk", "code", "browser"),
     ("net", "Network", "net", "tools"),
     ("terminal", "Terminal", "code", "kali bash"),
     ("payloads", "Payloads", "code", "python"),
@@ -154,6 +155,13 @@ class HomeScreen(Screen):
                 return "start recon"
             snap = scanner.snapshot()
             return f"{len(snap['aps'])}a {len(snap['clients'])}c"
+        if key == "zerodesk":
+            from ..hardware import zerodesk
+            if self.app.sim:
+                return "simulator"
+            if not zerodesk.installed():
+                return "not installed"
+            return "running" if zerodesk.active() else "stopped"
         if key == "terminal":
             return "kali bash"
         if key == "system":
@@ -213,6 +221,9 @@ def _make_screen(app, key: str):
     if key == "recon":
         from .recon import ReconScreen
         return ReconScreen(app)
+    if key == "zerodesk":
+        from .zerodesk import ZeroDeskScreen
+        return ZeroDeskScreen(app)
     if key == "net":
         from .network import NetworkScreen
         return NetworkScreen(app)

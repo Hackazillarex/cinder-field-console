@@ -1,0 +1,149 @@
+"""ZeroDesk service control and installer.
+
+ZeroDesk for CP0 is a browser desktop packaged as ``zerodesk-cp0``.  CINDER
+does not reimplement it; this module reports its state, starts/stops the
+systemd unit, and can download/install the latest GitHub release.
+"""
+
+from __future__ import annotations
+
+import json
+import socket
+from pathlib import Path
+
+from .capability import run, tool
+
+SERVICE = "zerodesk-cp0.service"
+BINARY = "zerodesk-cp0"
+API = "https://api.github.com/repos/richardhxwang/ZeroDesk/releases/latest"
+
+
+def installed() -> bool:
+    return tool(BINARY) is not None
+
+
+def version() -> str:
+    if not installed():
+        return ""
+    rc, out, _ = run(["dpkg-query", "-W", "-f=${Version}", "zerodesk-cp0"], timeout=5)
+    return out.strip() if rc == 0 else ""
+
+
+def active() -> bool:
+    if not installed():
+        return False
+    rc, out, _ = run(["systemctl", "is-active", SERVICE], timeout=5)
+    return rc == 0 and out.strip() == "active"
+
+
+def enabled() -> bool:
+    if not installed():
+        return False
+    rc, out, _ = run(["systemctl", "is-enabled", SERVICE], timeout=5)
+    return rc == 0 and out.strip() == "enabled"
+
+
+def local_ip() -> str:
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            probe.connect(("192.0.2.1", 9))
+            return probe.getsockname()[0]
+        finally:
+            probe.close()
+    except OSError:
+        return "127.0.0.1"
+
+
+def address() -> str:
+    return f"http://{local_ip()}:8686"
+
+
+def control(action: str) -> tuple[bool, str]:
+    if action not in ("start", "stop", "restart", "enable"):
+        return False, "unsupported action"
+    if not installed():
+        return False, "ZeroDesk is not installed"
+    rc, out, err = run(["systemctl", action, SERVICE], timeout=30)
+    message = (out or err).strip()
+    if rc == 0:
+        return True, f"systemctl {action} ok"
+    return False, message or f"systemctl {action} exited {rc}"
+
+
+def logs(lines: int = 60) -> list[str]:
+    if not installed():
+        return ["ZeroDesk is not installed."]
+    rc, out, err = run(["journalctl", "-u", SERVICE, "-n", str(lines),
+                        "--no-pager", "-o", "short-iso"], timeout=10)
+    text = (out or err).strip()
+    return text.splitlines() if text else ["no journal entries yet"]
+
+
+def _release_asset() -> tuple[str, str, str]:
+    """Return (version, asset_name, download_url) for the latest full deb."""
+    if tool("curl") is None:
+        return "", "", ""
+    rc, out, err = run(["curl", "-fsSL", API], timeout=25)
+    if rc != 0:
+        return "", "", (err or out).strip()
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return "", "", "invalid GitHub release JSON"
+    version = str(data.get("tag_name", "")).lstrip("v")
+    for asset in data.get("assets") or []:
+        name = str(asset.get("name", ""))
+        if name.endswith("+full_arm64.deb") or name.endswith("_arm64.deb"):
+            return version, name, str(asset.get("browser_download_url", ""))
+    return version, "", "no arm64 .deb in the latest release"
+
+
+def install_latest(cache: Path, job=None) -> tuple[bool, str]:
+    version_text, asset, url = _release_asset()
+    if not url:
+        return False, asset or "could not resolve the latest ZeroDesk release"
+    if job:
+        job.log(f"+ ZeroDesk {version_text or '?'} {asset}")
+        job.log(f"$ download {url}")
+    target = Path(cache) / asset
+    target.parent.mkdir(parents=True, exist_ok=True)
+    rc, out, err = run(["curl", "-fL", "--retry", "2", "-o", str(target), url],
+                       timeout=180)
+    if rc != 0 or not target.exists():
+        return False, (err or out).strip() or "download failed"
+    if job:
+        job.log(f"+ downloaded {target.stat().st_size} bytes")
+        job.log(f"$ apt-get install -y {target}")
+    rc, out, err = run(["apt-get", "install", "-y", str(target)], timeout=300)
+    if job:
+        for line in (out + "\n" + err).splitlines():
+            if line.strip():
+                job.log(line.rstrip())
+    if rc != 0:
+        return False, f"apt-get exited {rc}"
+    run(["systemctl", "enable", SERVICE], timeout=20)
+    rc, out, err = run(["systemctl", "restart", SERVICE], timeout=30)
+    if rc != 0:
+        return False, (err or out).strip() or "service restart failed"
+    return True, f"installed {version_text or ''}".strip()
+
+
+def status_lines() -> list[str]:
+    if not installed():
+        return [
+            "# ZeroDesk",
+            "installed  no",
+            "",
+            "Use Install / update to download the latest",
+            "zerodesk-cp0 .deb from GitHub Releases.",
+        ]
+    return [
+        "# ZeroDesk",
+        "installed  yes",
+        f"version    {version() or '?'}",
+        f"service    {'active' if active() else 'stopped'}",
+        f"enabled    {enabled()}",
+        f"address    {address()}",
+        "also       http://zerodesk.local",
+    ]

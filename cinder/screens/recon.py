@@ -112,6 +112,7 @@ def _draw_graph(c: Canvas, snap: dict, metric: str, top: int, bottom: int,
     peak = _nice_peak(max(int(item.get(metric, 0)) for item in history))
     chart_w = max(1, x1 - x0 - 30)
     bar_w = max(1, chart_w // max(1, len(history)))
+    c.hatch((x0, top, x0 + chart_w, bottom), theme.PANEL, 12)
     c.line((x0, top, x0, bottom), fill=theme.LINE_SOFT)
     c.line((x0, bottom, x0 + chart_w, bottom), fill=theme.LINE_SOFT)
     for fraction in (0.5, 1.0):
@@ -289,7 +290,9 @@ class ReconScreen(Screen):
     def _draw_devices(self, c: Canvas, snap: dict) -> None:
         rows = snap["aps"]
         y = 92
-        c.text((theme.PAD, y), f"{self.selected + 1}/{max(1, len(rows))}",
+        c.rect((theme.PAD - 2, y - 5, theme.PAD + 38, y + 5), fill=theme.PANEL,
+               outline=theme.LINE_SOFT)
+        c.text((theme.PAD + 4, y), f"{self.selected + 1}/{max(1, len(rows))}",
                9, theme.ACID, anchor="lm", bold=True)
         c.text((theme.PAD + 44, y), "Access points", 9, theme.TEXT_FAINT,
                anchor="lm")
@@ -305,6 +308,8 @@ class ReconScreen(Screen):
             if selected:
                 c.rect((theme.PAD - 2, ry - 1, WIDTH - theme.PAD, ry + 14),
                        fill=theme.PANEL_HI)
+                c.rect((theme.PAD - 2, ry - 1, theme.PAD, ry + 14),
+                       fill=theme.ACID)
             _signal_bars(c, theme.PAD, ry + 2, row.signal,
                          theme.ACID if selected else theme.ACCENT)
             c.text((theme.PAD + 17, ry + 4),
@@ -552,7 +557,9 @@ class ReconDeviceListScreen(Screen):
     def draw(self, c: Canvas) -> None:
         _top_bar(c, self.app, self.title)
         rows = self._rows()
-        c.text((theme.PAD, 27), f"{self.selected + 1}/{max(1, len(rows))}",
+        c.rect((theme.PAD - 2, 22, theme.PAD + 54, 33), fill=theme.PANEL,
+               outline=theme.LINE_SOFT)
+        c.text((theme.PAD + 4, 27), f"{self.selected + 1}/{max(1, len(rows))}",
                10, theme.ACID, anchor="lm", bold=True)
         c.text((theme.PAD + 48, 27),
                f"{len(rows)} {'APs' if self.kind == 'ap' else 'clients'}", 9,
@@ -571,6 +578,8 @@ class ReconDeviceListScreen(Screen):
             if selected:
                 c.rect((theme.PAD - 2, ry - 2, WIDTH - theme.PAD, ry + 14),
                        fill=theme.PANEL_HI)
+                c.rect((theme.PAD - 2, ry - 2, theme.PAD, ry + 14),
+                       fill=theme.ACID)
             _signal_bars(c, theme.PAD, ry, row.signal,
                          theme.ACID if selected else theme.ACCENT)
             if self.kind == "ap":

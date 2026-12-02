@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.34 — 2026-12-02
+
+ZeroDesk module and Recon polish.
+
+### Added
+
+- **ZeroDesk** home module for the `zerodesk-cp0` browser desktop: service
+  status, local address, start/stop/restart, journal, install/update from the
+  latest GitHub release, and `http://zerodesk.local` guidance.
+- ZeroDesk 0.4.3 installed on the test device; serves HTTP on ports 80 and
+  8686 and starts with the system.
+
+### Changed
+
+- Recon graph gains a dark grid texture, page-summary pill, selected-row accent
+  bars, larger graph and clearer `-45s`/`NOW` separation.
+- Home grid now includes ZeroDesk.
+
 ## 0.6.33 — 2026-12-02
 
 Pager-style Recon visuals.

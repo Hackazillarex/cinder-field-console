@@ -38,6 +38,9 @@ WiFi Pineapple Pager or with any prior DarkCard build.
 - A small Python payload runtime with manifests, a documented SDK, dry-run,
   timeouts, memory limits, cancellation and local logs. Payloads are grouped
   by workflow: Wireless, Recon/OSINT, Network, IoT, Hardware and System.
+- **ZeroDesk** module: starts/stops/updates the `zerodesk-cp0` browser
+  desktop and shows its local address. ZeroDesk opens on a phone or computer
+  at `http://<device-ip>:8686` or `http://zerodesk.local`.
 - Ported Pager tools: **GITGREP**, **PHONEPHREAK**, **IoTJACK Recon**,
   **MIRRORCAST**, the token-gated **PWRLVL9000** web console, **FTKRACK** and
   **SHARD** (both need a monitor adapter), with loot kept in the payload's
@@ -164,6 +167,26 @@ It does not transmit probes, deauth or data. Without a monitor adapter,
 AP-only view. **Start live recon** creates a monitor interface with `airmon-ng`
 when needed and restores it on stop. The internal `wlan0` cannot monitor; the
 Alfa AWUS036ACS (RTL8811AU) is supported by the image's `rtl88XXau` driver.
+
+## ZeroDesk
+
+**ZeroDesk** is the CardputerZero browser desktop: Finder, Terminal, the
+CardputerZero Store, hardware windows, music, piano and settings in a phone or
+computer browser. CINDER manages the `zerodesk-cp0` systemd service, shows its
+address, reads its journal, and can install or update the latest
+`zerodesk-cp0` `.deb` from GitHub Releases.
+
+Open it from a browser on the same network:
+
+```text
+http://<device-ip>:8686
+http://zerodesk.local
+http://cardputerzero.local
+```
+
+The first browser connection is confirmed on the CardputerZero screen or with
+a sign-in code from zerodesk.cc. CINDER itself stays on the device's own
+screen; ZeroDesk is the browser view.
 
 ## SCALPEL
 

@@ -1,8 +1,9 @@
 # Flashing the SD card
 
 > **Status:** the 0.1.1 application was booted from an updated card on a
-> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.6.33
-> image adds the Pager-style Recon viz (graph, device rows, split details),
+> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.6.34
+> image adds the ZeroDesk browser-desktop module and the Pager-style Recon viz
+> (graph, device rows, split details),
 > SHARD and FTKRACK for monitor-capable
 > USB adapters, MIRRORCAST,
 > token-gated PWRLVL9000, grouped Payloads, and ported GITGREP, PHONEPHREAK and
@@ -35,8 +36,8 @@ Outputs:
 | `build/cinder-cardputerzero.img.sha256` | checksum |
 | `build/cinder-cardputerzero.img.xz` | compressed copy (with `--xz`) |
 | `build/cinder-cardputerzero.img.xz.sha256` | archive checksum |
-| `build/cinder-0.6.33-source.tar.gz` | source, docs, assets and tests |
-| `build/cinder-0.6.33-source.tar.gz.sha256` | source checksum |
+| `build/cinder-0.6.34-source.tar.gz` | source, docs, assets and tests |
+| `build/cinder-0.6.34-source.tar.gz.sha256` | source checksum |
 
 The build needs `qemu-img`, `guestfish`, `tar` and `sha256sum`. It does not
 need root. The base image defaults to `../build/darkcard.img`; override with

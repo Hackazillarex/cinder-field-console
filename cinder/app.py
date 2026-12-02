@@ -81,6 +81,10 @@ class App:
             "recon": cap("recon", "Recon", ["iw"], hardware=True, verified=True,
                          note="passive AP/client/probe recon; cached AP fallback, "
                               "monitor adapter for full capture"),
+            "zerodesk": cap("zerodesk", "ZeroDesk", ["systemctl"], hardware=False,
+                            verified=True,
+                            note="browser desktop service; CINDER manages the "
+                                 "zerodesk-cp0 unit and installer"),
             "net": cap("net", "Network tools", ["ping", "curl"], hardware=True,
                        note="active probes require confirmation"),
             "ir": Capability("ir", "Infrared", "degraded",
