@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.26 — 2026-12-02
+
+Payload runtime stdlib shadowing fix.
+
+### Fixed
+
+- The payload runner put `cinder/` on `PYTHONPATH`, so `cinder/logging.py`
+  shadowed the standard-library `logging` module for payload children.
+  `import logging` from IoTJACK therefore failed under the runner even though
+  the engine ran from a shell. `PYTHONPATH` now uses the package parent, and a
+  regression test runs a payload that imports `logging`.
+
 ## 0.6.25 — 2026-12-02
 
 Ported Pager payloads and a grouped Payloads module.

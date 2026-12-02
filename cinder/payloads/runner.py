@@ -24,7 +24,10 @@ class PayloadRunner:
         self.paths = paths
         self.settings = settings
         self.sdk_dir = Path(__file__).resolve().parent
-        self.app_root = self.sdk_dir.parent
+        # Package parent (contains ``cinder/``), not the package itself: putting
+        # ``cinder/`` on PYTHONPATH lets modules such as ``logging.py`` shadow
+        # the standard library for payload children.
+        self.app_root = self.sdk_dir.parent.parent
 
     def run(self, payload: Payload, job, dry_run: bool = False,
             allow_active: bool = False, args: dict | None = None,

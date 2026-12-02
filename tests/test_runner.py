@@ -85,6 +85,31 @@ def test_target_context_reaches_payload(tmp_path):
     assert json.loads(saved.read_text()) == target
 
 
+def test_payload_pythonpath_does_not_shadow_stdlib(tmp_path):
+    paths = make_paths(tmp_path)
+    directory = paths.payloads_user / "stdlib-logging"
+    directory.mkdir(parents=True)
+    (directory / "manifest.json").write_text(json.dumps({
+        "id": "stdlib-logging",
+        "name": "stdlib logging",
+        "version": "1.0.0",
+        "description": "regression: logging must be the stdlib module",
+        "category": "system",
+        "risk": "passive",
+    }), encoding="utf-8")
+    (directory / "main.py").write_text(
+        "import logging\n"
+        "print('logger', logging.getLogger('payload').name)\n",
+        encoding="utf-8",
+    )
+    payload = next(p for p in PayloadStore(paths).scan() if p.id == "stdlib-logging")
+    job = Job("stdlib", lambda j: None)
+    code = PayloadRunner(paths, Settings()).run(payload, job)
+    text = "\n".join(job.lines)
+    assert code == 0, text
+    assert "logger payload" in text
+
+
 def test_missing_entry_is_reported(tmp_path):
     paths = make_paths(tmp_path)
     payload = builtin(paths, "system-report")

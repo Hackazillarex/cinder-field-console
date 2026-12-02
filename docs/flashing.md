@@ -1,7 +1,7 @@
 # Flashing the SD card
 
 > **Status:** the 0.1.1 application was booted from an updated card on a
-> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.6.25
+> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.6.26
 > image adds grouped Payloads plus ported GITGREP, PHONEPHREAK and IoTJACK Recon
 > tools; it keeps the home-grid Terminal module with a Kali login shell,
 > scrollback and Kali tool PATH, a persistent Settings scope-enforcement toggle,
@@ -31,8 +31,8 @@ Outputs:
 | `build/cinder-cardputerzero.img.sha256` | checksum |
 | `build/cinder-cardputerzero.img.xz` | compressed copy (with `--xz`) |
 | `build/cinder-cardputerzero.img.xz.sha256` | archive checksum |
-| `build/cinder-0.6.25-source.tar.gz` | source, docs, assets and tests |
-| `build/cinder-0.6.25-source.tar.gz.sha256` | source checksum |
+| `build/cinder-0.6.26-source.tar.gz` | source, docs, assets and tests |
+| `build/cinder-0.6.26-source.tar.gz.sha256` | source checksum |
 
 The build needs `qemu-img`, `guestfish`, `tar` and `sha256sum`. It does not
 need root. The base image defaults to `../build/darkcard.img`; override with

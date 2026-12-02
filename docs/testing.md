@@ -208,7 +208,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 113 tests cover
+### What the 114 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -216,7 +216,7 @@ Static check:
 | `tests/test_scope.py` | 6 | In-scope/out-of-scope IPs, invalid targets, explicit hosts, disabled-scope allow-with-confirmation, persisted Settings toggle |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
 | `tests/test_payloads.py` | 8 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import, ported-payload manifests, workflow grouping |
-| `tests/test_runner.py` | 5 | Dry-run self-test, active denial in dry-run, unconfirmed active payload refusal, missing entry reporting, target context propagation |
+| `tests/test_runner.py` | 6 | Dry-run self-test, active denial in dry-run, unconfirmed active payload refusal, missing entry reporting, target context propagation, stdlib import isolation |
 | `tests/test_interaction.py` | 5 | One-shot search prompt, active confirmation, out-of-scope block, active payload confirmation before starting, prompt max-length regression |
 | `tests/test_arrows.py` | 5 | No-Fn Z/X/C/F navigation, text-entry preservation, Alt cursor movement, scrolling |
 | `tests/test_sym.py` | 8 | Sym scan-code table, printed-keycap mapping, punctuation coverage, tap/hold/lock state machine, prompt symbol entry |
