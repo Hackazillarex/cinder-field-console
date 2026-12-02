@@ -166,7 +166,8 @@ programs. User scripts live under `/var/lib/cinder/badusb/scripts`; read-only
 examples ship under `assets/badusb/`. **Browser upload** starts a local page on
 `:8081`; open it on a phone/laptop on the same Wi-Fi and drag `.duck`/`.txt`
 files onto it. Choose **Windows / Linux / macOS / Prank / General** first; files
-are saved into that category folder. The same page can store a Discord webhook
+are saved into that category folder. The page is reachable at
+`http://cinder.local:8081` on the LAN. The same page can store a Discord webhook
 **on the device only** (`/var/lib/cinder/badusb/webhook.txt`, mode 0600), send a
 test, preview a transcript and manually send one. Run transcripts are saved to
 `/var/lib/cinder/loot/ducky`; nothing is uploaded automatically.

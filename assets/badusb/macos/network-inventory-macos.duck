@@ -10,5 +10,5 @@ DELAY 1400
 STRING clear; stty -echo
 ENTER
 DELAY 300
-STRING command -v curl>/dev/null&&curl --noproxy '*' -fsSL --retry 2 --http1.1 http://192.168.1.244:8081/network-inventory.sh|bash;stty echo</dev/tty
+STRING command -v curl>/dev/null&&curl --noproxy '*' -fsSL --retry 2 --http1.1 http://cinder.local:8081/network-inventory.sh|bash;stty echo</dev/tty
 ENTER

@@ -74,7 +74,11 @@ chmod 0755 /var/lib/cinder
 chmod 0755 /var/log/cinder
 rm-f /etc/systemd/system/display-manager.service
 rm-f /etc/systemd/system/getty.target.wants/getty@tty1.service
+mkdir-p /etc/systemd/system/multi-user.target.wants
+mkdir-p /etc/systemd/system/sockets.target.wants
 ln-sf /etc/systemd/system/cinder.service /etc/systemd/system/multi-user.target.wants/cinder.service
+ln-sf /lib/systemd/system/avahi-daemon.service /etc/systemd/system/multi-user.target.wants/avahi-daemon.service
+ln-sf /lib/systemd/system/avahi-daemon.socket /etc/systemd/system/sockets.target.wants/avahi-daemon.socket
 write /etc/cinder-image "CINDER field console image\ninstalled from $ROOT\n"
 sync
 umount-all

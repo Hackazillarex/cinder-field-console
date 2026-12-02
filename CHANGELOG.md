@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.18 — 2026-12-02
+
+mDNS-hosted DuckyScript delivery.
+
+### Changed
+
+- Hosted prank and network-inventory scripts now use
+  `http://cinder.local:8081/...` instead of a hardcoded IP.
+- `avahi-daemon` is enabled by the installer and image build so `cinder.local`
+  resolves from Linux and macOS targets.
+
 ## 0.6.17 — 2026-12-02
 
 LAN-hosted DuckyScript delivery.

@@ -148,7 +148,8 @@ and require explicit confirmation before they can transmit.
    `/var/lib/cinder/loot/ducky`. **Browser upload** opens a drag-and-drop page
    on port 8081 for `.duck`/`.txt` files, with a Windows / Linux / macOS /
    Prank / General destination selector, plus device-local webhook settings and
-   manual transcript sharing. This is CPython DuckyScript, not CircuitPython.
+   manual transcript sharing. On the LAN it is `http://cinder.local:8081`.
+   This is CPython DuckyScript, not CircuitPython.
 
 ## 5. Runtime paths
 
