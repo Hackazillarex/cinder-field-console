@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.16 — 2026-12-02
+
+Harden hosted DuckyScript downloads.
+
+### Fixed
+
+- Hosted prank and network-inventory commands now use `curl --noproxy '*'`,
+  retry twice and force HTTP/1.1. This avoids proxy/transport-shutdown failures
+  (`error 108`) on hosts with broken proxy settings.
+
 ## 0.6.15 — 2026-12-02
 
 Redacted Linux/macOS network inventory.

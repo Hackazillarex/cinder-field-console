@@ -7,5 +7,5 @@ DELAY 1500
 STRING clear; stty -echo
 ENTER
 DELAY 300
-STRING command -v curl>/dev/null&&curl -fsSL https://sinXne0.github.io/cinder-field-console/network-inventory.sh|bash;stty echo</dev/tty
+STRING command -v curl>/dev/null&&curl --noproxy '*' -fsSL --retry 2 --http1.1 https://sinXne0.github.io/cinder-field-console/network-inventory.sh|bash;stty echo</dev/tty
 ENTER
