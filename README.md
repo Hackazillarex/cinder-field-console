@@ -38,16 +38,17 @@ WiFi Pineapple Pager or with any prior DarkCard build.
   timeouts, memory limits, cancellation and local logs. Payloads are grouped
   by workflow: Wireless, Recon/OSINT, Network, IoT, Hardware and System.
 - Ported Pager tools: **GITGREP**, **PHONEPHREAK**, **IoTJACK Recon**,
-  **MIRRORCAST** and the token-gated **PWRLVL9000** web console, with loot kept
-  in the payload's private data directory. See
-  [docs/ported-payloads.md](docs/ported-payloads.md).
+  **MIRRORCAST**, the token-gated **PWRLVL9000** web console and **FTKRACK**
+  (monitor adapter required), with loot kept in the payload's private data
+  directory. See [docs/ported-payloads.md](docs/ported-payloads.md).
 - Over-the-air updates from a self-hosted release feed (see below).
 - Passive by default. Anything that transmits or changes hardware is labelled
   `ACTIVE` and requires explicit confirmation. Scope enforcement is on by
   default and can be toggled in Settings, but confirmation is always required.
   SCALPEL active mode additionally requires typing `SCALPEL`.
-- Local-only logs. No telemetry, no cloud, no credential capture, jamming,
-  injection, persistence or exfiltration helpers.
+- Local-only logs. No telemetry, no cloud, no background activity. Every
+  transmitting action is operator-initiated and confirmed; SCALPEL and the
+  ported FTKRACK payload are the explicit wireless-attack paths.
 
 ## Screens
 

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.29 — 2026-12-02
+
+FTKRACK port and monitor-adapter support.
+
+### Added
+
+- **FTKRACK 1.0.0** — 802.11r Fast Transition key-reinstallation test.
+  Captures one valid FT reassociation request, replays it verbatim, and reports
+  `CONFIRMED` only from an AP response plus CCMP PN reuse or regression.
+  `iface=auto` finds a monitor interface or creates one with `airmon-ng` from a
+  non-`wlan0` USB adapter, then restores it.
+- Documented the Alfa AWUS036ACS (RTL8811AU) and the `rtl88XXau` driver already
+  present in the image.
+
+### Notes
+
+- The internal BCM43439 `wlan0` cannot monitor or inject.
+- SHARD is not included: its engine is GPLv3 while CINDER is MIT. Relicense it
+  to MIT or explicitly move the combined distribution to GPLv3 before porting.
+
 ## 0.6.28 — 2026-12-02
 
 MIRRORCAST and PWRLVL9000 ports.

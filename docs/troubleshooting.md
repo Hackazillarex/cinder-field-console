@@ -180,8 +180,9 @@ The CardputerZero's built-in Wi-Fi is a BCM43439 on the Raspberry Pi CM0. It
 advertises `IBSS`, `managed`, `AP`, `P2P-client`, `P2P-GO` and `P2P-device`
 only, so the internal `wlan0` cannot enter monitor mode or inject frames.
 
-A supported USB Wi-Fi adapter is required. The verified image already loads the
-`rtl88XXau` driver. Plug the adapter into a host-mode USB port, then check:
+A supported USB Wi-Fi adapter is required. The Alfa AWUS036ACS (RTL8811AU) is
+supported by the `rtl88XXau` driver already present in the verified image.
+Plug the adapter into a host-mode USB port, then check:
 
 ```sh
 lsusb
@@ -190,10 +191,11 @@ iw phy
 sudo airmon-ng
 ```
 
-Use the adapter's own interface (for example `wlan1`) in SCALPEL, SHARD or
-FTKRACK; do not put `wlan0` into monitor mode. If the adapter does not appear,
-check `dmesg` for the driver name and confirm the left USB switch is in HOST
-mode.
+Use the adapter's own interface (for example `wlan1`) in SCALPEL or FTKRACK;
+do not put `wlan0` into monitor mode. FTKRACK's `iface=auto` will try to create
+a monitor interface with `airmon-ng` and restore it afterwards. If the adapter
+does not appear, check `dmesg` for `88XXau` and confirm the left USB switch is
+in HOST mode.
 
 ## IR receive shows nothing
 

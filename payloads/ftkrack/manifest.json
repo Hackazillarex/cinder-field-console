@@ -1,0 +1,18 @@
+{
+  "id": "ftkrack",
+  "name": "FTKRACK",
+  "version": "1.0.0",
+  "author": "sinXne0",
+  "description": "802.11r Fast Transition key-reinstallation test. Captures one FT reassoc request and replays it verbatim. Requires a monitor adapter.",
+  "category": "wireless",
+  "risk": "active",
+  "timeout": 180,
+  "entry": "main.py",
+  "requires": [],
+  "args": [
+    {"name": "iface", "label": "Monitor interface (auto/wlan1mon)", "default": "auto"},
+    {"name": "bssid", "label": "Target AP BSSID", "default": ""},
+    {"name": "seconds", "label": "Sniff seconds (1-120)", "default": "12"},
+    {"name": "count", "label": "Replay frames (1-10)", "default": "3"}
+  ]
+}
