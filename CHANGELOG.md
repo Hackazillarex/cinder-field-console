@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.15 — 2026-12-02
+
+Redacted Linux/macOS network inventory.
+
+### Added
+
+- Linux and macOS DuckyScript network inventory payloads.
+- Hosted `network-inventory.sh`: interfaces, IPs, routes, DNS, cached/current
+  Wi-Fi details, listening sockets, neighbours and storage.
+- Saves a local report in the target user's home and prints it in color.
+- Explicitly excludes passwords, PSKs, tokens and keychain data.
+
 ## 0.6.14 — 2026-12-02
 
 Reliable DarkSecLabz takeover delivery.

