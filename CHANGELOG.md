@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.27 — 2026-12-02
+
+IoTJACK memory fit.
+
+### Fixed
+
+- IoTJACK's scan pool reserved 96 full-size thread stacks, which exceeded the
+  payload runner's 256 MiB address-space limit and failed with
+  `can't start new thread`. The scan now uses 48 workers with 512 KiB stacks
+  and completes under the same limit.
+
 ## 0.6.26 — 2026-12-02
 
 Payload runtime stdlib shadowing fix.

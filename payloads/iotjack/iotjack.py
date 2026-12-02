@@ -982,8 +982,14 @@ def fingerprint_host(ip, open_ports, timeout=3):
     return dev
 
 
-def scan_network(ip, cidr, ports, workers=96, timeout=0.6, progress=None):
+def scan_network(ip, cidr, ports, workers=48, timeout=0.6, progress=None):
     """TCP connect scan of the subnet, then fingerprint live hosts."""
+    # CINDER confines payloads to a 256 MiB address space. Reduce thread stack
+    # reservations so a /24 sweep does not exhaust it.
+    try:
+        threading.stack_size(512 * 1024)
+    except (ValueError, RuntimeError):
+        pass
     hosts = subnet_hosts(ip, cidr)
     open_map = {}
     tasks = []
