@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.13 — 2026-12-02
+
+Ghost-typed DarkSecLabz takeover.
+
+### Changed
+
+- The prank now disables terminal echo, types a short compressed command
+  invisibly, then clears into the banner. The target no longer shows the long
+  printf/art command being entered.
+- HID typing is faster so the invisible command completes promptly.
+
 ## 0.6.12 — 2026-12-02
 
 Single-command DarkSecLabz takeover.

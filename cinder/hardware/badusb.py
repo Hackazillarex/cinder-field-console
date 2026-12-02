@@ -309,15 +309,15 @@ class HidWriter:
             os.close(self.fd)
             self.fd = None
 
-    def tap(self, mod: int, keycode: int, hold_s: float = 0.012) -> None:
+    def tap(self, mod: int, keycode: int, hold_s: float = 0.005) -> None:
         if self.fd is None:
             return
         os.write(self.fd, bytes((mod, 0, keycode, 0, 0, 0, 0, 0)))
         time.sleep(hold_s)
         os.write(self.fd, b"\x00" * 8)
-        time.sleep(0.008)
+        time.sleep(0.003)
 
-    def type_string(self, text: str, char_delay_ms: int = 8) -> None:
+    def type_string(self, text: str, char_delay_ms: int = 0) -> None:
         for ch in text:
             pair = ASCII_MAP.get(ch)
             if pair is None:
