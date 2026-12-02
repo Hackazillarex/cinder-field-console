@@ -41,6 +41,9 @@ find "$TMP" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 cp "$OUT/version.json" "$TMP/version.json"
 cp "$OUT/$TARBALL" "$TMP/$TARBALL"
 cp "$OUT/$TARBALL.sha256" "$TMP/$TARBALL.sha256"
+if [ -f "$ROOT/assets/badusb/prank/darkseclabz.sh" ]; then
+    cp "$ROOT/assets/badusb/prank/darkseclabz.sh" "$TMP/darkseclabz.sh"
+fi
 cat >"$TMP/README.md" <<EOF
 # CINDER OTA feed
 

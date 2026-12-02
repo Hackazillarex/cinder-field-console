@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.14 — 2026-12-02
+
+Reliable DarkSecLabz takeover delivery.
+
+### Fixed
+
+- The target no longer types a long base64 payload. It runs a short hidden
+  command that downloads `darkseclabz.sh` from the CINDER Pages feed and pipes
+  it to `bash`.
+- The shell script is published alongside the OTA feed and restores terminal
+  echo on exit.
+
 ## 0.6.13 — 2026-12-02
 
 Ghost-typed DarkSecLabz takeover.

