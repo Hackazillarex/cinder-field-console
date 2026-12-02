@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.1 — 2026-12-01
+
+### Fixed
+
+- **Prompts crashed the app.** `App.prompt()` did not forward the `max_len`
+  argument that `PromptScreen` accepts, so opening a prompt with a length limit
+  (Settings → Scope allowlist / Update URL, System → Updates → Update feed)
+  raised `TypeError` and systemd restarted the service — appearing as
+  "everything bounces back to the dashboard". The argument is now forwarded,
+  with a regression test.
+
 ## 0.4.0 — 2026-12-01
 
 Repository, README and over-the-air updates.

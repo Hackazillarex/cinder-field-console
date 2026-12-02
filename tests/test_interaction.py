@@ -30,6 +30,18 @@ def test_search_asks_once(tmp_path):
         app.shutdown()
 
 
+def test_prompt_accepts_max_len(tmp_path):
+    app = make_app(tmp_path)
+    try:
+        app.replace_root(HomeScreen(app))
+        app.prompt("Title", "Label", "", lambda text: None, max_len=200)
+        assert isinstance(app.screen, PromptScreen)
+        assert app.screen.max_len == 200
+        app.pop()
+    finally:
+        app.shutdown()
+
+
 def test_active_local_action_asks_confirmation(tmp_path):
     app = make_app(tmp_path)
     try:

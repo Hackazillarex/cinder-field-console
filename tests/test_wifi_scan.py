@@ -78,3 +78,40 @@ def test_parse_iw_scan_extracts_fields():
 def test_vendor_lookup_matches_oui_format():
     # The host may not ship the IEEE OUI file; the lookup must never raise.
     assert vendor_for("98:03:8e:cf:99:75") in ("", "TP-Link Systems Inc.")
+
+
+def test_scanner_accumulates_networks_across_cycles(monkeypatch):
+    from cinder.hardware import wifi
+
+    one = ("BSS 02:11:22:33:44:55(on wlan0)\n"
+           "\tfreq: 2437.0\n\tsignal: -50.00 dBm\n\tSSID: FIRST\n"
+           "\tDS Parameter set: channel 6\n\tRSN:\t * Version: 1\n")
+    two = one + ("BSS 02:aa:bb:cc:dd:ee(on wlan0)\n"
+                 "\tfreq: 2412.0\n\tsignal: -60.00 dBm\n\tSSID: SECOND\n"
+                 "\tDS Parameter set: channel 1\n\tRSN:\t * Version: 1\n")
+    outputs = [one, two, two]
+
+    calls = {"n": 0}
+
+    def fake_run(argv, timeout=8.0, input_text=None):
+        idx = min(calls["n"], len(outputs) - 1)
+        calls["n"] += 1
+        return (0, outputs[idx], "")
+
+    monkeypatch.setattr(wifi, "run", fake_run)
+    monkeypatch.setattr(wifi, "tool", lambda name: "/usr/bin/iw")
+    monkeypatch.setattr(wifi, "interfaces", lambda: ["wlan0"])
+
+    scanner = wifi.WifiScanner(dwell=0.01, scan_timeout=1)
+    scanner.start()
+    import time
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline and scanner.cycles < 2:
+        time.sleep(0.02)
+    scanner.stop()
+
+    revision, cycles, nets = scanner.snapshot()
+    assert cycles >= 2
+    assert revision == cycles
+    assert scanner.total_seen == 2
+    assert {n.ssid for n in nets} == {"FIRST", "SECOND"}

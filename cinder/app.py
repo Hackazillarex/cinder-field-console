@@ -221,9 +221,11 @@ class App:
         self.push(DialogScreen(self, title, body, label, on_confirm, danger=danger,
                                confirm_key=confirm_key))
 
-    def prompt(self, title: str, label: str, initial, on_submit, secret: bool = False) -> None:
+    def prompt(self, title: str, label: str, initial, on_submit, secret: bool = False,
+               max_len: int = 120, on_cancel=None) -> None:
         from .screens.dialogs import PromptScreen
-        self.push(PromptScreen(self, title, label, initial, on_submit, secret=secret))
+        self.push(PromptScreen(self, title, label, initial, on_submit, on_cancel=on_cancel,
+                               max_len=max_len, secret=secret))
 
     def require_active(self, target: str, purpose: str, on_confirm) -> bool:
         """Scope check + explicit confirmation before an active action."""
