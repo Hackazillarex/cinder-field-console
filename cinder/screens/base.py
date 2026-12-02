@@ -279,6 +279,7 @@ class HelpScreen(TextScreen):
             "tab          next field",
             "/            filter the current list",
             "r            refresh a scan",
+            "t            Kali Linux terminal",
             "?            this help",
             "",
             "# Hardware keys",

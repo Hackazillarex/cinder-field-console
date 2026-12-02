@@ -23,6 +23,8 @@ WiFi Pineapple Pager or with any prior DarkCard build.
 - A module grid: Wi-Fi recon (live scan → target → payloads), Bluetooth
   inventory, network utilities, Python payloads, IR, USB/serial, GPIO,
   camera/audio, logs, system, settings and recovery.
+- A **Kali Linux terminal** PTY, running as the `kali` user, available from
+  System → Terminal or the `t` home shortcut.
 - A target payload menu on every scanned AP. **SCALPEL** is the native
   handshake-capture action; Python payloads can declare
   `"targets": ["wifi"]` and receive the AP context through `api.target()`.

@@ -33,7 +33,7 @@ class HomeScreen(Screen):
         self.right_hint = f"{len(MODULES)} modules"
 
     def hints(self):
-        return [("arrows", "Move"), ("enter", "Open"), ("s", "Search"), ("?", "Help")]
+        return [("arrows", "Move"), ("enter", "Open"), ("t", "Terminal"), ("s", "Search")]
 
     def on_enter(self) -> None:
         self.app.update_rf_state()
@@ -53,6 +53,9 @@ class HomeScreen(Screen):
         elif event.key in ("s", "/"):
             from .search import SearchScreen
             self.app.push(SearchScreen(self.app))
+        elif event.key == "t":
+            from .terminal import TerminalScreen
+            self.app.push(TerminalScreen(self.app))
         elif event.key in ("?", "help"):
             from .base import HelpScreen
             self.app.push(HelpScreen(self.app))

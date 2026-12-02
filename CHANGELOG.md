@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.7 — 2026-12-02
+
+Kali Linux terminal.
+
+### Added
+
+- **Terminal.** A real PTY running `/bin/bash` as the `kali` user inside the
+  CINDER framebuffer UI. Open it from **System → Terminal** or press `t` on the
+  home screen. Supports Enter, Backspace, Tab, arrows, Ctrl+C/D/Z and normal
+  printable input. `Esc` returns to CINDER.
+
 ## 0.6.6 — 2026-12-02
 
 Expanded safe official DuckyScript set.

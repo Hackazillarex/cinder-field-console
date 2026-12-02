@@ -19,6 +19,7 @@ class SystemScreen(ListScreen):
 
     def on_enter(self) -> None:
         items = [
+            MenuItem("Terminal", "Kali Linux bash", status="available", icon="code"),
             MenuItem("Status", "host + power", status="available", icon="shield"),
             MenuItem("Capabilities", "module matrix", status="available", icon="settings"),
             MenuItem("Power / thermal", "battery + temp", status="available", icon="power"),
@@ -35,7 +36,10 @@ class SystemScreen(ListScreen):
         self.app.invalidate()
 
     def on_activate(self, item: MenuItem) -> None:
-        if item.label == "Status":
+        if item.label == "Terminal":
+            from .terminal import TerminalScreen
+            self.app.push(TerminalScreen(self.app))
+        elif item.label == "Status":
             run_output(self.app, "System status",
                        lambda job: _lines(job, system.summary_lines()), "System / Status", timeout=10)
         elif item.label == "Capabilities":

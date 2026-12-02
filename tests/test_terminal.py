@@ -1,0 +1,36 @@
+"""Kali terminal input mapping and output buffering."""
+
+from __future__ import annotations
+
+from cinder.app import App
+from cinder.input.keys import KeyEvent
+from cinder.screens.terminal import TerminalScreen
+
+
+def test_terminal_key_encoding(tmp_path, monkeypatch):
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        screen = TerminalScreen(app)
+        writes = []
+        monkeypatch.setattr(screen, "_write", writes.append)
+        screen.on_key(KeyEvent("a", "a"))
+        screen.on_key(KeyEvent("enter"))
+        screen.on_key(KeyEvent("backspace"))
+        screen.on_key(KeyEvent("c", "c", ctrl=True))
+        screen.on_key(KeyEvent("up"))
+        assert writes == [b"a", b"\r", b"\x7f", b"\x03", b"\x1b[A"]
+    finally:
+        app.shutdown()
+
+
+def test_terminal_ansi_and_line_buffering(tmp_path):
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        screen = TerminalScreen(app)
+        screen._feed(b"\x1b[31mhello\x1b[0m\nworld")
+        assert screen.lines[-1] == "hello"
+        assert screen.current == "world"
+        screen._feed(b"!\n")
+        assert screen.lines[-1] == "world!"
+    finally:
+        app.shutdown()
