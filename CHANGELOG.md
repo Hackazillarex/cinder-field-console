@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.6.22 — 2026-12-02
+
+Bluetooth active recon and defensive posture.
+
+### Added
+
+- **Active recon** for BLE and Classic devices through `btmgmt find`, with
+  address type, RSSI, signal strength, advertising flags, vendor OUI, and a
+  `bluetoothctl` fallback. Scans are active, explicitly confirmed and cleaned
+  up so BlueZ does not stay busy between runs.
+- **Defensive posture** screen: adapter name/address, powered, discoverable,
+  pairable, discovering and role warnings, plus paired, connected and trusted
+  inventory.
+- **Device baseline**: save the current nearby set to
+  `<data>/bluetooth/baseline.json`, then scan and compare to mark `NEW`
+  devices. Device details show name, address, type, RSSI, signal, vendor,
+  pairing/connection/trust state and flags.
+- Bluetooth tests for scan parsing, adapter fields, baselines, posture and
+  screen wiring.
+
+### Safety
+
+- Recon only. No jamming, spoofing, pairing bypass, GATT exploitation or
+  device modification. Active scans require confirmation and are scope-logged.
+
 ## 0.6.21 — 2026-12-02
 
 Short offline Linux network inventory.

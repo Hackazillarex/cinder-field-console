@@ -30,7 +30,8 @@ hardware evidence behind each **VERIFIED** row is in
 | Wi-Fi target payloads | live/saved scan → target menu → payloads | READY | Target context, manifest filtering, `CINDER_TARGET` and the native SCALPEL action are host-tested; on-panel flow not yet observed |
 | BadUSB / DuckyScript | right USB-C HID gadget + CPython interpreter | UNVERIFIED | Parser and dry-run are host-tested; live HID needs the physical left switch in SLAVE and a target on the right USB-C |
 | Bluetooth inventory | `bluetoothctl` | VERIFIED | `hci0` up, `F0:40:AF:90:8B:6F` |
-| Bluetooth discovery | `bluetoothctl scan on` | UNVERIFIED | **ACTIVE**, confirmed, 8 s; not performed in the hardware run |
+| Bluetooth active recon | `btmgmt find` (LE + BR/EDR), `bluetoothctl` fallback | VERIFIED | **ACTIVE**, confirmed, 8 s; repeated scans returned 8–17 devices with RSSI/type/flags; `bluetoothctl scan off` cleanup keeps later scans working |
+| Bluetooth baseline | local `<data>/bluetooth/baseline.json` | VERIFIED | Save, reload and `NEW` comparison exercised on the device; no cloud or network storage |
 | DNS lookup | `getaddrinfo` | READY | Local resolver only, no packets sent by CINDER |
 | Ping / TCP / HTTP / traceroute | `ping`, socket, `curl`, `traceroute` | UNVERIFIED | **ACTIVE**, confirmed, scope-gated; not sent in the hardware run |
 | Payload runtime | `python3` subprocess | VERIFIED | Self-test dry run, SDK guard, active-confirmation cancel and logging passed on target Python 3.14.7 |

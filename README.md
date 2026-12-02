@@ -21,8 +21,9 @@ WiFi Pineapple Pager or with any prior DarkCard build.
 
 - A 320×170 framebuffer UI written in Python. No X, no Wayland, no desktop.
 - A module grid: Wi-Fi recon (live scan → target → payloads), Bluetooth
-  inventory, network utilities, Python payloads, IR, USB/serial, GPIO,
-  camera/audio, logs, system, settings and recovery.
+  (active BLE/Classic recon, defensive adapter posture, paired inventory and
+  new-device baseline), network utilities, Python payloads, IR, USB/serial,
+  GPIO, camera/audio, logs, system, settings and recovery.
 - A **Kali Linux terminal** PTY, running as the `kali` user, available from
   System → Terminal or the `t` home shortcut.
 - Linux/macOS **network inventory** DuckyScript payloads that run offline in

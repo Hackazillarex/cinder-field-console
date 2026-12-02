@@ -1,14 +1,17 @@
 # Flashing the SD card
 
 > **Status:** the 0.1.1 application was booted from an updated card on a
-> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.6.21
-> image adds short offline Linux/macOS network inventory, the DarkSecLabz
-> terminal takeover, Prank DuckyScript category, category-aware uploads, a Kali
-> Linux PTY terminal, an expanded safe DuckyScript set, device-local webhook
-> settings and manual transcript sharing, loot transcripts, target-aware Wi-Fi
-> payloads, SCALPEL loot storage and the corrected Sym keycaps; it is checked
-> structurally, not booted separately. SCALPEL capture also needs a
-> monitor-capable USB adapter; the internal radio is managed/AP/IBSS only.
+> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.6.22
+> image adds Bluetooth active BLE/Classic recon with RSSI/vendor details,
+> defensive adapter posture, paired/connected/trusted inventory and a local
+> new-device baseline; it also keeps short offline Linux/macOS network
+> inventory, the DarkSecLabz terminal takeover, Prank DuckyScript category,
+> category-aware uploads, a Kali Linux PTY terminal, an expanded safe
+> DuckyScript set, device-local webhook settings and manual transcript sharing,
+> loot transcripts, target-aware Wi-Fi payloads, SCALPEL loot storage and the
+> corrected Sym keycaps; it is checked structurally, not booted separately.
+> SCALPEL capture also needs a monitor-capable USB adapter; the internal radio is
+> managed/AP/IBSS only.
 > Verify with `sha256sum -c` before writing, and keep a known-good card as
 > backup.
 
@@ -26,8 +29,8 @@ Outputs:
 | `build/cinder-cardputerzero.img.sha256` | checksum |
 | `build/cinder-cardputerzero.img.xz` | compressed copy (with `--xz`) |
 | `build/cinder-cardputerzero.img.xz.sha256` | archive checksum |
-| `build/cinder-0.6.21-source.tar.gz` | source, docs, assets and tests |
-| `build/cinder-0.6.21-source.tar.gz.sha256` | source checksum |
+| `build/cinder-0.6.22-source.tar.gz` | source, docs, assets and tests |
+| `build/cinder-0.6.22-source.tar.gz.sha256` | source checksum |
 
 The build needs `qemu-img`, `guestfish`, `tar` and `sha256sum`. It does not
 need root. The base image defaults to `../build/darkcard.img`; override with

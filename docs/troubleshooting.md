@@ -165,8 +165,14 @@ bluetoothctl show
 rfkill list bluetooth
 ```
 
-`bluetoothctl show` must return an adapter. CINDER does not pair or transfer
-files.
+`bluetoothctl show` must return an adapter. CINDER does not pair, transfer files
+or modify devices. If a scan reports `status 0x0a (Busy)`, run
+`bluetoothctl scan off` once; CINDER also performs this cleanup before and after
+each active scan.
+
+The defensive baseline is a local JSON file under
+`/var/lib/cinder/bluetooth/baseline.json`. Saving it replaces the known set; use
+**Scan & compare** to mark devices that were not in that baseline as `NEW`.
 
 ## IR receive shows nothing
 

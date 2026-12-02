@@ -114,7 +114,7 @@ Alt + Z/X/C/F -> cursor movement in text fields
 | Subsystem | Observed on the device | Result |
 |---|---|---|
 | Wi-Fi | `nmcli dev wifi` listed nearby APs; `wlan0` connected to `WentzATTNetwork`, `192.168.1.244` | working |
-| Bluetooth | `hci0` up and running, `F0:40:AF:90:8B:6F`, not blocked | adapter working |
+| Bluetooth | `hci0` up and running, `F0:40:AF:90:8B:6F`, not blocked; `btmgmt find` returned 8–17 BLE/BR-EDR devices per scan with RSSI and cleaned up to `Discovering: no` | active recon working; no pairing or writes |
 | IR receive | `/dev/lirc1` is the RX node; raw `mode2 -H default -d /dev/lirc1` captured 746 pulse/space lines from a remote | working |
 | IR send | `/dev/lirc0` is the GPIO transmitter; lircd inactive, no loaded remotes | unavailable |
 | GPIO | `gpiochip0` (pinctrl-bcm2835, 54 lines), `gpiochip1` (SPI CS), `gpiochip2` (m5ioe1, 14 lines) | working (read-only) |
@@ -129,8 +129,9 @@ Alt + Z/X/C/F -> cursor movement in text fields
 | Logs | session files created under `/var/log/cinder` for each start | working |
 | Storage | rootfs auto-expanded to 28.9 GB; 14 GB free after the image | working |
 
-No active network probe, Bluetooth discovery, IR send, GPIO write or system
-power action was performed during this run.
+No active network probe, IR send, GPIO write or system power action was
+performed during this run. Bluetooth active discovery was exercised separately
+for the 0.6.22 check.
 
 ### 1.5 Payload runtime on the target
 
@@ -337,7 +338,7 @@ updated card; see section 1.
 | SCALPEL capture | UNVERIFIED | The internal radio has no monitor mode; command construction and gating are host-tested, but no monitor-capable adapter was attached |
 | Boot into Wi-Fi (cold boot) | UNVERIFIED | The setting is tested in the simulator; not yet observed across a reboot |
 | Active network probes | UNVERIFIED | Ping/TCP/HTTP/traceroute were not sent during the hardware run |
-| Bluetooth discovery | UNVERIFIED | Adapter presence was checked; no scan/pairing was performed |
+| Bluetooth active recon | VERIFIED | `btmgmt find` returned BLE/BR-EDR addresses, type, RSSI and flags across repeated scans; discovery was stopped cleanly; no pairing was performed |
 | IR send | UNAVAILABLE | lircd has no loaded remotes |
 | IR receive with a named remote | PARTIAL | Raw pulses were captured; no remote definition was decoded |
 | Audio record | UNVERIFIED | Capture device enumerated, microphone not recorded |
