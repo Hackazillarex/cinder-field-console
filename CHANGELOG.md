@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.21 — 2026-12-02
+
+Short offline Linux network inventory.
+
+### Fixed
+
+- Replaced the long downloaded Linux inventory command with a compact direct
+  command that prints host, user, kernel, interfaces, routes, cached Wi-Fi,
+  ports, neighbours and disk usage. No curl, DNS or server dependency.
+- The prank remains in the Prank section unchanged.
+
 ## 0.6.20 — 2026-12-02
 
 Offline Linux/macOS network inventory.
