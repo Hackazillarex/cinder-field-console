@@ -208,7 +208,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 123 tests cover
+### What the 124 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -221,7 +221,7 @@ Static check:
 | `tests/test_interaction.py` | 5 | One-shot search prompt, active confirmation, out-of-scope block, active payload confirmation before starting, prompt max-length regression |
 | `tests/test_arrows.py` | 5 | No-Fn Z/X/C/F navigation, text-entry preservation, Alt cursor movement, scrolling |
 | `tests/test_sym.py` | 8 | Sym scan-code table, printed-keycap mapping, punctuation coverage, tap/hold/lock state machine, prompt symbol entry |
-| `tests/test_wifi_scan.py` | 5 | `iw scan` beacon parsing, security classification, signal mapping, OUI lookup, scanner liveness |
+| `tests/test_wifi_scan.py` | 6 | `iw scan` beacon parsing, security classification, signal mapping, OUI lookup, nmcli escaping, scanner liveness |
 | `tests/test_scalpel.py` | 12 | WPA/WPA2 security gate, `airmon-ng` parsing, scoped `airodump-ng`/`aireplay-ng` commands, monitor detection, handshake detection, typed `SCALPEL` authorization, loot path, capture result messages/toasts, export naming, simulator screens |
 | `tests/test_wifi_target.py` | 6 | scan/saved target conversion, WiFi payload filtering, live-scan/saved-target navigation, target menu, target context in the SDK |
 | `tests/test_badusb.py` | 7 | DuckyScript key mapping, categorized scripts, dry-run parsing, upload validation, local webhook validation/storage, Payloads-module integration |

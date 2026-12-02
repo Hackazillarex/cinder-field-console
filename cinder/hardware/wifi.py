@@ -56,6 +56,29 @@ def interfaces() -> list[str]:
     return result
 
 
+def _nmcli_split(line: str) -> list[str]:
+    """Split nmcli terse output on unescaped colons."""
+    fields: list[str] = []
+    current: list[str] = []
+    index = 0
+    while index < len(line):
+        char = line[index]
+        if char == "\\" and index + 1 < len(line):
+            nxt = line[index + 1]
+            if nxt in (":", "\\"):
+                current.append(nxt)
+                index += 2
+                continue
+        if char == ":":
+            fields.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+        index += 1
+    fields.append("".join(current))
+    return fields
+
+
 def cached_networks(iface: str | None = None) -> list[WifiNetwork]:
     if tool("nmcli") is None:
         return []
@@ -68,7 +91,7 @@ def cached_networks(iface: str | None = None) -> list[WifiNetwork]:
         return []
     rows: list[WifiNetwork] = []
     for line in out.splitlines():
-        parts = line.split(":")
+        parts = _nmcli_split(line)
         if len(parts) < 6:
             continue
         in_use = parts[0]

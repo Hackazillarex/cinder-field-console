@@ -80,6 +80,20 @@ def test_vendor_lookup_matches_oui_format():
     assert vendor_for("98:03:8e:cf:99:75") in ("", "TP-Link Systems Inc.")
 
 
+def test_cached_networks_unescapes_nmcli_colons(monkeypatch):
+    from cinder.hardware import wifi
+
+    sample = ("*:Cafe\\:Guest:6c\\:4b\\:b4\\:fb\\:cf\\:34:80:11:WPA2\n"
+              " :plain:BSSID\\:HERE:70:6:WPA3\n")
+    monkeypatch.setattr(wifi, "tool", lambda name: "/usr/bin/nmcli")
+    monkeypatch.setattr(wifi, "run", lambda argv, timeout=8: (0, sample, ""))
+    rows = wifi.cached_networks()
+    assert rows[0].ssid == "Cafe:Guest"
+    assert rows[0].bssid == "6c:4b:b4:fb:cf:34"
+    assert rows[1].ssid == "plain"
+    assert rows[1].bssid == "BSSID:HERE"
+
+
 def test_scanner_accumulates_networks_across_cycles(monkeypatch):
     from cinder.hardware import wifi
 

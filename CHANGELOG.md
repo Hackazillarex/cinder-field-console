@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.32 — 2026-12-02
+
+Recon cached-AP fix.
+
+### Fixed
+
+- `cached_networks()` now parses nmcli terse output with escaped colons
+  (`Cafe\:Guest`, `6c\:4b\:...`). Recon's cached AP snapshot previously kept
+  the backslashes in SSIDs and BSSIDs.
+
 ## 0.6.31 — 2026-12-02
 
 Pager-style Recon module.
