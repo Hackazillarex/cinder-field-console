@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.1 — 2026-12-02
+
+Fix BadUSB switch detection.
+
+### Fixed
+
+- **BadUSB falsely reported HOST mode.** The code was reading the
+  `ext_usb_gpio_fun` LED, which controls the EXT-HAT USB path, not the
+  left-side HOST/DEVICE switch. CINDER no longer blocks on that value; it
+  attempts to bind the HID gadget and reports the UDC state instead.
+- The on-screen instructions now say “switch up/top (DEVICE)” and clarify that
+  the right USB-C is both the charging port and the device/data port.
+
 ## 0.6.0 — 2026-12-02
 
 BadUSB / DuckyScript in the Payloads module.

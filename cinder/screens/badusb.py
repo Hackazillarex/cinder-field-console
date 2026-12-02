@@ -30,7 +30,7 @@ class BadUSBScreen(ListScreen):
         scripts = badusb.script_files(self.app.paths)
         state = "active" if badusb.gadget_active() else "idle"
         items = [
-            MenuItem("HID gadget", f"{state} / {badusb.usb_mode()}",
+            MenuItem("HID gadget", f"{state} / {badusb.udc_state()}",
                      status="available" if state == "active" else "unverified",
                      icon="usb"),
             MenuItem("Copy example scripts", "to user folder", status="available",
@@ -66,17 +66,19 @@ class BadUSBScreen(ListScreen):
         if item.label == "HID gadget":
             self.app.push(TextScreen(self.app, "BadUSB / HID", [
                 "# USB HID gadget",
-                f"mode       {badusb.usb_mode()}",
+                f"udc state  {badusb.udc_state()}",
                 f"device     {badusb.HID_DEV}",
                 f"active     {badusb.gadget_active()}",
                 "",
-                "1. Flip the left-side USB switch to SLAVE.",
-                "2. Plug the target into the right USB-C port.",
+                "1. Move the small switch above the left USB-A",
+                "   port UP/TOP (DEVICE mode).",
+                "2. Plug the target into the RIGHT USB-C port",
+                "   with a data cable.",
                 "3. Run a DuckyScript; CINDER enables the HID gadget.",
                 "",
-                "HOST mode is for the USB-A/left USB-C peripherals",
-                "and the external Wi-Fi adapter. HID and the external",
-                "Wi-Fi adapter cannot be used at the same time.",
+                "The left USB-C and USB-A are host-only. In device",
+                "mode the hub, Ethernet and external Wi-Fi adapter",
+                "are unavailable; onboard Wi-Fi keeps working.",
                 "",
                 "CINDER runs CPython. CircuitPython and usb_hid are",
                 "not installed; .duck scripts are plain text.",

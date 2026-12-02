@@ -144,14 +144,17 @@ capture action.
 BadUSB uses the **right USB-C device port**, not the USB-A/left USB-C host
 path:
 
-1. Flip the left-side hardware switch to **SLAVE**.
-2. Put the target cable in the **right USB-C** port.
+1. Move the small switch above the **left USB-A** port **up/top**
+   (DEVICE mode).
+2. Put the target cable in the **right USB-C** port — it charges **and**
+   carries USB data in device mode.
 3. Replug the cable if it was already connected while switching.
 4. Run **Payloads → BadUSB / Ducky scripts → HID gadget** to check the state.
 
 HOST mode keeps the USB-A, left USB-C, Ethernet and external Wi-Fi adapter
-working, but cannot expose the HID gadget. The two modes are mutually
-exclusive. CINDER uses CPython; CircuitPython and `usb_hid` are not installed.
+working, but cannot expose the HID gadget. The left USB-C is host-only. The two
+modes are mutually exclusive. CINDER uses CPython; CircuitPython and `usb_hid`
+are not installed.
 
 ## Bluetooth unavailable
 

@@ -127,11 +127,20 @@ def copy_examples(paths: Paths) -> int:
 
 
 def usb_mode() -> str:
+    """EXT-HAT USB mux indicator; not the physical HOST/DEVICE switch."""
     try:
         value = USB_MUX.read_text(encoding="ascii").strip()
     except OSError:
         return "unknown"
-    return "device" if value == "1" else "host" if value == "0" else "unknown"
+    return "ext-enabled" if value == "1" else "ext-off" if value == "0" else "unknown"
+
+
+def udc_state() -> str:
+    try:
+        udc = sorted(Path("/sys/class/udc").iterdir())[0]
+        return (udc / "state").read_text(encoding="ascii").strip()
+    except (OSError, IndexError):
+        return "no-udc"
 
 
 def gadget_active() -> bool:
@@ -191,10 +200,7 @@ def ensure_gadget(job) -> None:
         return
     if os.geteuid() != 0:
         raise RuntimeError("BadUSB requires root (run CINDER as the service)")
-    mode = usb_mode()
-    if mode == "host":
-        raise RuntimeError("USB switch is in HOST mode; flip the left switch to SLAVE")
-    job.log(f"# USB mode: {mode}")
+    job.log(f"# UDC state: {udc_state()}")
     rc, text = _run(["modprobe", "libcomposite"])
     if rc != 0:
         raise RuntimeError(f"libcomposite: {text}")
@@ -234,8 +240,8 @@ def ensure_gadget(job) -> None:
     except OSError as exc:
         teardown_gadget()
         raise RuntimeError(
-            "could not bind USB device controller; flip left switch to SLAVE "
-            "and use the right USB-C port"
+            "could not bind USB device controller; move the left switch "
+            "up/top (DEVICE/SLAVE), use the right USB-C port and a data cable"
         ) from exc
     for _ in range(50):
         if HID_DEV.exists():
@@ -247,7 +253,10 @@ def ensure_gadget(job) -> None:
             return
         time.sleep(0.1)
     teardown_gadget()
-    raise RuntimeError("HID device did not appear; check SLAVE mode and right USB-C cable")
+    raise RuntimeError(
+        "HID device did not appear; move the left switch up/top "
+        "(DEVICE/SLAVE) and use a data cable in the right USB-C port"
+    )
 
 
 class HidWriter:
