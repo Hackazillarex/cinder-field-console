@@ -68,7 +68,8 @@ class Paths:
 
     def ensure(self) -> None:
         loot = self.data / "loot" / "handshakes"
-        for path in (self.data, self.payloads_user, self.logs, self.cache, loot):
+        ducky = self.data / "badusb" / "scripts"
+        for path in (self.data, self.payloads_user, self.logs, self.cache, loot, ducky):
             path.mkdir(parents=True, exist_ok=True)
 
 

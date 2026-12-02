@@ -226,7 +226,7 @@ Porting guide:
 | `board`, `digitalio` | `gpiodetect`/`gpioget` via `api.run` (read-only) |
 | `busio.I2C` | `i2cdetect` via `api.run` |
 | `displayio` | not applicable; the app owns the framebuffer |
-| `usb_hid` | not supported |
+| `usb_hid` | not supported as CircuitPython; use Payloads → BadUSB / Ducky scripts for HID automation |
 | `time.monotonic/sleep` | `time.monotonic`, `api.sleep` |
 | `print` | `api.log` |
 | `adafruit_requests` | `api.http_get` (active, scoped) |

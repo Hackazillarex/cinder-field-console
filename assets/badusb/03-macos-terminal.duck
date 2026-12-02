@@ -1,0 +1,10 @@
+REM CINDER BadUSB authorized test
+REM Opens Spotlight, launches Terminal, and runs a harmless echo.
+DELAY 1500
+GUI SPACE
+DELAY 700
+STRING Terminal
+ENTER
+DELAY 1400
+STRING echo "CINDER BadUSB test"
+ENTER

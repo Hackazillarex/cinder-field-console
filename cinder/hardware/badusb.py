@@ -1,0 +1,383 @@
+"""BadUSB / DuckyScript over the CardputerZero USB-C device port.
+
+The left-side USB switch must be in SLAVE mode and the target cable must be in
+the right USB-C port.  CINDER then exposes a boot-keyboard HID gadget at
+``/dev/hidg0`` and runs DuckyScript 1.0-style text files against it.
+
+There is no CircuitPython here: CINDER is a CPython/Linux application.  Scripts
+are plain text and are interpreted by this module.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from ..config import Paths
+
+HID_DEV = Path("/dev/hidg0")
+GADGET_DIR = Path("/sys/kernel/config/usb_gadget/cinder_badusb")
+USB_MUX = Path("/sys/class/leds/ext_usb_gpio_fun/brightness")
+SCRIPT_SUFFIXES = (".duck", ".txt")
+REPORT_DESC = bytes((
+    0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x05, 0x07,
+    0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01,
+    0x75, 0x01, 0x95, 0x08, 0x81, 0x02, 0x95, 0x01,
+    0x75, 0x08, 0x81, 0x03, 0x95, 0x05, 0x75, 0x01,
+    0x05, 0x08, 0x19, 0x01, 0x29, 0x05, 0x91, 0x02,
+    0x95, 0x01, 0x75, 0x03, 0x91, 0x03, 0x95, 0x06,
+    0x75, 0x08, 0x15, 0x00, 0x25, 0x65, 0x05, 0x07,
+    0x19, 0x00, 0x29, 0x65, 0x81, 0x00, 0xC0,
+))
+
+MOD_BITS = {
+    "CTRL": 0x01, "CONTROL": 0x01, "RCTRL": 0x10,
+    "SHIFT": 0x02, "RSHIFT": 0x20,
+    "ALT": 0x04, "RALT": 0x40,
+    "GUI": 0x08, "WINDOWS": 0x08, "COMMAND": 0x08, "META": 0x08,
+}
+
+SPECIAL_KEYS = {
+    "ENTER": 0x28, "RETURN": 0x28,
+    "ESC": 0x29, "ESCAPE": 0x29,
+    "BACKSPACE": 0x2A, "BKSP": 0x2A,
+    "TAB": 0x2B, "SPACE": 0x2C,
+    "CAPSLOCK": 0x39, "PRINTSCREEN": 0x46, "SCROLLLOCK": 0x47,
+    "PAUSE": 0x48, "INSERT": 0x49, "HOME": 0x4A,
+    "PAGEUP": 0x4B, "DELETE": 0x4C, "DEL": 0x4C,
+    "END": 0x4D, "PAGEDOWN": 0x4E,
+    "RIGHT": 0x4F, "RIGHTARROW": 0x4F,
+    "LEFT": 0x50, "LEFTARROW": 0x50,
+    "DOWN": 0x51, "DOWNARROW": 0x51,
+    "UP": 0x52, "UPARROW": 0x52,
+    "APP": 0x65, "MENU": 0x65,
+}
+for _i in range(1, 13):
+    SPECIAL_KEYS[f"F{_i}"] = 0x39 + _i
+
+ASCII_MAP: dict[str, tuple[int, int]] = {
+    " ": (0x00, 0x2C), "\t": (0x00, 0x2B), "\n": (0x00, 0x28),
+    "-": (0x00, 0x2D), "_": (0x02, 0x2D),
+    "=": (0x00, 0x2E), "+": (0x02, 0x2E),
+    "[": (0x00, 0x2F), "{": (0x02, 0x2F),
+    "]": (0x00, 0x30), "}": (0x02, 0x30),
+    "\\": (0x00, 0x31), "|": (0x02, 0x31),
+    ";": (0x00, 0x33), ":": (0x02, 0x33),
+    "'": (0x00, 0x34), '"': (0x02, 0x34),
+    "`": (0x00, 0x35), "~": (0x02, 0x35),
+    ",": (0x00, 0x36), "<": (0x02, 0x36),
+    ".": (0x00, 0x37), ">": (0x02, 0x37),
+    "/": (0x00, 0x38), "?": (0x02, 0x38),
+}
+for _idx, _ch in enumerate("abcdefghijklmnopqrstuvwxyz"):
+    ASCII_MAP[_ch] = (0x00, 0x04 + _idx)
+    ASCII_MAP[_ch.upper()] = (0x02, 0x04 + _idx)
+for _idx, _ch in enumerate("1234567890"):
+    ASCII_MAP[_ch] = (0x00, 0x1E + _idx)
+for _idx, _ch in enumerate("!@#$%^&*()"):
+    ASCII_MAP[_ch] = (0x02, 0x1E + _idx)
+
+
+def script_dir(paths: Paths) -> Path:
+    return paths.data / "badusb" / "scripts"
+
+
+def builtin_script_dir(paths: Paths) -> Path:
+    return paths.app / "assets" / "badusb"
+
+
+def script_files(paths: Paths) -> list[tuple[Path, bool]]:
+    """Return (path, builtin) for user scripts first, then examples."""
+    rows: list[tuple[Path, bool]] = []
+    seen: set[str] = set()
+    for directory, builtin in ((script_dir(paths), False),
+                               (builtin_script_dir(paths), True)):
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.iterdir()):
+            if path.is_file() and path.suffix.lower() in SCRIPT_SUFFIXES:
+                if path.name not in seen:
+                    rows.append((path, builtin))
+                    seen.add(path.name)
+    return rows
+
+
+def user_script_dir(paths: Paths) -> Path:
+    path = script_dir(paths)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def copy_examples(paths: Paths) -> int:
+    target = user_script_dir(paths)
+    builtin = builtin_script_dir(paths)
+    copied = 0
+    if not builtin.is_dir():
+        return 0
+    for path in builtin.iterdir():
+        if path.is_file() and path.suffix.lower() in SCRIPT_SUFFIXES:
+            dest = target / path.name
+            if not dest.exists():
+                shutil.copy2(path, dest)
+                copied += 1
+    return copied
+
+
+def usb_mode() -> str:
+    try:
+        value = USB_MUX.read_text(encoding="ascii").strip()
+    except OSError:
+        return "unknown"
+    return "device" if value == "1" else "host" if value == "0" else "unknown"
+
+
+def gadget_active() -> bool:
+    return HID_DEV.exists()
+
+
+def _write(path: Path, value: str) -> None:
+    path.write_text(value, encoding="ascii")
+
+
+def _run(argv: list[str]) -> tuple[int, str]:
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=12,
+                              errors="replace")
+        return proc.returncode, (proc.stdout + proc.stderr).strip()
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 126, str(exc)
+
+
+def teardown_gadget(job=None) -> None:
+    if GADGET_DIR.exists():
+        try:
+            _write(GADGET_DIR / "UDC", "")
+        except OSError:
+            pass
+        for link in (GADGET_DIR / "configs" / "c.1").glob("*"):
+            try:
+                link.unlink()
+            except OSError:
+                pass
+        for directory in (
+            GADGET_DIR / "configs" / "c.1" / "strings" / "0x409",
+            GADGET_DIR / "configs" / "c.1",
+            GADGET_DIR / "strings" / "0x409",
+        ):
+            try:
+                directory.rmdir()
+            except OSError:
+                pass
+        for directory in (GADGET_DIR / "functions").glob("*"):
+            try:
+                directory.rmdir()
+            except OSError:
+                pass
+        try:
+            GADGET_DIR.rmdir()
+        except OSError:
+            pass
+    if job:
+        job.log("+ HID gadget disabled")
+
+
+def ensure_gadget(job) -> None:
+    """Create a boot-keyboard HID gadget and bind the UDC."""
+    if HID_DEV.exists():
+        job.log("+ HID gadget already active")
+        return
+    if os.geteuid() != 0:
+        raise RuntimeError("BadUSB requires root (run CINDER as the service)")
+    mode = usb_mode()
+    if mode == "host":
+        raise RuntimeError("USB switch is in HOST mode; flip the left switch to SLAVE")
+    job.log(f"# USB mode: {mode}")
+    rc, text = _run(["modprobe", "libcomposite"])
+    if rc != 0:
+        raise RuntimeError(f"libcomposite: {text}")
+    rc, text = _run(["modprobe", "usb_f_hid"])
+    if rc != 0:
+        raise RuntimeError(f"usb_f_hid: {text}")
+    teardown_gadget()
+    GADGET_DIR.mkdir(parents=True, exist_ok=True)
+    for directory in (GADGET_DIR / "strings" / "0x409",
+                      GADGET_DIR / "configs" / "c.1" / "strings" / "0x409",
+                      GADGET_DIR / "functions" / "hid.usb0"):
+        directory.mkdir(parents=True, exist_ok=True)
+    _write(GADGET_DIR / "idVendor", "0x1d6b")
+    _write(GADGET_DIR / "idProduct", "0x0104")
+    _write(GADGET_DIR / "bcdDevice", "0x0100")
+    _write(GADGET_DIR / "bcdUSB", "0x0200")
+    _write(GADGET_DIR / "strings" / "0x409" / "serialnumber", "CINDER-BADUSB")
+    _write(GADGET_DIR / "strings" / "0x409" / "manufacturer", "CINDER")
+    _write(GADGET_DIR / "strings" / "0x409" / "product", "CINDER HID Keyboard")
+    _write(GADGET_DIR / "configs" / "c.1" / "strings" / "0x409" / "configuration",
+           "CINDER HID")
+    _write(GADGET_DIR / "configs" / "c.1" / "MaxPower", "250")
+    func = GADGET_DIR / "functions" / "hid.usb0"
+    _write(func / "protocol", "1")
+    _write(func / "subclass", "1")
+    _write(func / "report_length", "8")
+    (func / "report_desc").write_bytes(REPORT_DESC)
+    link = GADGET_DIR / "configs" / "c.1" / "hid.usb0"
+    if not link.exists():
+        os.symlink(func, link)
+    try:
+        udc = sorted(Path("/sys/class/udc").iterdir())[0].name
+    except (OSError, IndexError):
+        raise RuntimeError("no USB device controller; is the switch in SLAVE mode?")
+    try:
+        _write(GADGET_DIR / "UDC", udc)
+    except OSError as exc:
+        teardown_gadget()
+        raise RuntimeError(
+            "could not bind USB device controller; flip left switch to SLAVE "
+            "and use the right USB-C port"
+        ) from exc
+    for _ in range(50):
+        if HID_DEV.exists():
+            try:
+                HID_DEV.chmod(0o666)
+            except OSError:
+                pass
+            job.log(f"+ HID keyboard at {HID_DEV} (UDC {udc})")
+            return
+        time.sleep(0.1)
+    teardown_gadget()
+    raise RuntimeError("HID device did not appear; check SLAVE mode and right USB-C cable")
+
+
+class HidWriter:
+    def __init__(self, dry_run: bool = False):
+        self.fd: int | None = None
+        if not dry_run:
+            self.fd = os.open(str(HID_DEV), os.O_RDWR)
+
+    def close(self) -> None:
+        if self.fd is not None:
+            try:
+                os.write(self.fd, b"\x00" * 8)
+            except OSError:
+                pass
+            os.close(self.fd)
+            self.fd = None
+
+    def tap(self, mod: int, keycode: int, hold_s: float = 0.012) -> None:
+        if self.fd is None:
+            return
+        os.write(self.fd, bytes((mod, 0, keycode, 0, 0, 0, 0, 0)))
+        time.sleep(hold_s)
+        os.write(self.fd, b"\x00" * 8)
+        time.sleep(0.008)
+
+    def type_string(self, text: str, char_delay_ms: int = 8) -> None:
+        for ch in text:
+            pair = ASCII_MAP.get(ch)
+            if pair is None:
+                continue
+            self.tap(pair[0], pair[1])
+            if char_delay_ms > 0:
+                time.sleep(char_delay_ms / 1000.0)
+
+
+def parse_combo(tokens: list[str]) -> tuple[int, int] | None:
+    mod = 0
+    key = 0
+    for token in tokens:
+        up = token.upper()
+        if up in MOD_BITS:
+            mod |= MOD_BITS[up]
+        elif up in SPECIAL_KEYS:
+            key = SPECIAL_KEYS[up]
+        elif len(token) == 1 and token.lower() in ASCII_MAP:
+            key = ASCII_MAP[token.lower()][1]
+        else:
+            return None
+    return (mod, key)
+
+
+def _sleep(job, seconds: float) -> None:
+    end = time.monotonic() + max(0.0, seconds)
+    while time.monotonic() < end and not job.cancel_event.is_set():
+        time.sleep(min(0.05, end - time.monotonic()))
+
+
+def run_script(path: Path, paths: Paths, job, dry_run: bool = False) -> int:
+    """Execute a DuckyScript file; dry-run parses and logs without HID access."""
+    job.log(f"# BadUSB {path.name}")
+    job.log("# CircuitPython is not used; this is the CINDER DuckyScript interpreter.")
+    hid = None
+    try:
+        if not dry_run:
+            ensure_gadget(job)
+            hid = HidWriter()
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        default_delay_ms = 0
+        previous: str | None = None
+
+        def execute(raw: str, lineno: int) -> None:
+            nonlocal default_delay_ms
+            stripped = raw.strip()
+            if not stripped or stripped.upper() == "REM" or stripped.upper().startswith(("REM ", "REM\t")):
+                return
+            if stripped.startswith("#"):
+                return
+            parts = stripped.split(" ", 1)
+            command = parts[0].upper()
+            rest = parts[1] if len(parts) > 1 else ""
+            if command in ("DEFAULT_DELAY", "DEFAULTDELAY"):
+                default_delay_ms = max(0, int(rest.strip() or "0"))
+                job.log(f"  L{lineno:02d}: DEFAULT_DELAY {default_delay_ms}ms")
+            elif command == "DELAY":
+                delay = max(0, int(rest.strip() or "0"))
+                job.log(f"  L{lineno:02d}: DELAY {delay}ms")
+                if not dry_run:
+                    _sleep(job, delay / 1000.0)
+            elif command in ("STRING", "STRINGLN"):
+                preview = rest if len(rest) <= 36 else rest[:33] + "..."
+                job.log(f"  L{lineno:02d}: {command} {preview!r}")
+                if hid is not None:
+                    hid.type_string(rest)
+                    if command == "STRINGLN":
+                        hid.tap(0, SPECIAL_KEYS["ENTER"])
+            else:
+                tokens = stripped.split()
+                combo = parse_combo(tokens)
+                if combo is None:
+                    job.log(f"!L{lineno:02d}: unknown command {stripped!r}")
+                else:
+                    job.log(f"  L{lineno:02d}: KEY {'+'.join(tokens)}")
+                    if hid is not None:
+                        hid.tap(combo[0], combo[1])
+            if default_delay_ms and not dry_run:
+                _sleep(job, default_delay_ms / 1000.0)
+
+        for index, line in enumerate(lines, start=1):
+            if job.cancel_event.is_set():
+                job.log("!cancelled")
+                return 130
+            stripped = line.strip()
+            if stripped.upper().startswith("REPEAT ") and previous is not None:
+                try:
+                    count = max(1, int(stripped.split()[1]))
+                except (IndexError, ValueError):
+                    count = 1
+                for _ in range(count):
+                    execute(previous, index)
+            else:
+                execute(line, index)
+                if stripped and not stripped.upper().startswith(
+                        ("REM", "DELAY", "DEFAULT", "#", "REPEAT")):
+                    previous = line
+        job.progress(1.0, "payload finished")
+        job.log("+ DuckyScript finished")
+        return 0
+    except Exception as exc:
+        job.log(f"!BadUSB: {exc}")
+        return 2
+    finally:
+        if hid is not None:
+            hid.close()

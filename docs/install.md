@@ -138,6 +138,10 @@ and require explicit confirmation before they can transmit.
 7. Other payloads appear under the same target menu when their manifest
    declares `"targets": ["wifi"]`. They can read the AP context with
    `api.target()`.
+8. **Payloads → BadUSB / Ducky scripts** is the USB HID keyboard path. Flip the
+   left-side USB switch to **SLAVE**, put the target cable in the right USB-C
+   port, and run a script. Live injection requires typing `BADUSB`. This is
+   CPython DuckyScript, not CircuitPython.
 
 ## 5. Runtime paths
 
@@ -146,6 +150,7 @@ and require explicit confirmation before they can transmit.
 | `/opt/cinder` | application, built-in payloads, docs |
 | `/var/lib/cinder` | settings, user payloads, captures, payload data |
 | `/var/lib/cinder/loot/handshakes` | SCALPEL captures and hash exports |
+| `/var/lib/cinder/badusb/scripts` | user DuckyScript `.duck`/`.txt` files |
 | `/var/log/cinder` | session logs (plain text) |
 | `/var/lib/cinder/settings.json` | settings |
 | `/var/lib/cinder/payloads` | user payload folders |

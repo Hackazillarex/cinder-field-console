@@ -1,0 +1,10 @@
+REM CINDER BadUSB authorized test
+REM Opens Notepad on Windows and types a harmless line.
+DELAY 1500
+GUI r
+DELAY 800
+STRING notepad
+ENTER
+DELAY 1200
+STRING CINDER BadUSB test
+ENTER

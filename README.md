@@ -26,6 +26,8 @@ WiFi Pineapple Pager or with any prior DarkCard build.
 - A target payload menu on every scanned AP. **SCALPEL** is the native
   handshake-capture action; Python payloads can declare
   `"targets": ["wifi"]` and receive the AP context through `api.target()`.
+- A **BadUSB / Ducky** section in Payloads with a CPython DuckyScript
+  interpreter, editable user scripts and a USB HID keyboard gadget.
 - A small Python payload runtime with manifests, a documented SDK, dry-run,
   timeouts, memory limits, cancellation and local logs.
 - Over-the-air updates from a self-hosted release feed (see below).
@@ -142,6 +144,19 @@ finishes and exports are recorded locally. Captures and their exports go to
 `/var/lib/cinder/loot/handshakes`; the screen shows a
 `HANDSHAKE CAPTURED` / `NO HANDSHAKE FOUND` notification when a run finishes.
 
+## BadUSB / Ducky
+
+**Payloads → BadUSB / Ducky scripts** runs plain DuckyScript text files against
+the right USB-C device port. Flip the left-side USB switch to **SLAVE**, plug
+the target into the right USB-C port, then run a script. Live injection requires
+typing `BADUSB` to authorize. The HID gadget is left active until you choose
+**Disable HID gadget** or flip the switch back to HOST.
+
+CINDER is CPython on Linux; CircuitPython and `usb_hid` are not installed, so
+these are DuckyScript text files interpreted by CINDER, not CircuitPython
+programs. User scripts live under `/var/lib/cinder/badusb/scripts`; read-only
+examples ship under `assets/badusb/`.
+
 ## Safety policy
 
 CINDER is a diagnostic field console, not an attack platform. It does not
@@ -152,8 +167,10 @@ limited to operator-confirmed probes inside the operator's configured scope.
 SCALPEL is the sole deauthentication path: scoped to one selected BSSID,
 requiring a monitor-capable adapter and the typed `SCALPEL` confirmation in
 active mode, and intended only for networks you own or have written permission
-to test. Target-aware payloads inherit the same active, scope and dry-run
-rules. See [docs/payload-api.md](docs/payload-api.md).
+to test. BadUSB live injection requires the typed `BADUSB` confirmation and is
+intended only for systems you own or have written permission to test.
+Target-aware payloads inherit the same active, scope and dry-run rules. See
+[docs/payload-api.md](docs/payload-api.md).
 
 ## Licensing
 

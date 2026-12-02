@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.0 — 2026-12-02
+
+BadUSB / DuckyScript in the Payloads module.
+
+### Added
+
+- **BadUSB / Ducky scripts.** Payloads now opens a BadUSB screen with user
+  `.duck`/`.txt` scripts and read-only examples. The engine is a native
+  CPython DuckyScript interpreter and drives a Linux USB HID boot keyboard at
+  `/dev/hidg0`.
+- **Right USB-C device port.** The left-side hardware switch must be in
+  `SLAVE` mode and the target cable in the right USB-C port. CINDER does not
+  alter the boot configuration or force the USB mux; it creates the HID gadget
+  and binds the existing UDC.
+- **Script management.** New/import/edit/delete user scripts, copy examples,
+  inspect, dry-run and typed `BADUSB` authorization for live injection. Gadget
+  status and a disable action are included.
+- **Example scripts** for Windows Notepad, Linux terminal and macOS Terminal.
+
+### Note
+
+CINDER is CPython/Linux. CircuitPython and `usb_hid` are not present, so these
+are plain DuckyScript text files interpreted by CINDER, not CircuitPython
+scripts. The internal USB path is host-mode for USB-A/left USB-C and the
+external Wi-Fi adapter; HID requires the physical SLAVE switch and right USB-C.
+
 ## 0.5.4 — 2026-12-02
 
 Correct Sym layer keycaps.

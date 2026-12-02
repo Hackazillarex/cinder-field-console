@@ -139,6 +139,20 @@ It requests ordinary scans and accumulates APs until you stop it. Selecting an
 AP opens **Target Payloads**; SCALPEL is a separate, explicitly authorized
 capture action.
 
+## BadUSB does not create /dev/hidg0
+
+BadUSB uses the **right USB-C device port**, not the USB-A/left USB-C host
+path:
+
+1. Flip the left-side hardware switch to **SLAVE**.
+2. Put the target cable in the **right USB-C** port.
+3. Replug the cable if it was already connected while switching.
+4. Run **Payloads → BadUSB / Ducky scripts → HID gadget** to check the state.
+
+HOST mode keeps the USB-A, left USB-C, Ethernet and external Wi-Fi adapter
+working, but cannot expose the HID gadget. The two modes are mutually
+exclusive. CINDER uses CPython; CircuitPython and `usb_hid` are not installed.
+
 ## Bluetooth unavailable
 
 ```sh

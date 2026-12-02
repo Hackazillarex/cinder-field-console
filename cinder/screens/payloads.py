@@ -6,6 +6,7 @@ import json
 import shutil
 from pathlib import Path
 
+from ..hardware import badusb
 from ..payloads.runner import PayloadRunner
 from ..payloads.store import Payload, PayloadStore
 from ..ui.widgets import MenuItem
@@ -40,7 +41,11 @@ class PayloadsScreen(ListScreen):
 
     def refresh(self) -> None:
         self.payloads = self.store.scan()
-        items = []
+        scripts = badusb.script_files(self.app.paths)
+        items = [
+            MenuItem("BadUSB / Ducky scripts", f"{len(scripts)} scripts",
+                     status="available", icon="usb", data={"badusb": True}),
+        ]
         for payload in self.payloads:
             missing = missing_requirements(payload, self.app.sim)
             status = "available"
@@ -89,6 +94,10 @@ class PayloadsScreen(ListScreen):
         self.refresh()
 
     def on_activate(self, item: MenuItem) -> None:
+        if isinstance(item.data, dict) and item.data.get("badusb"):
+            from .badusb import BadUSBScreen
+            self.app.push(BadUSBScreen(self.app))
+            return
         self.app.push(PayloadDetailScreen(self.app, self.store, item.data))
 
 
