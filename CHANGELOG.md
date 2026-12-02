@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.12 — 2026-12-02
+
+Single-command DarkSecLabz takeover.
+
+### Fixed
+
+- The prank now types one multi-part shell command and presses Enter once.
+  `clear` removes the prompt/command line before the banner, so the target sees
+  a full-screen takeover instead of one prompt per art line.
+- Welcome text blinks in place using carriage return and erase-line.
+
 ## 0.6.11 — 2026-12-02
 
 Colorful DarkSecLabz terminal takeover.
