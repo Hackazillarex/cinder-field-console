@@ -10,6 +10,7 @@ AP-only snapshot from NetworkManager.
 from __future__ import annotations
 
 import json
+import os
 import struct
 import threading
 import time
@@ -420,8 +421,10 @@ class ReconScanner:
         self._clients: dict[str, Client] = {}
         self._probes: dict[str, ProbedSSID] = {}
         self._buckets: dict[int, int] = {}
+        self._probe_buckets: dict[int, int] = {}
         self._history: deque[dict] = deque(maxlen=120)
         self.total_packets = 0
+        self.total_probes = 0
         self.total_frames = 0
         self.dropped = 0
         self.errors: list[str] = []
@@ -514,12 +517,21 @@ class ReconScanner:
             with self._lock:
                 pps = sum(count for bucket, count in self._buckets.items()
                           if bucket >= now - 4)
+                probe_pps = sum(count for bucket, count in self._probe_buckets.items()
+                                if bucket >= now - 4)
+                try:
+                    cpu = os.getloadavg()[0]
+                except OSError:
+                    cpu = 0.0
                 self._history.append({
                     "ts": now,
                     "pps": pps,
+                    "probe_pps": probe_pps,
                     "aps": len(self._aps),
                     "clients": len(self._clients),
                     "packets": self.total_packets,
+                    "probes": self.total_probes,
+                    "cpu": round(cpu, 2),
                 })
                 self.revision += 1
 
@@ -582,6 +594,10 @@ class ReconScanner:
                 if event.get("kind") == "probe_req" and ssid:
                     row.probes += 1
                     row.probed_ssids.add(ssid)
+                    self.total_probes += 1
+                    self._probe_buckets[bucket] = self._probe_buckets.get(bucket, 0) + 1
+                    for key in [k for k in self._probe_buckets if k < cutoff]:
+                        del self._probe_buckets[key]
                     probe = self._probes.get(ssid)
                     if probe is None:
                         probe = ProbedSSID(ssid=ssid)
@@ -633,20 +649,29 @@ class ReconScanner:
             ) for item in self._probes.values()]
             pps = sum(count for bucket, count in self._buckets.items()
                       if bucket >= now - 4)
+            probe_pps = sum(count for bucket, count in self._probe_buckets.items()
+                            if bucket >= now - 4)
             history = list(self._history)
             errors = list(self.errors)
             revision = self.revision
             mode = self.mode
+            elapsed = max(0.0, time.time() - self.started_at) if self.started_at else 0.0
+            avg_pps = (int(sum(item.get("pps", 0) for item in history) / len(history))
+                       if history else 0)
+            try:
+                cpu = os.getloadavg()[0]
+            except OSError:
+                cpu = 0.0
         aps.sort(key=lambda row: (-row.signal, (row.ssid or "~").lower(), row.bssid))
         clients.sort(key=lambda row: (-row.signal, row.mac))
         probes.sort(key=lambda row: (-row.count, row.ssid.lower()))
         return {
             "mode": mode, "iface": self.iface, "running": self.running,
             "aps": aps, "clients": clients, "ssids": probes,
-            "pps": pps, "packets": self.total_packets,
+            "pps": pps, "avg_pps": avg_pps, "probe_pps": probe_pps,
+            "packets": self.total_packets, "probes": self.total_probes,
             "frames": self.total_frames, "errors": errors, "history": history,
-            "revision": revision,
-            "elapsed": max(0.0, time.time() - self.started_at) if self.started_at else 0.0,
+            "revision": revision, "cpu": round(cpu, 2), "elapsed": elapsed,
         }
 
     def export(self, path: Path) -> Path:
@@ -693,18 +718,18 @@ def sim_scanner() -> ReconScanner:
     scanner = ReconScanner("wlan1mon")
     now = time.time()
     networks = [
-        ("02:11:22:33:44:55", "FIELD-LAB", "6", -42, "WPA2", 3),
-        ("02:aa:bb:cc:dd:ee", "cinder-demo", "11", -61, "WPA2", 1),
-        ("02:de:ad:be:ef:01", "guest-open", "1", -74, "open", 0),
-        ("02:00:00:00:00:09", "", "36", -80, "WPA3", 2),
+        ("02:11:22:33:44:55", "FIELD-LAB", "6", 2437, -42, "WPA2", 3),
+        ("02:aa:bb:cc:dd:ee", "cinder-demo", "11", 2462, -61, "WPA2", 1),
+        ("02:de:ad:be:ef:01", "guest-open", "1", 2412, -74, "open", 0),
+        ("02:00:00:00:00:09", "", "36", 5180, -80, "WPA3", 2),
     ]
     with scanner._lock:
         scanner.mode = "sim"
         scanner.started_at = now - 48
-        for bssid, ssid, channel, dbm, security, count in networks:
-            ap = AP(bssid=bssid, ssid=ssid, channel=channel, dbm=dbm,
-                    security=security, packets=count * 17 + 4, beacons=count * 5,
-                    first_seen=now - 40, last_seen=now)
+        for bssid, ssid, channel, frequency, dbm, security, count in networks:
+            ap = AP(bssid=bssid, ssid=ssid, channel=channel, frequency=frequency,
+                    dbm=dbm, security=security, packets=count * 17 + 4,
+                    beacons=count * 5, first_seen=now - 40, last_seen=now)
             scanner._aps[bssid] = ap
             for i in range(count):
                 mac = f"02:00:00:00:{bssid[-5:-3]}:{i:02x}"
@@ -717,17 +742,22 @@ def sim_scanner() -> ReconScanner:
             item = ProbedSSID(ssid=ssid, count=count,
                               clients={f"02:11:22:33:44:{i:02x}" for i in range(count)})
             scanner._probes[ssid] = item
-        scanner.total_packets = 418
-        scanner.total_frames = 418
+        scanner.total_packets = 1018000
+        scanner.total_frames = 1018000
+        scanner.total_probes = 812
         for offset in range(5):
             scanner._buckets[int(now) - offset] = 24 + offset * 7
-        for i in range(30):
+            scanner._probe_buckets[int(now) - offset] = 2 + offset
+        for i in range(45):
             scanner._history.append({
-                "ts": int(now) - 29 + i,
-                "pps": 20 + (i * 7) % 55,
+                "ts": int(now) - 44 + i,
+                "pps": 20 + (i * 17) % 190,
+                "probe_pps": (i * 3) % 14,
                 "aps": min(4, 1 + i // 10),
                 "clients": min(len(scanner._clients), 2 + i // 4),
-                "packets": i * 12,
+                "packets": i * 12000,
+                "probes": i * 18,
+                "cpu": 0.18 + (i % 7) * 0.02,
             })
         scanner.revision = 1
     return scanner

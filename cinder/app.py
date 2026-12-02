@@ -55,6 +55,7 @@ class App:
         self._last_clock = 0.0
         self.caps: dict[str, Capability] = {}
         self.recon_scanner = None
+        self.recon_bands = {"2.4", "5"}
         self._probe_capabilities()
         self._apply_accent()
 

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.33 — 2026-12-02
+
+Pager-style Recon visuals.
+
+### Changed
+
+- Recon now opens on a full-width traffic graph, matching the Pager layout:
+  green/blue bars, red CPU trace, y-axis scale, `-45s` / `NOW` markers, large
+  metric title and total/average line.
+- Left/right cycles Packets/s, APs, Clients and Probes/s.
+- Live device rows sit under the graph with signal bars, SSID, BSSID, RSSI,
+  channel and security; AP list uses the Pager's two-line rows and
+  `1/N` summary with a LIVE/HOLD refresh icon.
+- AP and client detail screens now use the Pager's split layout: left data
+  panel with signal/encryption/frequency/channel/packets/clients, vertical
+  divider, right action menu.
+- Added a Recon settings menu for start/stop, bands, cached APs, lists, export
+  and adapter status.
+
 ## 0.6.32 — 2026-12-02
 
 Recon cached-AP fix.

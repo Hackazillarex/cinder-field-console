@@ -134,7 +134,11 @@ def test_recon_screens_construct_and_draw(tmp_path):
         app.push(screen)
         app.draw()
         assert app.recon_scanner is not None
-        assert any(item.label == "Access points" for item in screen.all_items)
+        from cinder.input.keys import KeyEvent
+        assert screen.on_key(KeyEvent("right"))
+        assert screen.metric_index == 1
+        assert screen.on_key(KeyEvent("down"))
+        assert screen.selected == 1
         for child in (ReconAPScreen(app), ReconClientScreen(app),
                       ReconSSIDScreen(app), ReconGraphScreen(app)):
             app.push(child)
@@ -144,7 +148,8 @@ def test_recon_screens_construct_and_draw(tmp_path):
         detail = ReconAPDetailScreen(app, ap)
         app.push(detail)
         app.draw()
-        assert any(item.label == "Target actions" for item in detail.all_items)
+        assert "Targeted Payload" in detail.actions
+        assert "SCALPEL handshake" in detail.actions
     finally:
         app.shutdown()
 
