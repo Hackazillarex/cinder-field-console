@@ -138,7 +138,9 @@ requires a monitor-capable interface; the internal CardputerZero radio reports
 managed/AP/IBSS only, so the action stays disabled until an external USB
 adapter is attached. WPA3/SAE/OWE, WEP, open and enterprise/EAP targets are
 rejected. Active mode requires typing `SCALPEL` to authorize, and all starts,
-finishes and exports are recorded locally.
+finishes and exports are recorded locally. Captures and their exports go to
+`/var/lib/cinder/loot/handshakes`; the screen shows a
+`HANDSHAKE CAPTURED` / `NO HANDSHAKE FOUND` notification when a run finishes.
 
 ## Safety policy
 

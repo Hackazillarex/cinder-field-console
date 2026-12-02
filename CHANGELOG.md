@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.2 — 2026-12-02
+
+Loot folder and capture notifications.
+
+### Added
+
+- **Loot storage.** Every SCALPEL capture and export now goes to
+  `/var/lib/cinder/loot/handshakes`. The directory is created automatically
+  at startup, and the in-app Handshake folder view shows the loot and
+  handshake paths.
+- **Capture notifications.** When a capture finishes, CINDER shows
+  `HANDSHAKE CAPTURED`, `NO HANDSHAKE FOUND`, `CAPTURE CANCELLED` or
+  `CAPTURE FAILED` as a toast and writes the same result to the run log.
+- Handshake file listing is recursive so exports and future per-target
+  subfolders remain visible.
+
 ## 0.5.1 — 2026-12-01
 
 OTA enabled out of the box.

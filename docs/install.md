@@ -145,6 +145,7 @@ and require explicit confirmation before they can transmit.
 |---|---|
 | `/opt/cinder` | application, built-in payloads, docs |
 | `/var/lib/cinder` | settings, user payloads, captures, payload data |
+| `/var/lib/cinder/loot/handshakes` | SCALPEL captures and hash exports |
 | `/var/log/cinder` | session logs (plain text) |
 | `/var/lib/cinder/settings.json` | settings |
 | `/var/lib/cinder/payloads` | user payload folders |

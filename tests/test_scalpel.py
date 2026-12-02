@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import threading
+
 from cinder.app import App
 from cinder.hardware import scalpel
 from cinder.input.keys import KeyEvent
 from cinder.screens.base import Screen
 from cinder.screens.dialogs import DialogScreen, PromptScreen
 from cinder.screens.home import HomeScreen
-from cinder.screens.scalpel import ScalpelScreen, ScalpelTargetScreen, ScalpelTargetsScreen
+from cinder.screens.scalpel import (
+    ScalpelScreen,
+    ScalpelTargetScreen,
+    ScalpelTargetsScreen,
+    _result_message,
+)
 
 
 def test_security_gate_rejects_non_psk_targets():
@@ -107,6 +114,59 @@ def test_typed_confirmation_is_required_for_scalpel(tmp_path):
         app.screen.on_key(KeyEvent("enter"))
         assert called == [True]
         assert app.tx_count == 1
+    finally:
+        app.shutdown()
+
+
+def test_loot_handshake_path_is_created(tmp_path):
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        path = scalpel.handshake_dir(app.paths.data)
+        assert path == app.paths.data / "loot" / "handshakes"
+        assert path.is_dir()
+        assert path.parent.name == "loot"
+    finally:
+        app.shutdown()
+
+
+def test_capture_result_messages():
+    assert _result_message("/tmp/x.cap") == "HANDSHAKE CAPTURED"
+    assert _result_message(None) == "NO HANDSHAKE FOUND"
+    assert _result_message(None, cancelled=True) == "CAPTURE CANCELLED"
+    assert _result_message(None, error="boom") == "CAPTURE FAILED"
+
+
+def test_capture_result_is_toasted(tmp_path, monkeypatch):
+    class FakeJob:
+        def __init__(self):
+            self.lines = []
+            self.error = ""
+            self.cancel_event = threading.Event()
+
+        def log(self, line):
+            self.lines.append(line)
+
+        def progress(self, *_args):
+            pass
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        target = scalpel.Target("lab", "02:11:22:33:44:55", "6", "WPA2")
+        screen = ScalpelTargetScreen(app, target)
+        app.sim = False
+        captured = tmp_path / "captured.cap"
+        monkeypatch.setattr("cinder.screens.scalpel.run_output",
+                            lambda _app, _title, fn, _crumb, timeout=None: fn(FakeJob()))
+
+        monkeypatch.setattr(scalpel, "capture",
+                            lambda _target, _mode, _out_dir, _job: captured)
+        screen._run("passive")
+        assert app.toast_text == "HANDSHAKE CAPTURED"
+
+        monkeypatch.setattr(scalpel, "capture",
+                            lambda _target, _mode, _out_dir, _job: None)
+        screen._run("passive")
+        assert app.toast_text == "NO HANDSHAKE FOUND"
     finally:
         app.shutdown()
 

@@ -22,7 +22,7 @@ class ScalpelScreen(ListScreen):
         else:
             capable, detail = scalpel.monitor_status()
         targets = scalpel.sim_targets() if self.app.sim else scalpel.cached_targets()
-        out_dir = self.app.paths.data / "scalpel"
+        out_dir = scalpel.handshake_dir(self.app.paths.data)
         files = scalpel.handshake_files(out_dir)
         items = []
         if not capable:
@@ -63,17 +63,8 @@ class ScalpelScreen(ListScreen):
         elif item.label == "Choose access point":
             self.app.push(ScalpelTargetsScreen(self.app))
         elif item.label == "Handshake folder":
-            out_dir = self.app.paths.data / "scalpel"
-            files = scalpel.handshake_files(out_dir)
-            lines = ["# handshake artifacts", f"folder  {out_dir}", ""]
-            if not files:
-                lines += ["No captures yet.", "Run a SCALPEL capture first."]
-            else:
-                for path in files:
-                    lines.append(f"{scalpel.human_size(path):>8}  {path.name}")
-            lines += ["", "Raw .cap files stay local. Exports may be",
-                      ".22000 (hashcat), .john or .hccapx."]
-            self.app.push(TextScreen(self.app, "Handshakes", lines, "Wi-Fi / SCALPEL"))
+            self.app.push(TextScreen(self.app, "Handshakes", _handshake_lines(self.app),
+                                     "Wi-Fi / SCALPEL"))
         elif item.label == "Safety / legal":
             self.app.push(TextScreen(self.app, "SCALPEL / Safety", _safety_lines(),
                                      "Wi-Fi / SCALPEL"))
@@ -165,7 +156,8 @@ class ScalpelTargetScreen(ListScreen):
                 "clients of this BSSID to force a reconnect.",
             ], "Wi-Fi / SCALPEL"))
         elif item.label == "Handshake folder":
-            self.app.push(ScalpelScreen(self.app))
+            self.app.push(TextScreen(self.app, "Handshakes", _handshake_lines(self.app),
+                                     "Wi-Fi / SCALPEL"))
         elif item.label == "Safety / legal":
             self.app.push(TextScreen(self.app, "SCALPEL / Safety", _safety_lines(),
                                      "Wi-Fi / SCALPEL"))
@@ -196,7 +188,7 @@ class ScalpelTargetScreen(ListScreen):
 
     def _run(self, mode: str) -> None:
         target = self.target
-        out_dir = self.app.paths.data / "scalpel"
+        out_dir = scalpel.handshake_dir(self.app.paths.data)
         if self.app.sim:
             self.app.push(TextScreen(self.app, "SCALPEL / Simulator", [
                 "# simulator",
@@ -213,15 +205,44 @@ class ScalpelTargetScreen(ListScreen):
 
         def work(job):
             path = scalpel.capture(target, mode, out_dir, job)
+            cancelled = job.cancel_event.is_set()
+            result = _result_message(path, cancelled, job.error)
             self.app.log.event("scalpel", "finish", target=target.bssid, mode=mode,
-                               result=str(path) if path else "none")
+                               result=result, path=str(path) if path else "")
             if path:
-                job.log(f"+ saved {path}")
+                job.log(f"+ HANDSHAKE CAPTURED: {path}")
+            else:
+                job.log(f"!{result}")
+            self.app.toast(result, seconds=5.0)
             return path
 
         limit = scalpel.ACTIVE_TIMEOUT if mode == "active" else scalpel.PASSIVE_TIMEOUT
         run_output(self.app, f"SCALPEL ({mode})", work, "Wi-Fi / SCALPEL",
                    timeout=limit + 90)
+
+
+def _handshake_lines(app) -> list[str]:
+    out_dir = scalpel.handshake_dir(app.paths.data)
+    files = scalpel.handshake_files(out_dir)
+    lines = ["# handshake loot", f"loot    {out_dir.parent}", f"folder  {out_dir}", ""]
+    if not files:
+        lines += ["No captures yet.", "Run a SCALPEL capture first."]
+    else:
+        for path in files:
+            lines.append(f"{scalpel.human_size(path):>8}  {path.name}")
+    lines += ["", "Raw .cap files and exports stay local.",
+              "Exports may be .22000, .john or .hccapx."]
+    return lines
+
+
+def _result_message(path, cancelled: bool = False, error: str = "") -> str:
+    if cancelled:
+        return "CAPTURE CANCELLED"
+    if path:
+        return "HANDSHAKE CAPTURED"
+    if error:
+        return "CAPTURE FAILED"
+    return "NO HANDSHAKE FOUND"
 
 
 def _safety_lines() -> list[str]:

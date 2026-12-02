@@ -35,6 +35,11 @@ MAX_DEAUTH = 10
 BSSID_RE = re.compile(r"^[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}$")
 
 
+def handshake_dir(data_root: Path) -> Path:
+    """Standard loot path for every capture and export."""
+    return Path(data_root) / "loot" / "handshakes"
+
+
 @dataclass
 class Target:
     ssid: str
@@ -397,7 +402,7 @@ def capture(target: Target, mode: str, out_dir: Path, job,
 
 def handshake_files(out_dir: Path) -> list[Path]:
     try:
-        return sorted(p for p in out_dir.glob("scalpel-*") if p.is_file())
+        return sorted(p for p in out_dir.rglob("*") if p.is_file())
     except OSError:
         return []
 
