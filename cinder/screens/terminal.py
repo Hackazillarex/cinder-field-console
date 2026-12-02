@@ -137,8 +137,13 @@ class TerminalScreen(Screen):
         self.dirty = True
 
     def _feed(self, data: bytes) -> None:
-        text = ANSI_RE.sub("", data.decode("utf-8", "replace")).replace("\r", "")
+        raw = data.decode("utf-8", "replace")
+        clear = "\x1b[2J" in raw or "\x1bc" in raw
+        text = ANSI_RE.sub("", raw).replace("\r", "")
         with self.lock:
+            if clear:
+                self.lines = []
+                self.current = ""
             for char in text:
                 if char == "\n":
                     self.lines.append(self.current)

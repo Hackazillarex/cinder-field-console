@@ -21,9 +21,9 @@ from ..config import Paths
 
 PORT = 8081
 MAX_BYTES = 256 * 1024
-CATEGORIES = ("windows", "linux", "macos", "general")
+CATEGORIES = ("windows", "linux", "macos", "prank", "general")
 CATEGORY_LABELS = {"windows": "Windows", "linux": "Linux", "macos": "macOS",
-                   "general": "General"}
+                   "prank": "Prank", "general": "General"}
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}\.(duck|txt)$", re.IGNORECASE)
 WEBHOOK_RE = re.compile(
     r"^https://(?:discord|discordapp)\.com/api/webhooks/\d+/[A-Za-z0-9._-]+$"
@@ -196,6 +196,7 @@ automatically. Transcripts are sent only when you press Send.</p>
 <option value="windows">Windows</option>
 <option value="linux">Linux</option>
 <option value="macos">macOS</option>
+<option value="prank">Prank</option>
 <option value="general" selected>General</option>
 </select></div>
 

@@ -24,7 +24,7 @@ GADGET_DIR = Path("/sys/kernel/config/usb_gadget/cinder_badusb")
 USB_MUX = Path("/sys/class/leds/ext_usb_gpio_fun/brightness")
 SCRIPT_SUFFIXES = (".duck", ".txt")
 CATEGORY_NAMES = {"general": "General", "windows": "Windows", "linux": "Linux",
-                  "macos": "macOS"}
+                  "macos": "macOS", "prank": "Prank"}
 REPORT_DESC = bytes((
     0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x05, 0x07,
     0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01,
@@ -122,7 +122,7 @@ def script_categories(paths: Paths) -> list[tuple[str, int]]:
     counts: dict[str, int] = {}
     for _path, _builtin, category in script_entries(paths):
         counts[category] = counts.get(category, 0) + 1
-    preferred = [name for name in ("windows", "linux", "macos", "general")
+    preferred = [name for name in ("windows", "linux", "macos", "prank", "general")
                  if name in counts]
     rest = sorted(name for name in counts if name not in preferred)
     return [(name, counts[name]) for name in preferred + rest]

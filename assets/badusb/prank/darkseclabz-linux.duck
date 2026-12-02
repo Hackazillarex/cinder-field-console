@@ -1,0 +1,26 @@
+REM DarkSecLabz terminal prank (Linux)
+REM Opens a terminal, clears it, draws ASCII art and prints the welcome line.
+REM Authorized use only. Harmless visual prank.
+DELAY 1000
+CTRL ALT t
+DELAY 1500
+STRING clear
+ENTER
+DELAY 300
+STRING cat <<'EOF'
+ENTER
+STRING   ____             _        ____  _____ ____
+ENTER
+STRING  |  _ \  __ _ _ __| | __   / ___|| ____/ ___|
+ENTER
+STRING  | | | |/ _` | '__| |/ /   \___ \|  _|| |
+ENTER
+STRING  | |_| | (_| | |  |   <     ___) | |__| |___
+ENTER
+STRING  |____/ \__,_|_|  |_|\_\   |____/|_____\____|
+ENTER
+STRING EOF
+ENTER
+DELAY 250
+STRING echo "Welcome to DarkSecLabz"
+ENTER

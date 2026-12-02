@@ -1,0 +1,29 @@
+REM DarkSecLabz terminal prank (macOS)
+REM Opens Terminal, clears it, draws ASCII art and prints the welcome line.
+REM Authorized use only. Harmless visual prank.
+DELAY 800
+GUI SPACE
+DELAY 500
+STRING terminal
+ENTER
+DELAY 1400
+STRING clear
+ENTER
+DELAY 300
+STRING cat <<'EOF'
+ENTER
+STRING   ____             _        ____  _____ ____
+ENTER
+STRING  |  _ \  __ _ _ __| | __   / ___|| ____/ ___|
+ENTER
+STRING  | | | |/ _` | '__| |/ /   \___ \|  _|| |
+ENTER
+STRING  | |_| | (_| | |  |   <     ___) | |__| |___
+ENTER
+STRING  |____/ \__,_|_|  |_|\_\   |____/|_____\____|
+ENTER
+STRING EOF
+ENTER
+DELAY 250
+STRING echo "Welcome to DarkSecLabz"
+ENTER

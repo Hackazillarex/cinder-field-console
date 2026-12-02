@@ -32,5 +32,8 @@ def test_terminal_ansi_and_line_buffering(tmp_path):
         assert screen.current == "world"
         screen._feed(b"!\n")
         assert screen.lines[-1] == "world!"
+        screen._feed(b"\x1b[2Jfresh")
+        assert screen.lines == []
+        assert screen.current == "fresh"
     finally:
         app.shutdown()

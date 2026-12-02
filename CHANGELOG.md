@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.9 — 2026-12-02
+
+Prank category and DarkSecLabz terminal art.
+
+### Added
+
+- **Prank** category in BadUSB and the browser upload selector.
+- `darkseclabz-linux.duck` and `darkseclabz-macos.duck`: open a terminal, clear
+  it, draw DarkSecLabz ASCII art and print `Welcome to DarkSecLabz`.
+- Terminal handles clear-screen escape sequences.
+
 ## 0.6.8 — 2026-12-02
 
 Category-aware DuckyScript uploads.

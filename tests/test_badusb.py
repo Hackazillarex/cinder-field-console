@@ -36,6 +36,7 @@ def test_script_dirs_and_examples(tmp_path):
         assert categories["windows"] >= 3
         assert categories["linux"] >= 2
         assert categories["macos"] >= 3
+        assert categories["prank"] >= 2
         assert badusb.copy_examples(app.paths) == len(names)
         assert len(badusb.script_files(app.paths)) >= len(names)
     finally:
