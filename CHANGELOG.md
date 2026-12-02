@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.11 — 2026-12-02
+
+Colorful DarkSecLabz terminal takeover.
+
+### Changed
+
+- DarkSecLabz prank now has a cyan figlet banner, magenta borders, a blinking
+  yellow welcome line, fake module-loading dots, live host/user/kernel/time
+  details and hidden cursor during the sequence.
+- Linux and macOS variants use the same safe `printf` command structure.
+
 ## 0.6.10 — 2026-12-02
 
 Fix DarkSecLabz terminal art.
