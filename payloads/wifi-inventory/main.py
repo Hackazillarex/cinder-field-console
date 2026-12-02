@@ -5,6 +5,10 @@ import cinder_api as api
 
 
 def main():
+    target = api.target()
+    if target:
+        api.log(f"selected target {target.get('ssid') or '<hidden>'} "
+                f"({target.get('bssid') or '?'})")
     api.log("reading cached scan results (no rescan)")
     rows = api.wifi_networks()
     if not rows:

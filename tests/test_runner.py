@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from cinder.config import Paths, Settings
@@ -64,6 +65,24 @@ def test_active_payload_requires_confirmation(tmp_path):
                                                  allow_active=False)
     assert code == 4
     assert "not confirmed" in "\n".join(job.lines)
+
+
+def test_target_context_reaches_payload(tmp_path):
+    paths = make_paths(tmp_path)
+    payload = builtin(paths, "wifi-target-report")
+    job = Job("target", lambda j: None)
+    target = {
+        "kind": "wifi",
+        "ssid": "FIELD-LAB",
+        "bssid": "02:11:22:33:44:55",
+        "channel": "6",
+        "security": "WPA2",
+    }
+    code = PayloadRunner(paths, Settings()).run(payload, job, dry_run=True,
+                                                 target=target)
+    assert code == 0, "\n".join(job.lines)
+    saved = paths.data / "payload-data" / payload.id / "wifi-target.json"
+    assert json.loads(saved.read_text()) == target
 
 
 def test_missing_entry_is_reported(tmp_path):

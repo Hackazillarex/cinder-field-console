@@ -29,6 +29,7 @@ User payloads live in `/var/lib/cinder/payloads` on a device, or
   "author": "operator",
   "description": "Connect to an allowed host and report certificate expiry.",
   "category": "network",
+  "targets": ["wifi"],
   "risk": "active",
   "timeout": 30,
   "entry": "main.py",
@@ -51,6 +52,7 @@ User payloads live in `/var/lib/cinder/payloads` on a device, or
 | `requires` | no | list of executables or absolute paths |
 | `args` | no | list of `{name,label,default}` prompts |
 | `category` | no | free-form grouping label |
+| `targets` | no | list of target kinds, currently `wifi`; controls the target payload menu |
 
 `risk: active` means the payload may transmit or change hardware. The UI asks
 the operator to confirm before every active run, and the SDK refuses active
@@ -68,6 +70,7 @@ The runner sets:
 | `CINDER_SCOPE_JSON` | `{"enabled": bool, "allow": ["CIDR", …]}` |
 | `CINDER_DATA_DIR` | private writable directory for this payload |
 | `CINDER_ARGS` | JSON object of prompted arguments |
+| `CINDER_TARGET` | JSON context for a scanned target (SSID/BSSID/channel/security) |
 | `CINDER_LOG_FILE` | session log path (append-only) |
 | `PYTHONPATH` | app root + SDK directory |
 | `HOME`, `TMPDIR` | confined to the data/cache directories |
@@ -90,6 +93,8 @@ group, then `SIGKILL` after a short grace period.
 | Function | Purpose |
 |---|---|
 | `api.payload_id()` | current id |
+| `api.target()` | selected target dict, or `{}` from the generic browser |
+| `api.target_value(name, default)` | read one target field |
 | `api.dry_run()` | true in dry-run |
 | `api.allow_active()` | true only after confirmation |
 | `api.stop_requested()` | true after a stop signal |
@@ -168,6 +173,30 @@ def main():
 if __name__ == "__main__":
     raise SystemExit(main())
 ```
+
+## Target-aware payloads
+
+Add `targets` to the manifest when the payload should appear after selecting a
+scanned target:
+
+```json
+{
+  "id": "wifi-target-report",
+  "targets": ["wifi"]
+}
+```
+
+Then read the context with:
+
+```python
+target = api.target()
+api.log(f"{target['ssid']} {target['bssid']} ch{target['channel']}")
+```
+
+The Wi-Fi live-scan and saved-network screens pass `kind`, `source`, `ssid`,
+`bssid`, `channel`, `frequency`, `security`, `signal_dbm`,
+`signal_percent`, `vendor` and `clients` when available. The native SCALPEL
+action uses the same target context.
 
 ## Writing and running
 

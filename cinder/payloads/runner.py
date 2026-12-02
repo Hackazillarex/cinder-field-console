@@ -27,7 +27,8 @@ class PayloadRunner:
         self.app_root = self.sdk_dir.parent
 
     def run(self, payload: Payload, job, dry_run: bool = False,
-            allow_active: bool = False, args: dict | None = None) -> int:
+            allow_active: bool = False, args: dict | None = None,
+            target: dict | None = None) -> int:
         if payload.error or payload.manifest_error:
             job.log("!" + (payload.error or payload.manifest_error))
             return 2
@@ -52,6 +53,7 @@ class PayloadRunner:
             }),
             "CINDER_DATA_DIR": str(data),
             "CINDER_ARGS": json.dumps(args or {}),
+            "CINDER_TARGET": json.dumps(target or {}),
             "CINDER_LOG_FILE": str(self.paths.logs / "payload.log"),
             "PYTHONPATH": os.pathsep.join([str(self.app_root), str(self.sdk_dir)]),
             "PYTHONUNBUFFERED": "1",

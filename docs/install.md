@@ -127,12 +127,17 @@ and require explicit confirmation before they can transmit.
    keyboard node, tools and storage.
 4. Open **Payloads → Payload self-test → Dry run**. It should pass without
    sending traffic.
-5. Try a passive scan in **Wi-Fi Recon → Cached networks**. The cache may be
-   empty until a rescan or NetworkManager scan has run.
-6. **Wi-Fi Recon → SCALPEL handshake** is disabled unless a monitor-capable
-   adapter is attached. The internal radio is managed/AP/IBSS only. Active
-   mode sends a scoped deauth burst and requires typing `SCALPEL` to authorize;
-   use it only on networks you own or have written permission to test.
+5. Open **Wi-Fi → Live scan**, highlight an access point and press Enter. The
+   **Target Payloads** menu carries that AP's SSID, BSSID, channel, security
+   and signal into every action.
+6. **SCALPEL handshake** is the native target action. It is disabled unless a
+   monitor-capable adapter is attached; the internal radio is managed/AP/IBSS
+   only. Active mode sends a scoped deauth burst and requires typing
+   `SCALPEL` to authorize; use it only on networks you own or have written
+   permission to test.
+7. Other payloads appear under the same target menu when their manifest
+   declares `"targets": ["wifi"]`. They can read the AP context with
+   `api.target()`.
 
 ## 5. Runtime paths
 

@@ -96,12 +96,18 @@ class PayloadDetailScreen(ListScreen):
     breadcrumb = "Payloads / Detail"
     key_hints = [("up/down", "Move"), ("enter", "Run"), ("esc", "Back")]
 
-    def __init__(self, app, store: PayloadStore, payload: Payload, edit: bool = False):
+    def __init__(self, app, store: PayloadStore, payload: Payload, edit: bool = False,
+                 target: dict | None = None):
         super().__init__(app)
         self.store = store
         self.payload = payload
+        self.target = target or {}
         self.title = payload.name
-        self.subtitle = payload.description[:78]
+        if self.target:
+            label = self.target.get("ssid") or self.target.get("bssid") or "target"
+            self.subtitle = f"{payload.description[:52]} / {label}"[:78]
+        else:
+            self.subtitle = payload.description[:78]
         if edit:
             self._after_enter = True
         else:
@@ -198,6 +204,9 @@ class PayloadDetailScreen(ListScreen):
             purpose = f"Run active payload '{payload.name}'."
             if target:
                 purpose += f" It may contact {target}."
+            if self.target:
+                label = self.target.get("ssid") or self.target.get("bssid") or "selected target"
+                purpose += f" Target context: {label}."
             self.app.require_active(target, purpose,
                                     lambda: self._execute(dry_run, values))
             return
@@ -209,10 +218,12 @@ class PayloadDetailScreen(ListScreen):
 
         def work(job):
             self.app.log.event("payload", "run", id=payload.id, dry_run=dry_run,
-                               active=payload.risk == "active", args=values)
+                               active=payload.risk == "active", args=values,
+                               target=self.target.get("bssid")
+                               if self.target else None)
             code = runner.run(payload, job, dry_run=dry_run,
                               allow_active=(payload.risk == "active" and not dry_run),
-                              args=values)
+                              args=values, target=self.target)
             self.app.log.event("payload", "exit", id=payload.id, code=code)
             return code
 

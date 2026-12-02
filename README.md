@@ -1,6 +1,6 @@
 # CINDER — Field Console
 
-A keyboard-first, read-only security-testing console for the **M5Stack
+A keyboard-first, target-aware security-testing console for the **M5Stack
 CardputerZero**. CINDER is an independent project: it is not an extension of
 any earlier firmware and shares no code, branding or assets with the Hak5
 WiFi Pineapple Pager or with any prior DarkCard build.
@@ -10,9 +10,9 @@ WiFi Pineapple Pager or with any prior DarkCard build.
 > 320×170 panel, the TCA8418 keyboard (Z/X/C/F arrows without Fn, plus a Sym
 > symbol layer), Wi-Fi (cached + continuous live scan), Bluetooth, IR receive,
 > audio playback, battery, RTC, USB, GPIO/I²C, logs and the payload dry run
-> were exercised on the device. Camera capture is unavailable on this
-> image/unit, and IR send needs a lircd remote database. See
-> [docs/compatibility.md](docs/compatibility.md) and
+> were exercised on the device. The 0.5.0 target-payload flow is host-tested.
+> Camera capture is unavailable on this image/unit, and IR send needs a lircd
+> remote database. See [docs/compatibility.md](docs/compatibility.md) and
 > [docs/testing.md](docs/testing.md) for exactly what was and was not tested.
 
 ![CINDER dashboard](docs/screenshots/01-home.png)
@@ -20,16 +20,20 @@ WiFi Pineapple Pager or with any prior DarkCard build.
 ## What it is
 
 - A 320×170 framebuffer UI written in Python. No X, no Wayland, no desktop.
-- A module grid: Wi-Fi recon (cached scan, continuous live scan, link
-  diagnostics), Bluetooth inventory, network utilities, Python payloads, IR,
-  USB/serial, GPIO, camera/audio, logs, system, settings and recovery.
+- A module grid: Wi-Fi recon (live scan → target → payloads), Bluetooth
+  inventory, network utilities, Python payloads, IR, USB/serial, GPIO,
+  camera/audio, logs, system, settings and recovery.
+- A target payload menu on every scanned AP. **SCALPEL** is the native
+  handshake-capture action; Python payloads can declare
+  `"targets": ["wifi"]` and receive the AP context through `api.target()`.
 - A small Python payload runtime with manifests, a documented SDK, dry-run,
   timeouts, memory limits, cancellation and local logs.
 - Over-the-air updates from a self-hosted release feed (see below).
 - Passive by default. Anything that transmits or changes hardware is labelled
   `ACTIVE`, requires explicit confirmation, and must pass the scope allowlist.
-- Local-only logs. No telemetry, no cloud, no credential capture, no
-  deauthentication, jamming, injection, persistence or exfiltration helpers.
+  SCALPEL active mode additionally requires typing `SCALPEL`.
+- Local-only logs. No telemetry, no cloud, no credential capture, jamming,
+  injection, persistence or exfiltration helpers.
 
 ## Screens
 
@@ -117,14 +121,29 @@ payloads and logs survive an update.
 - [docs/troubleshooting.md](docs/troubleshooting.md) — common failures.
 - [CHANGELOG.md](CHANGELOG.md) — release history.
 
+## SCALPEL
+
+**Wi-Fi → Live scan → select an AP → SCALPEL handshake** is a native port of
+the Pager SCALPEL payload. It locks one BSSID/channel and captures a WPA/WPA2
+handshake, either passively or with a scoped deauth burst in active mode. It
+requires a monitor-capable interface; the internal CardputerZero radio reports
+managed/AP/IBSS only, so the action stays disabled until an external USB
+adapter is attached. WPA3/SAE/OWE, WEP, open and enterprise/EAP targets are
+rejected. Active mode requires typing `SCALPEL` to authorize, and all starts,
+finishes and exports are recorded locally.
+
 ## Safety policy
 
 CINDER is a diagnostic field console, not an attack platform. It does not
 implement credential theft, stealth persistence, unauthorized access, traffic
-exfiltration, jamming, deauthentication or automatic disruptive traffic.
-Active actions are limited to ordinary, operator-confirmed probes inside the
-operator's own configured scope. Wi-Fi scanning stays read-only; monitor mode
-and packet injection are not enabled by CINDER.
+exfiltration, jamming or automatic disruptive traffic. Active actions are
+limited to operator-confirmed probes inside the operator's configured scope.
+
+SCALPEL is the sole deauthentication path: scoped to one selected BSSID,
+requiring a monitor-capable adapter and the typed `SCALPEL` confirmation in
+active mode, and intended only for networks you own or have written permission
+to test. Target-aware payloads inherit the same active, scope and dry-run
+rules. See [docs/payload-api.md](docs/payload-api.md).
 
 ## Licensing
 

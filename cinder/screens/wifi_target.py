@@ -1,0 +1,177 @@
+"""Target-aware Wi-Fi payload menu.
+
+A live scan or saved-network entry opens this screen.  It carries the selected
+BSSID/channel/security context into native actions (SCALPEL) and into Python
+payloads that declare ``targets: ["wifi"]`` in their manifest.
+"""
+
+from __future__ import annotations
+
+from ..hardware import scalpel, wifi
+from ..payloads.store import Payload, PayloadStore
+from ..ui.widgets import MenuItem
+from .base import ListScreen, TextScreen
+from .payloads import PayloadDetailScreen, PayloadsScreen, missing_requirements
+from .scalpel import ScalpelTargetScreen
+
+
+def target_from_scan(entry: wifi.ScanEntry) -> dict:
+    return {
+        "kind": "wifi",
+        "source": "live_scan",
+        "ssid": entry.ssid,
+        "bssid": entry.bssid,
+        "channel": entry.channel,
+        "frequency": entry.freq,
+        "security": entry.security,
+        "signal_dbm": entry.dbm,
+        "signal_percent": entry.signal,
+        "vendor": entry.vendor,
+        "clients": entry.clients,
+    }
+
+
+def target_from_network(network: wifi.WifiNetwork) -> dict:
+    return {
+        "kind": "wifi",
+        "source": "saved_scan",
+        "ssid": network.ssid,
+        "bssid": network.bssid,
+        "channel": network.channel,
+        "security": network.security,
+        "signal_percent": network.signal,
+        "clients": 0,
+    }
+
+
+def target_label(target: dict) -> str:
+    ssid = str(target.get("ssid") or "<hidden>")
+    bssid = str(target.get("bssid") or "")
+    channel = str(target.get("channel") or "?")
+    security = str(target.get("security") or "open")
+    return f"{ssid}  {bssid}  ch{channel}  {security}"
+
+
+class WifiTargetScreen(ListScreen):
+    title = "Target Payloads"
+    breadcrumb = "Wi-Fi / Target"
+
+    def __init__(self, app, target: dict):
+        super().__init__(app)
+        self.target = target
+        self.subtitle = target_label(target)[:78]
+        self.store = PayloadStore(app.paths)
+        self.payloads: list[Payload] = []
+
+    def on_enter(self) -> None:
+        self._build()
+
+    def _build(self) -> None:
+        if self.app.sim:
+            monitor_ok, monitor_note = True, "simulator: monitor adapter assumed"
+        else:
+            monitor_ok, monitor_note = scalpel.monitor_status()
+        self.payloads = self.store.for_target("wifi")
+        items = [
+            MenuItem("SCALPEL handshake",
+                     "native / WPA2" if monitor_ok else "monitor adapter required",
+                     status="available" if monitor_ok else "unavailable",
+                     icon="wifi", meta={"active": True}),
+        ]
+        for payload in self.payloads:
+            missing = missing_requirements(payload, self.app.sim)
+            status = "available"
+            reason = ""
+            detail = f"{payload.risk} v{payload.version}"
+            if payload.manifest_error:
+                status, reason = "error", "bad manifest"
+            elif payload.error:
+                status, reason = "error", payload.error
+            elif missing:
+                status, reason = "unavailable", "missing " + ",".join(missing)
+            items.append(MenuItem(
+                payload.name, reason or detail, status=status, icon="code", data=payload,
+                enabled=not payload.manifest_error and not payload.error,
+                reason=reason,
+            ))
+        if not self.payloads:
+            items.append(MenuItem("No Wi-Fi payloads installed", "generic browser",
+                                  status="unavailable", icon="code"))
+        items += [
+            MenuItem("All payloads", "generic browser", status="available", icon="code"),
+            MenuItem("Target details", "BSSID / channel", status="available", icon="net"),
+            MenuItem("Safety / legal", "authorized testing", status="available", icon="shield"),
+        ]
+        if not monitor_ok:
+            items[0].enabled = True
+            items[0].reason = monitor_note
+        self.set_items(items, keep=False)
+
+    def refresh(self) -> None:
+        self._build()
+        self.app.invalidate()
+
+    def hints(self):
+        return [("up/down", "Move"), ("enter", "Run"), ("r", "Reload"), ("esc", "Back")]
+
+    def on_activate(self, item: MenuItem) -> None:
+        if item.label == "SCALPEL handshake":
+            target = self.target
+            self.app.push(ScalpelTargetScreen(self.app, scalpel.Target(
+                str(target.get("ssid") or ""),
+                str(target.get("bssid") or ""),
+                str(target.get("channel") or ""),
+                str(target.get("security") or ""),
+                int(target.get("signal_percent") or 0),
+                int(target.get("clients") or 0),
+            )))
+        elif item.data is not None:
+            self.app.push(PayloadDetailScreen(self.app, self.store, item.data,
+                                              target=self.target))
+        elif item.label == "All payloads":
+            self.app.push(PayloadsScreen(self.app))
+        elif item.label == "Target details":
+            self.app.push(TextScreen(self.app, "Wi-Fi Target", _target_lines(self.target),
+                                     "Wi-Fi / Target"))
+        elif item.label == "Safety / legal":
+            self.app.push(TextScreen(self.app, "Target / Safety", _safety_lines(),
+                                     "Wi-Fi / Target"))
+
+
+def _target_lines(target: dict) -> list[str]:
+    return [
+        "# selected target",
+        f"ssid      {target.get('ssid') or '<hidden>'}",
+        f"bssid     {target.get('bssid') or '?'}",
+        f"channel   {target.get('channel') or '?'}",
+        f"frequency {target.get('frequency') or '?'}",
+        f"security  {target.get('security') or 'open'}",
+        f"signal    {target.get('signal_percent') or 0}%"
+        + (f"  ({target.get('signal_dbm')} dBm)" if target.get("signal_dbm") else ""),
+        f"vendor    {target.get('vendor') or 'unknown'}",
+        f"clients   {target.get('clients') or 'unknown'}",
+        f"source    {target.get('source') or 'scan'}",
+        "",
+        "Native SCALPEL and target-aware payloads",
+        "receive this context. Payloads can call",
+        "api.target() to read it.",
+    ]
+
+
+def _safety_lines() -> list[str]:
+    return [
+        "# target actions",
+        "Use only on networks you own or have written",
+        "permission to test.",
+        "",
+        "SCALPEL active mode sends deauth frames and",
+        "requires typing SCALPEL to authorize. It also",
+        "needs a monitor-capable adapter; the internal",
+        "radio is managed/AP/IBSS only.",
+        "",
+        "Python payloads run with the selected target in",
+        "CINDER_TARGET and keep their usual scope and",
+        "active-confirmation checks.",
+        "",
+        "All actions and payload runs are logged locally.",
+    ]

@@ -1,0 +1,14 @@
+{
+  "id": "wifi-target-report",
+  "name": "Wi-Fi target report",
+  "version": "1.0.0",
+  "author": "CINDER",
+  "description": "Save the selected AP context (SSID, BSSID, channel, security, signal) locally.",
+  "category": "wifi",
+  "targets": ["wifi"],
+  "risk": "passive",
+  "timeout": 20,
+  "entry": "main.py",
+  "requires": [],
+  "args": []
+}

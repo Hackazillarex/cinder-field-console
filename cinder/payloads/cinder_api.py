@@ -11,6 +11,7 @@ Environment provided by the runner:
   CINDER_ALLOW_ACTIVE   "1" only after explicit confirmation
   CINDER_SCOPE_JSON     {"enabled": bool, "allow": ["..."]}
   CINDER_DATA_DIR       per-payload writable directory
+  CINDER_TARGET         JSON target context from a target-aware screen
   CINDER_LOG_FILE       session log path (append-only)
 """
 
@@ -71,6 +72,24 @@ def stop_requested() -> bool:
 
 def payload_id() -> str:
     return os.environ.get("CINDER_PAYLOAD_ID", "unknown")
+
+
+def target() -> dict:
+    """Target context supplied by a target-aware screen (for example Wi-Fi).
+
+    Returns an empty dict when the payload was launched from the generic
+    Payloads browser rather than from a scanned target.
+    """
+    try:
+        value = json.loads(os.environ.get("CINDER_TARGET", "{}"))
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def target_value(name: str, default=None):
+    """Read one field from :func:`target`."""
+    return target().get(name, default)
 
 
 def dry_run() -> bool:

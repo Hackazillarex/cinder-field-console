@@ -21,12 +21,5 @@ release/
 ota/*.tar.gz
 ota/version.json
 
-# Removed from this distribution: a deauth / WPA-handshake-capture feature that
-# is intentionally not part of CINDER. The files are kept out of the repository
-# and the update feed; delete them locally if you do not want them either.
-cinder/hardware/scalpel.py
-cinder/screens/scalpel.py
-tests/test_scalpel.py
-
 # OS
 .DS_Store

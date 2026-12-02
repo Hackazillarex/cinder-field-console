@@ -27,6 +27,7 @@ hardware evidence behind each **VERIFIED** row is in
 | Wi-Fi link diagnostics | `iw dev link/info`, `nmcli dev show` | VERIFIED | Link and address read from the connected `wlan0` |
 | Monitor capability | `iw dev` + `iw phy info` | VERIFIED | Internal `wlan0` reports IBSS/managed/AP only; SCALPEL requires a monitor-capable adapter |
 | SCALPEL capture | `airmon-ng`, `airodump-ng`, `aireplay-ng`, `wpapcap2john` | UNVERIFIED | Command construction, gating and typed authorization are host-tested; no hardware capture was run because this unit has no monitor interface |
+| Wi-Fi target payloads | live/saved scan → target menu → payloads | READY | Target context, manifest filtering, `CINDER_TARGET` and the native SCALPEL action are host-tested; on-panel flow not yet observed |
 | Bluetooth inventory | `bluetoothctl` | VERIFIED | `hci0` up, `F0:40:AF:90:8B:6F` |
 | Bluetooth discovery | `bluetoothctl scan on` | UNVERIFIED | **ACTIVE**, confirmed, 8 s; not performed in the hardware run |
 | DNS lookup | `getaddrinfo` | READY | Local resolver only, no packets sent by CINDER |

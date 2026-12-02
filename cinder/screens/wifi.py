@@ -13,7 +13,7 @@ from .run import run_output
 class WifiScreen(ListScreen):
     title = "Wi-Fi Recon"
     breadcrumb = "Wi-Fi"
-    subtitle = "Cached scans and link facts. Live rescan is explicit and active."
+    subtitle = "Live scan, pick an AP, then choose a target payload or SCALPEL."
 
     def on_enter(self) -> None:
         self._build()
@@ -109,7 +109,7 @@ class WifiScreen(ListScreen):
     def _cached_text() -> list[str]:
         rows = wifi.cached_networks()
         if not rows:
-            return ["No cached results.", "Use Live rescan (active) to populate the cache."]
+            return ["No cached results.", "Use Live scan or Quick rescan to populate the cache."]
         out = ["# cached scan (no probes sent)"]
         for row in rows:
             out.append(f"{row.signal:>3}%  ch{row.channel:<3} {row.security:<6} "
@@ -136,24 +136,11 @@ class NetworkListScreen(ListScreen):
         self.refresh()
 
     def on_activate(self, item: MenuItem) -> None:
-        row = item.data
-        lines = [
-            "# network",
-            f"ssid        {row.ssid or '<hidden>'}",
-            f"bssid       {row.bssid}",
-            f"signal      {row.signal}%  {wifi.signal_bar(row.signal)}",
-            f"channel     {row.channel}",
-            f"security    {row.security or 'open'}",
-            f"in use      {row.in_use or 'no'}",
-            "",
-            "# safety",
-            "CINDER reads this from the scan cache.",
-            "It does not associate or transmit to this network.",
-        ]
-        self.app.push(TextScreen(self.app, "Network", lines, "Wi-Fi / Network"))
+        from .wifi_target import WifiTargetScreen, target_from_network
+        self.app.push(WifiTargetScreen(self.app, target_from_network(item.data)))
 
     def hints(self):
-        return [("up/down", "Move"), ("enter", "Details"), ("r", "Refresh"), ("esc", "Back")]
+        return [("up/down", "Move"), ("enter", "Payloads"), ("r", "Refresh"), ("esc", "Back")]
 
 
 def _interfaces_lines() -> list[str]:
@@ -202,7 +189,7 @@ class WifiLiveScanScreen(Screen):
             self.scanner.stop()
 
     def hints(self):
-        return [("up/down", "Scroll"), ("enter", "Details"), ("r", "Restart"), ("esc", "Stop")]
+        return [("up/down", "Scroll"), ("enter", "Payloads"), ("r", "Restart"), ("esc", "Stop")]
 
     # ----------------------------------------------------------------
     def on_key(self, event) -> bool:
@@ -211,7 +198,7 @@ class WifiLiveScanScreen(Screen):
             return True
         if event.key == "enter":
             if self._entries and self.index < len(self._entries):
-                self._details(self._entries[self.index])
+                self._open_target(self._entries[self.index])
             return True
         if event.key == "r":
             if self.scanner is not None:
@@ -258,27 +245,9 @@ class WifiLiveScanScreen(Screen):
         _x0, y0, _x1, y1 = self.body_rect()
         return max(1, (y1 - y0 - self.HEADER_H) // self.ROW_H)
 
-    def _details(self, e: wifi.ScanEntry) -> None:
-        started = self.scanner.started_at if self.scanner else 0.0
-        def seen(t: float) -> str:
-            return f"T+{max(0, int(t - started))}s" if started else "-"
-        lines = [
-            "# access point",
-            f"ssid      {e.ssid or '<hidden>'}",
-            f"bssid     {e.bssid}",
-            f"vendor    {e.vendor or 'unknown'}",
-            f"signal    {e.dbm} dBm  ({e.signal}%)",
-            f"channel   {e.channel}  freq {e.freq} MHz",
-            f"security  {e.security}",
-            f"clients   {e.clients}",
-            f"first     {seen(e.first_seen)}",
-            f"last      {seen(e.last_seen)}",
-            "",
-            "# safety",
-            "Read from beacons only. CINDER does not",
-            "associate or inject frames here.",
-        ]
-        self.app.push(TextScreen(self.app, "Access point", lines, "Wi-Fi / Live / AP"))
+    def _open_target(self, entry: wifi.ScanEntry) -> None:
+        from .wifi_target import WifiTargetScreen, target_from_scan
+        self.app.push(WifiTargetScreen(self.app, target_from_scan(entry)))
 
     # ----------------------------------------------------------------
     def draw_body(self, c: Canvas) -> None:

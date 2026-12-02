@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.5.0 — 2026-12-01
+
+Target-aware Wi-Fi payloads and SCALPEL.
+
+### Added
+
+- **Live scan → target → payloads.** Pressing Enter on an AP in the live scan
+  (or a saved-network entry) now opens a target payload menu instead of a
+  plain detail screen. The menu carries the selected SSID, BSSID, channel,
+  frequency, security, signal, vendor and client count.
+- **SCALPEL in the target menu.** SCALPEL is a native target payload again,
+  with passive and active deauth capture. Active mode still requires the
+  typed `SCALPEL` acknowledgment and a monitor-capable adapter.
+- **Target-aware Python payloads.** Manifests may declare
+  `"targets": ["wifi"]`; those payloads appear in the target menu and receive
+  `CINDER_TARGET` JSON plus `api.target()` / `api.target_value()`.
+- **Wi-Fi target report** payload saves the selected AP context locally.
+  `wifi-inventory` also declares Wi-Fi target support and logs the selected
+  target when launched from the AP menu.
+- OTA release packaging now includes SCALPEL and the target-aware payload
+  files; the previous repository exclusion is removed.
+
+### Safety
+
+- SCALPEL remains the only deauthentication path. It is scoped to one BSSID,
+  starts only after explicit confirmation, requires the typed token in active
+  mode, logs locally, and stays disabled on the internal managed/AP/IBSS radio.
+- Target payloads inherit the existing active confirmation, scope and dry-run
+  rules; target context does not bypass them.
+
 ## 0.4.2 — 2026-12-01
 
 ### Changed

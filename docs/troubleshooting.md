@@ -128,14 +128,16 @@ for i in $(iw dev | awk '/Interface/ {print $2}'); do
 done
 ```
 
-A phy that lists `* monitor` can be used by **Wi-Fi Recon → SCALPEL handshake**.
-The normal Wi-Fi list and rescan do not switch monitor mode by themselves.
+A phy that lists `* monitor` can be used by **Wi-Fi → Live scan → target →
+SCALPEL handshake**. The normal Wi-Fi list and scan do not switch monitor mode
+by themselves.
 
 ## Wi-Fi shows no networks
 
-Cached results may be empty. Use **Wi-Fi Recon → Live rescan** (active,
-confirmed). It requests an ordinary NetworkManager scan; it does not inject or
-deauthenticate. SCALPEL is a separate, explicitly authorized capture action.
+Cached results may be empty. Use **Wi-Fi → Live scan** (active, confirmed).
+It requests ordinary scans and accumulates APs until you stop it. Selecting an
+AP opens **Target Payloads**; SCALPEL is a separate, explicitly authorized
+capture action.
 
 ## Bluetooth unavailable
 

@@ -26,8 +26,6 @@ echo "==> packing  $TARBALL"
 tar -czf "$OUT/$TARBALL" \
     --exclude='__pycache__' \
     --exclude='*.pyc' \
-    --exclude='cinder/hardware/scalpel.py' \
-    --exclude='cinder/screens/scalpel.py' \
     --exclude='tests' \
     --exclude='build' \
     --exclude='.git' \

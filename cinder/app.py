@@ -227,8 +227,13 @@ class App:
         self.push(PromptScreen(self, title, label, initial, on_submit, on_cancel=on_cancel,
                                max_len=max_len, secret=secret))
 
-    def require_active(self, target: str, purpose: str, on_confirm) -> bool:
-        """Scope check + explicit confirmation before an active action."""
+    def require_active(self, target: str, purpose: str, on_confirm,
+                       confirm_key: str = "", confirm_label: str = "Run") -> bool:
+        """Scope check + explicit confirmation before an active action.
+
+        ``confirm_key`` adds a typed acknowledgement for higher-risk actions
+        such as SCALPEL active mode; ordinary dialogs are unchanged.
+        """
         if target:
             decision = self.scope.check(target)
         else:
@@ -248,7 +253,8 @@ class App:
             "Confirm active action",
             f"{purpose}\n\nTarget: {target}\nScope: {decision.reason}\n"
             "This sends traffic or changes hardware state.",
-            "Run", lambda: (self.note_tx(), on_confirm()), danger=True,
+            confirm_label, lambda: (self.note_tx(), on_confirm()), danger=True,
+            confirm_key=confirm_key,
         )
         return True
 

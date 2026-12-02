@@ -63,6 +63,12 @@ class Payload:
         return value if isinstance(value, list) else []
 
     @property
+    def targets(self) -> list[str]:
+        """Target kinds this payload accepts, such as ``wifi``."""
+        value = self.manifest.get("targets", [])
+        return [str(v) for v in value] if isinstance(value, list) else []
+
+    @property
     def valid(self) -> bool:
         return not self.error and not self.manifest_error
 
@@ -85,6 +91,10 @@ class PayloadStore:
                     continue
                 rows[payload.id] = payload
         return sorted(rows.values(), key=lambda p: (p.risk == "active", p.name.lower()))
+
+    def for_target(self, kind: str) -> list[Payload]:
+        """Payloads whose manifest advertises this target kind."""
+        return [payload for payload in self.scan() if kind in payload.targets]
 
     def _load(self, directory: Path, builtin: bool) -> Payload:
         manifest_path = directory / "manifest.json"
@@ -116,6 +126,9 @@ class PayloadStore:
             problems.append("id must be lowercase letters, digits and hyphens")
         if manifest.get("risk") not in RISKS:
             problems.append("risk must be passive or active")
+        targets = manifest.get("targets", [])
+        if not isinstance(targets, list) or any(not isinstance(v, str) for v in targets):
+            problems.append("targets must be a list of strings")
         entry = directory / str(manifest.get("entry", "main.py"))
         if not entry.exists():
             problems.append(f"missing entry: {entry.name}")
@@ -136,6 +149,7 @@ class PayloadStore:
             "author": "operator",
             "description": "New local payload. Edit main.py and manifest.json.",
             "category": "custom",
+            "targets": [],
             "risk": risk,
             "timeout": 60,
             "entry": "main.py",

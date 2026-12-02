@@ -198,7 +198,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **69 passed, 0 failed**.
+Result: **82 passed, 0 failed**.
 
 Static check:
 
@@ -207,19 +207,21 @@ Static check:
 # All checks passed!
 ```
 
-### What the 69 tests cover
+### What the 82 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
 | `tests/test_keys.py` | 4 | Linux keycodes, Shift/Sym characters, modifier handling |
 | `tests/test_scope.py` | 5 | In-scope/out-of-scope IPs, invalid targets, explicit hosts, disabled-scope fail-closed |
 | `tests/test_payloads.py` | 6 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import |
-| `tests/test_runner.py` | 4 | Dry-run self-test, active denial in dry-run, unconfirmed active payload refusal, missing entry reporting |
-| `tests/test_interaction.py` | 4 | One-shot search prompt, active confirmation, out-of-scope block, active payload confirmation before starting |
+| `tests/test_runner.py` | 5 | Dry-run self-test, active denial in dry-run, unconfirmed active payload refusal, missing entry reporting, target context propagation |
+| `tests/test_interaction.py` | 5 | One-shot search prompt, active confirmation, out-of-scope block, active payload confirmation before starting, prompt max-length regression |
 | `tests/test_arrows.py` | 5 | No-Fn Z/X/C/F navigation, text-entry preservation, Alt cursor movement, scrolling |
 | `tests/test_sym.py` | 7 | Sym scan-code table, punctuation coverage, tap/hold/lock state machine, prompt symbol entry |
-| `tests/test_wifi_scan.py` | 4 | `iw scan` beacon parsing, security classification, signal mapping, OUI lookup |
+| `tests/test_wifi_scan.py` | 5 | `iw scan` beacon parsing, security classification, signal mapping, OUI lookup, scanner liveness |
 | `tests/test_scalpel.py` | 8 | WPA/WPA2 security gate, `airmon-ng` parsing, scoped `airodump-ng`/`aireplay-ng` commands, monitor detection, handshake detection, typed `SCALPEL` authorization, simulator screens |
+| `tests/test_wifi_target.py` | 6 | scan/saved target conversion, WiFi payload filtering, live-scan/saved-target navigation, target menu, target context in the SDK |
+| `tests/test_update.py` | 4 | OTA version ordering, checksum verification, manifest validation, artifact-name safety |
 | `tests/test_ui.py` | 22 | Every module constructs and renders at 320×170, home navigation, help, updates, capability/recovery screens, live-scan screen, Wi-Fi-first boot |
 
 The tests do not require `/dev/fb0`, `/dev/input`, root, a radio or a network
@@ -329,6 +331,7 @@ updated card; see section 1.
 | Full text entry | PARTIAL | No-Fn arrows and letter typing were confirmed, but a long editor session was not run |
 | Wi-Fi live rescan from the UI | UNVERIFIED | `nmcli` scanning was exercised from a shell, not by the menu action |
 | Continuous Wi-Fi scan (on-panel list) | UNVERIFIED | Scanner backend verified on device (§1.6); the live list view was not observed on the display |
+| Wi-Fi target payload menu (on-panel) | UNVERIFIED | Target conversion, payload filtering and navigation are host-tested; the full scan → target → payload flow was not observed on the display |
 | SCALPEL capture | UNVERIFIED | The internal radio has no monitor mode; command construction and gating are host-tested, but no monitor-capable adapter was attached |
 | Boot into Wi-Fi (cold boot) | UNVERIFIED | The setting is tested in the simulator; not yet observed across a reboot |
 | Active network probes | UNVERIFIED | Ping/TCP/HTTP/traceroute were not sent during the hardware run |
