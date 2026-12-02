@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.3 — 2026-12-02
+
+Clean handshake export names.
+
+### Fixed
+
+- **Double `.hccapx` suffix.** `aircrack-ng -j` appends `.hccapx` itself, so
+  passing a name that already ended in `.hccapx` produced
+  `...-01.hccapx.hccapx`. SCALPEL now passes a stem and records the produced
+  `.hccapx` file.
+
 ## 0.5.2 — 2026-12-02
 
 Loot folder and capture notifications.

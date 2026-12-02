@@ -136,6 +136,37 @@ def test_capture_result_messages():
     assert _result_message(None, error="boom") == "CAPTURE FAILED"
 
 
+def test_aircrack_export_uses_stem(tmp_path, monkeypatch):
+    class Job:
+        def __init__(self):
+            self.lines = []
+
+        def log(self, line):
+            self.lines.append(line)
+
+    capture = tmp_path / "scalpel-1-aa-01.cap"
+    capture.write_text("pcap")
+    calls = []
+
+    def fake_tool(name, *_fallbacks):
+        return "/usr/bin/aircrack-ng" if name == "aircrack-ng" else ""
+
+    def fake_run(argv, timeout=8.0, input_text=None):
+        calls.append(argv)
+        if argv[0] == "/usr/bin/aircrack-ng":
+            from pathlib import Path
+            Path(str(argv[2]) + ".hccapx").write_text("hash")
+            return 0, "", ""
+        return 1, "", ""
+
+    monkeypatch.setattr(scalpel, "_tool_path", fake_tool)
+    monkeypatch.setattr(scalpel, "run", fake_run)
+    job = Job()
+    exports = scalpel.export_handshake(capture, job)
+    assert calls[-1][2] == str(tmp_path / "scalpel-1-aa-01")
+    assert [p.name for p in exports] == ["scalpel-1-aa-01.hccapx"]
+
+
 def test_capture_result_is_toasted(tmp_path, monkeypatch):
     class FakeJob:
         def __init__(self):

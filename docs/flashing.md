@@ -1,7 +1,7 @@
 # Flashing the SD card
 
 > **Status:** the 0.1.1 application was booted from an updated card on a
-> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.5.2
+> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.5.3
 > image adds target-aware Wi-Fi payloads, SCALPEL loot storage and capture
 > notifications; it is checked structurally, not booted separately. SCALPEL capture also needs a
 > monitor-capable USB adapter; the internal radio is managed/AP/IBSS only.
@@ -22,8 +22,8 @@ Outputs:
 | `build/cinder-cardputerzero.img.sha256` | checksum |
 | `build/cinder-cardputerzero.img.xz` | compressed copy (with `--xz`) |
 | `build/cinder-cardputerzero.img.xz.sha256` | archive checksum |
-| `build/cinder-0.5.2-source.tar.gz` | source, docs, assets and tests |
-| `build/cinder-0.5.2-source.tar.gz.sha256` | source checksum |
+| `build/cinder-0.5.3-source.tar.gz` | source, docs, assets and tests |
+| `build/cinder-0.5.3-source.tar.gz.sha256` | source checksum |
 
 The build needs `qemu-img`, `guestfish`, `tar` and `sha256sum`. It does not
 need root. The base image defaults to `../build/darkcard.img`; override with

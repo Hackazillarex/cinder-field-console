@@ -260,8 +260,12 @@ def export_handshake(capture: Path, job) -> list[Path]:
             job.log(f"+ john hash {out}")
     aircrack = _tool_path("aircrack-ng", "/usr/bin/aircrack-ng")
     if aircrack:
-        out = capture.with_suffix(".hccapx")
-        rc, stdout, stderr = run([aircrack, "-j", str(out), str(capture)], timeout=40)
+        # aircrack-ng -j <prefix> appends .hccapx itself.
+        prefix = capture.with_suffix("")
+        rc, stdout, stderr = run([aircrack, "-j", str(prefix), str(capture)], timeout=40)
+        out = prefix.with_suffix(".hccapx")
+        if not out.exists() and prefix.exists():
+            out = prefix
         if rc == 0 and out.exists() and out.stat().st_size:
             exports.append(out)
             job.log(f"+ hccapx {out}")
