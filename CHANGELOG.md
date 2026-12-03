@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.48 — 2026-12-03
+
+Recon failure reason.
+
+### Fixed
+
+- When live recon fails to start, the toast now shows the real reason (for
+  example `no USB monitor adapter detected; reseat the AWUS036ACS`) instead of
+  only "recon failed to start".
+
 ## 0.6.47 — 2026-12-03
 
 Recon monitor fallback.

@@ -164,7 +164,9 @@ class ReconScreen(Screen):
             if job.error:
                 self.app.toast(f"recon: {job.error[:40]}")
             elif job.result is None:
-                self.app.toast("recon failed to start")
+                reason = next((line.lstrip("!").strip() for line in reversed(job.lines)
+                               if line.strip()), "")
+                self.app.toast((reason or "recon failed to start")[:70])
             else:
                 self._install(job.result)
             return True
