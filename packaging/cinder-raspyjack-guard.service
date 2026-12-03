@@ -1,0 +1,7 @@
+[Unit]
+Description=Keep RaspyJack in ZeroDesk's virtual framebuffer
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/cinder/packaging/raspyjack-guard.sh

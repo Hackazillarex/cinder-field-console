@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.42 — 2026-12-03
+
+RaspyJack launcher guard.
+
+### Fixed
+
+- Added `cinder-raspyjack-guard.path`/`.service`. When RaspyJack is installed
+  or updated, the launcher is patched automatically to preserve ZeroDesk's
+  virtual framebuffer variables through `sudo`, so it no longer draws over
+  CINDER. **Store → Stop app screen flicker** remains as a manual recovery.
+
 ## 0.6.41 — 2026-12-03
 
 RaspyJack framebuffer fix.

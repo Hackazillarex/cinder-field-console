@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for RaspyJack installs and updates
+
+[Path]
+PathExists=/usr/share/APPLaunch/apps/raspyjack/run-raspyjack.sh
+PathChanged=/usr/share/APPLaunch/apps/raspyjack/run-raspyjack.sh
+Unit=cinder-raspyjack-guard.service
+
+[Install]
+WantedBy=paths.target
