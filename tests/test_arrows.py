@@ -41,8 +41,10 @@ def test_home_and_list_accept_plain_letter_arrows(tmp_path):
         home.on_key(home.normalize_key(KeyEvent("z", "z")))
         assert home.index == 0
         home.on_key(home.normalize_key(KeyEvent("x", "x")))
-        assert home.index == 4
+        assert home.category == 1
+        assert home.index == home.current_deck()[0]
         home.on_key(home.normalize_key(KeyEvent("f", "f")))
+        assert home.category == 0
         assert home.index == 0
 
         listing = ListScreen(app)

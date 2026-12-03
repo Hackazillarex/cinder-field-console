@@ -24,7 +24,7 @@ from cinder import theme  # noqa: E402
 from cinder.app import App  # noqa: E402
 from cinder.screens.base import HelpScreen  # noqa: E402
 from cinder.screens.dialogs import DialogScreen, OutputScreen  # noqa: E402
-from cinder.screens.home import MODULES, HomeScreen, _make_screen  # noqa: E402
+from cinder.screens.home import HomeScreen, _make_screen  # noqa: E402
 
 
 def save(app: App, out: Path, name: str, scale: int) -> Path:
@@ -54,8 +54,7 @@ def main(argv: list[str] | None = None) -> int:
         app.replace_root(HomeScreen(app))
         render("01-home")
         home = app.screen
-        home.index = next(i for i, row in enumerate(MODULES) if row[0] == "payloads")
-        home.visual_index = float(home.index)
+        home.select_key("payloads")
         render("02-home-payloads")
 
         for key, name in [

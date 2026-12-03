@@ -121,12 +121,17 @@ Menus and scrollable views treat plain `Z/X/C/F` as arrows. Text-entry screens
 (prompts and the payload editor) keep those letters for typing; use
 `Alt+Z/X/C/F` or the Fn arrows to move the cursor there.
 
+On Home, left/right moves between cards in the current category and up/down
+switches between **Field**, **Network**, **Tools** and **System**. The category
+name and accent colour change with the deck.
+
 Every destructive action is confirmed. Active actions show an `ACTIVE` badge
 and require explicit confirmation before they can transmit.
 
 ## 4. First run
 
-1. Home shows the module carousel and a safety banner.
+1. Home shows the category carousel (Field, Network, Tools, System) and a
+   safety banner.
 2. Open **Settings** and review **Scope enforcement** and **Scope allowlist**.
    Enforcement is on by default and the allowlist covers RFC1918 IPv4 ranges
    only. Turning enforcement off still requires confirmation for active

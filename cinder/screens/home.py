@@ -7,7 +7,6 @@ from ..ui.canvas import Canvas
 from ..ui.widgets import draw_bottom_bar, draw_top_bar
 from .base import Screen
 
-PAGE = 4
 CENTER_W = 164
 CENTER_H = 86
 SIDE_W = 58
@@ -17,27 +16,45 @@ CAROUSEL_CY = 82
 SPACING = 123
 INDICATOR_Y = 130
 
+CATEGORY_ORDER = ("field", "network", "tools", "system")
+CATEGORY_LABELS = {
+    "field": "FIELD",
+    "network": "NETWORK",
+    "tools": "TOOLS",
+    "system": "SYSTEM",
+}
+CATEGORY_COLOURS = {
+    "field": theme.ACCENT,
+    "network": theme.BLUE,
+    "tools": theme.AMBER,
+    "system": theme.ACID,
+}
+
 MODULES = [
-    ("wifi", "Wi-Fi", "wifi", "passive scan"),
-    ("bluetooth", "Bluetooth", "bt", "recon"),
-    ("recon", "Recon", "net", "APs + clients"),
-    ("lora", "LoRa", "net", "APRS"),
-    ("rfops", "RF Ops", "net", "2 field tools"),
-    ("zerodesk", "ZeroDesk", "code", "browser"),
-    ("apps", "Apps", "code", "installed"),
-    ("store", "Store", "net", "install"),
-    ("planes", "Planes", "net", "aircraft"),
-    ("net", "Network", "net", "tools"),
-    ("terminal", "Terminal", "code", "kali bash"),
-    ("payloads", "Payloads", "code", "python"),
-    ("ir", "Infrared", "ir", "LIRC"),
-    ("usb", "USB", "usb", "serial"),
-    ("gpio", "GPIO", "gpio", "read-only"),
-    ("media", "Media", "media", "media"),
-    ("logs", "Logs", "logs", "session"),
-    ("system", "System", "shield", "status"),
-    ("settings", "Settings", "settings", "policy"),
-    ("help", "Help", "help", "recovery"),
+    # Field
+    ("wifi", "Wi-Fi", "wifi", "passive scan", "field"),
+    ("bluetooth", "Bluetooth", "bt", "recon", "field"),
+    ("recon", "Recon", "net", "APs + clients", "field"),
+    ("lora", "LoRa", "net", "APRS", "field"),
+    ("rfops", "RF Ops", "net", "2 field tools", "field"),
+    ("planes", "Planes", "net", "aircraft", "field"),
+    # Network
+    ("net", "Network", "net", "tools", "network"),
+    ("zerodesk", "ZeroDesk", "code", "browser", "network"),
+    ("apps", "Apps", "code", "installed", "network"),
+    ("store", "Store", "net", "install", "network"),
+    # Tools
+    ("terminal", "Terminal", "code", "kali bash", "tools"),
+    ("payloads", "Payloads", "code", "python", "tools"),
+    ("ir", "Infrared", "ir", "LIRC", "tools"),
+    ("usb", "USB", "usb", "serial", "tools"),
+    ("gpio", "GPIO", "gpio", "read-only", "tools"),
+    ("media", "Media", "media", "media", "tools"),
+    # System
+    ("logs", "Logs", "logs", "session", "system"),
+    ("system", "System", "shield", "status", "system"),
+    ("settings", "Settings", "settings", "policy", "system"),
+    ("help", "Help", "help", "recovery", "system"),
 ]
 
 
@@ -53,12 +70,44 @@ class HomeScreen(Screen):
 
     def __init__(self, app):
         super().__init__(app)
-        self.index = 0
+        self.decks = {category: [i for i, row in enumerate(MODULES)
+                                 if row[4] == category]
+                      for category in CATEGORY_ORDER}
+        self.category = 0
+        self.local_index = 0
         self.visual_index = 0.0
-        self.right_hint = f"{len(MODULES)} modules"
+        self.index = self.current_deck()[0]
+        self.right_hint = f"{len(self.current_deck())} modules"
+
+    def current_deck(self) -> list[int]:
+        return self.decks[CATEGORY_ORDER[self.category]]
+
+    @property
+    def category_key(self) -> str:
+        return CATEGORY_ORDER[self.category]
+
+    @property
+    def category_label(self) -> str:
+        return CATEGORY_LABELS[self.category_key]
+
+    @property
+    def category_colour(self):
+        return CATEGORY_COLOURS[self.category_key]
+
+    def select_key(self, key: str) -> None:
+        """Move the carousel to a module key, used by screenshots and tests."""
+        for category_index, category in enumerate(CATEGORY_ORDER):
+            deck = self.decks[category]
+            for local_index, global_index in enumerate(deck):
+                if MODULES[global_index][0] == key:
+                    self.category = category_index
+                    self.local_index = local_index
+                    self.visual_index = float(local_index)
+                    self.index = global_index
+                    return
 
     def hints(self):
-        return [("\u25c0 \u25b6", "Pick"), ("\u25b2 \u25bc", "Page"),
+        return [("\u25c0 \u25b6", "Pick"), ("\u25b2 \u25bc", "Category"),
                 ("enter", "Open"), ("s", "Search")]
 
     def on_enter(self) -> None:
@@ -70,9 +119,9 @@ class HomeScreen(Screen):
         elif event.key == "right":
             self._move(1)
         elif event.key == "up":
-            self._move(-PAGE)
+            self._change_category(-1)
         elif event.key == "down":
-            self._move(PAGE)
+            self._change_category(1)
         elif event.key in ("enter", "space"):
             self.open(self.index)
         elif event.key in ("s", "/"):
@@ -94,16 +143,24 @@ class HomeScreen(Screen):
         return True
 
     def _move(self, step: int) -> None:
-        self.index = (self.index + step) % len(MODULES)
-        if abs(step) > 1:
-            # Page jumps land immediately; left/right animate.
-            self.visual_index = float(self.index)
+        deck = self.current_deck()
+        self.local_index = (self.local_index + step) % len(deck)
+        self.index = deck[self.local_index]
+
+    def _change_category(self, step: int) -> None:
+        self.category = (self.category + step) % len(CATEGORY_ORDER)
+        self.local_index = 0
+        self.visual_index = 0.0
+        self.index = self.current_deck()[0]
 
     def on_tick(self, now: float) -> bool:
-        count = len(MODULES)
-        delta = (self.index - self.visual_index + count / 2.0) % count - count / 2.0
+        count = len(self.current_deck())
+        if count <= 1:
+            self.visual_index = float(self.local_index)
+            return False
+        delta = (self.local_index - self.visual_index + count / 2.0) % count - count / 2.0
         if abs(delta) < 0.02:
-            target = float(self.index % count)
+            target = float(self.local_index % count)
             if abs(self.visual_index - target) > 1e-6:
                 self.visual_index = target
                 return True
@@ -143,8 +200,13 @@ class HomeScreen(Screen):
     def draw(self, c: Canvas) -> None:
         draw_top_bar(c, self.app, self)
         y = theme.CONTENT_TOP + 2
-        c.text((theme.PAD, y), "FIELD CONSOLE", theme.SMALL_FONT, theme.ACCENT,
+        accent = self.category_colour
+        c.text((theme.PAD, y), self.category_label, theme.SMALL_FONT, accent,
                bold=True)
+        label_w = c.text_width(self.category_label, theme.SMALL_FONT, bold=True)
+        c.text((theme.PAD + label_w + 6, y),
+               f"{self.category + 1}/{len(CATEGORY_ORDER)}",
+               theme.SMALL_FONT, theme.TEXT_FAINT)
         scope = "SCOPE ON" if self.app.scope.enabled else "SCOPE OFF"
         c.text((theme.WIDTH - theme.PAD, y), scope, theme.SMALL_FONT,
                theme.ACID if self.app.scope.enabled else theme.AMBER, anchor="ra")
@@ -152,42 +214,44 @@ class HomeScreen(Screen):
                fill=theme.LINE_SOFT)
         self._draw_carousel(c)
         self._draw_indicator(c)
-        self.right_hint = f"{self.index + 1:02d}/{len(MODULES)}"
+        self.right_hint = f"{self.local_index + 1:02d}/{len(self.current_deck())}"
         draw_bottom_bar(c, self, self.right_hint)
 
     def _draw_carousel(self, c: Canvas) -> None:
-        count = len(MODULES)
+        deck = self.current_deck()
+        count = len(deck)
         cards = []
-        for i in range(count):
-            delta = (i - self.visual_index) % count
+        for position, global_index in enumerate(deck):
+            delta = (position - self.visual_index) % count
             if delta > count / 2.0:
                 delta -= count
             if abs(delta) > 1.35:
                 continue
             t = max(0.0, min(1.0, 1.0 - abs(delta)))
             t = t * t * (3.0 - 2.0 * t)
-            cards.append((i, delta, t))
-        for i, delta, t in sorted(cards, key=lambda row: row[2]):
-            self._draw_card(c, i, delta, t)
+            cards.append((global_index, delta, t))
+        for global_index, delta, t in sorted(cards, key=lambda row: row[2]):
+            self._draw_card(c, global_index, delta, t)
 
     def _draw_card(self, c: Canvas, index: int, delta: float, t: float) -> None:
-        key, label, icon, sub = MODULES[index]
+        key, label, icon, sub, _category = MODULES[index]
+        accent = self.category_colour
         w = int(round(SIDE_W + (CENTER_W - SIDE_W) * t))
         h = int(round(SIDE_H + (CENTER_H - SIDE_H) * t))
         cx = int(round(CENTER_X + delta * SPACING))
         x0, y0 = cx - w // 2, CAROUSEL_CY - h // 2
         x1, y1 = x0 + w, y0 + h
         fill = _mix(theme.PANEL, theme.PANEL_HI, t)
-        outline = _mix(theme.LINE_SOFT, theme.ACCENT, t)
+        outline = _mix(theme.LINE_SOFT, accent, t)
         c.rect((x0, y0, x1, y1), fill=fill, outline=outline,
                width=2 if t > 0.85 else 1)
-        c.rect((x0, y0, x0 + 3, y1), fill=_mix(theme.LINE, theme.ACCENT, t))
+        c.rect((x0, y0, x0 + 3, y1), fill=_mix(theme.LINE, accent, t))
         status = self._module_status(key, sub)
         status_colour = _mix(theme.TEXT_FAINT,
                              theme.status_colour(self._module_colour(key)), t)
         if w >= 120:
             c.icon(icon, x0 + 12, y0 + 11,
-                   _mix(theme.TEXT_DIM, theme.ACCENT, t), 22)
+                   _mix(theme.TEXT_DIM, accent, t), 22)
             c.text((x0 + 42, y0 + 17),
                    c.fit(label, max(20, w - 54), 16, bold=True), 16,
                    _mix(theme.TEXT_DIM, theme.TEXT, t), bold=True, anchor="lm")
@@ -197,17 +261,17 @@ class HomeScreen(Screen):
                    status_colour, anchor="lm")
             if t > 0.7:
                 c.text((x1 - 12, y0 + 65), "\u203a", 14,
-                       _mix(theme.TEXT_FAINT, theme.ACCENT, t), anchor="rm")
+                       _mix(theme.TEXT_FAINT, accent, t), anchor="rm")
         else:
             c.icon(icon, cx - 7, y0 + 8,
-                   _mix(theme.TEXT_FAINT, theme.ACCENT, t), 14)
+                   _mix(theme.TEXT_FAINT, accent, t), 14)
             c.text((cx, y0 + 33), c.fit(label, w - 8, 9, bold=True), 9,
                    _mix(theme.TEXT_FAINT, theme.TEXT_DIM, t), bold=True, anchor="ma")
             c.text((cx, y0 + 47), c.fit(status, w - 8, 8), 8,
                    status_colour, anchor="ma")
 
     def _draw_indicator(self, c: Canvas) -> None:
-        count = len(MODULES)
+        count = len(self.current_deck())
         gap = 2
         usable = theme.WIDTH - 2 * theme.PAD
         seg_w = max(6, (usable - gap * (count - 1)) // count)
@@ -215,9 +279,9 @@ class HomeScreen(Screen):
         sx = theme.PAD + (usable - total) // 2
         for i in range(count):
             x = sx + i * (seg_w + gap)
-            if i == self.index:
+            if i == self.local_index:
                 c.rect((x, INDICATOR_Y - 1, x + seg_w, INDICATOR_Y + 5),
-                       fill=theme.ACCENT)
+                       fill=self.category_colour)
             else:
                 c.rect((x, INDICATOR_Y, x + seg_w, INDICATOR_Y + 4),
                        fill=theme.LINE_SOFT)
@@ -279,7 +343,7 @@ class HomeScreen(Screen):
         if key == "terminal":
             return "kali bash"
         if key == "system":
-            return "caps"
+            return "diagnostics"
         if key == "media":
             camera = self.app.caps.get("camera")
             audio = self.app.caps.get("audio")

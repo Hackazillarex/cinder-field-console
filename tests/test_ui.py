@@ -80,13 +80,16 @@ def test_type_scale_and_home_carousel_fit_the_panel():
     assert theme.SMALL_FONT >= 9
     assert theme.ROW_H >= 19
     # One large centre card and a segmented position strip below it.
-    from cinder.screens.home import CAROUSEL_CY, CENTER_H, INDICATOR_Y
+    from cinder.screens.home import (CAROUSEL_CY, CATEGORY_ORDER, CENTER_H,
+                                     INDICATOR_Y)
     top = CAROUSEL_CY - CENTER_H // 2
     bottom = CAROUSEL_CY + CENTER_H // 2
     assert top > theme.CONTENT_TOP
     assert bottom < INDICATOR_Y
     assert INDICATOR_Y + 6 <= theme.CONTENT_BOTTOM
-    assert len(MODULES) > 0
+    assert len(CATEGORY_ORDER) == 4
+    assert all(row[4] in CATEGORY_ORDER for row in MODULES)
+    assert {row[4] for row in MODULES} == set(CATEGORY_ORDER)
 
 
 def test_proportional_and_mono_faces_measure_differently(app):
@@ -133,20 +136,29 @@ def test_start_screen_defaults_to_home(tmp_path):
 def test_home_navigation_changes_selection(app):
     screen = HomeScreen(app)
     app.replace_root(screen)
-    assert screen.index == 0
+    assert screen.category == 0
+    assert screen.local_index == 0
+    assert screen.index == screen.current_deck()[0]
     from cinder.input.keys import KeyEvent
     assert screen.on_key(KeyEvent("right"))
-    assert screen.index == 1
+    assert screen.local_index == 1
+    assert screen.index == screen.current_deck()[1]
+    # Down changes category and resets to that category's first card.
     assert screen.on_key(KeyEvent("down"))
-    assert screen.index == 5
+    assert screen.category == 1
+    assert screen.local_index == 0
+    assert screen.index == screen.current_deck()[0]
+    # Up returns to the first category.
+    assert screen.on_key(KeyEvent("up"))
+    assert screen.category == 0
+    # Left wraps inside the current category and animates.
     screen.on_key(KeyEvent("left"))
-    assert screen.index == 4
-    # Left/right animate the carousel to the target.
+    last = len(screen.current_deck()) - 1
+    assert screen.local_index == last
     for _ in range(40):
         screen.on_tick(0.0)
-    assert abs(screen.visual_index - 4.0) < 0.05
-    # The carousel wraps.
-    screen.index = 0
-    screen.visual_index = 0.0
-    screen.on_key(KeyEvent("left"))
-    assert screen.index == len(MODULES) - 1
+    assert abs(screen.visual_index - float(last)) < 0.05
+    # Direct selection is used by the screenshot renderer.
+    screen.select_key("payloads")
+    assert screen.category_key == "tools"
+    assert MODULES[screen.index][0] == "payloads"

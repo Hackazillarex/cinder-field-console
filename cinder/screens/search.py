@@ -15,8 +15,9 @@ class SearchScreen(ListScreen):
         super().__init__(app)
         self.query = ""
         self._asked = False
-        from .home import MODULES
+        from .home import CATEGORY_LABELS, MODULES
         self.entries = MODULES
+        self.category_labels = CATEGORY_LABELS
 
     def on_enter(self) -> None:
         if not self._asked:
@@ -27,10 +28,13 @@ class SearchScreen(ListScreen):
         self.query = text
         needle = text.lower().strip()
         rows = []
-        for key, label, icon, sub in self.entries:
-            haystack = f"{key} {label} {sub}".lower()
+        for key, label, icon, sub, category in self.entries:
+            category_name = self.category_labels.get(category, category)
+            haystack = f"{key} {label} {sub} {category_name}".lower()
             if not needle or needle in haystack:
-                rows.append(MenuItem(label=label, detail=sub, icon=icon, data=key))
+                rows.append(MenuItem(label=label,
+                                     detail=f"{sub} · {category_name.title()}",
+                                     icon=icon, data=key))
         self.set_items(rows, keep=False)
         self.app.invalidate()
 

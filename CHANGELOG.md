@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.0 — 2026-12-03
+
+### Changed
+
+- **Category carousel**: the home deck is grouped into **Field**, **Network**,
+  **Tools** and **System**. Left/right picks a card inside the current
+  category; up/down switches category. The header shows the category name and
+  position in a category colour, card accents match the category, and the
+  indicator only spans the current 4–6 card deck.
+- Search results now show the module category.
+- Updated the home screenshots and the control documentation.
+
 ## 0.12.0 — 2026-12-03
 
 ### Changed
