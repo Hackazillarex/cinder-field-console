@@ -1,8 +1,8 @@
 # Flashing the SD card
 
 > **Status:** the 0.1.1 application was booted from an updated card on a
-> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.7.1
-> image adds the ARASAKA animated boot screen, WiGLE wardriving (GPS, CSV,
+> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.7.2
+> image adds the ARASAKA animated boot screen and preview, WiGLE wardriving (GPS, CSV,
 > local keys UI and upload), USB-aware
 > Recon detection with a direct monitor-VIF fallback and failure reasons, the
 > framebuffer ownership guard,
@@ -46,8 +46,8 @@ Outputs:
 | `build/cinder-cardputerzero.img.sha256` | checksum |
 | `build/cinder-cardputerzero.img.xz` | compressed copy (with `--xz`) |
 | `build/cinder-cardputerzero.img.xz.sha256` | archive checksum |
-| `build/cinder-0.7.1-source.tar.gz` | source, docs, assets and tests |
-| `build/cinder-0.7.1-source.tar.gz.sha256` | source checksum |
+| `build/cinder-0.7.2-source.tar.gz` | source, docs, assets and tests |
+| `build/cinder-0.7.2-source.tar.gz.sha256` | source checksum |
 
 The build needs `qemu-img`, `guestfish`, `tar` and `sha256sum`. It does not
 need root. The base image defaults to `../build/darkcard.img`; override with

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.2 — 2026-12-03
+
+Boot splash preview.
+
+### Added
+
+- **System → Preview boot screen** runs the ARASAKA rain splash on demand.
+  CINDER suspends its drawing while it plays and resumes after it exits.
+
 ## 0.7.1 — 2026-12-03
 
 ARASAKA boot screen.
