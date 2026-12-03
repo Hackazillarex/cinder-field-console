@@ -740,7 +740,8 @@ def _dashboard_html(ui: VirtualWebUI) -> str:
             else "Use the password set on the card.")
     return (_HTML
             .replace("__URL__", html.escape(ui.primary_url))
-            .replace("__PASSWORD_HINT__", html.escape(hint)))
+            .replace("__PASSWORD_HINT__", html.escape(hint))
+            .replace("__VERSION__", html.escape(__version__)))
 
 
 _HTML = r"""<!doctype html>
@@ -934,7 +935,7 @@ main{
 <header class="top">
   <div class="brand">CINDER <span>// VIRTUAL CARDPUTER</span></div>
   <div class="pill" id="state">connecting</div>
-  <div class="meta" id="meta">&mdash;</div>
+  <div class="meta" id="meta">v__VERSION__</div>
 </header>
 <main>
   <section class="device-wrap">
@@ -958,8 +959,11 @@ main{
       <h2>Keys</h2>
       <p class="legend">Click the virtual keypad or type on your computer.
         <b>SHIFT</b>, <b>CTRL</b> and <b>ALT</b> latch for the next key.
-        <b>SYM</b> and <b>FN</b> switch layers.</p>
+        <b>SYM</b> and <b>FN</b> switch layers. On Home, <b>UP/DN</b> change
+        category and <b>LT/RT</b> pick a card; in lists, <b>UP/DN</b> move the
+        selection.</p>
       <div class="chips" id="chips"></div>
+      <p class="note">last key: <b id="lastKey">-</b></p>
       <div class="row">
         <button class="act" id="base">BASE</button>
         <button class="act" id="sym">SYM</button>
@@ -997,7 +1001,7 @@ main{
            spellcheck="false" placeholder="web UI password">
     <button class="act" id="loginGo" type="button">SIGN IN</button>
     <p class="lockerror" id="lockError"></p>
-    <p class="note">Change the password on the card under
+    <p class="note">CINDER v__VERSION__. Change the password on the card under
       <b>Settings &rarr; Web UI password</b>. The page header must say
       <b>CINDER // VIRTUAL CARDPUTER</b>; if you see DARKCARD, you are on the
       old port 8080 service (Cinder uses 8081).</p>
@@ -1016,6 +1020,7 @@ let layer = 'base';
 let seq = -1;
 let online = false;
 let pollTimer = null;
+let lastPointerAt = 0;
 
 const ROWS = {
   base: [
@@ -1059,14 +1064,34 @@ function renderKeys(){
       if (kind === 'space') button.textContent = 'SPACE';
       else if (label === '\\') button.innerHTML = '&#92;';
       else button.textContent = label;
-      button.addEventListener('pointerdown', (ev) => {
-        ev.preventDefault(); button.classList.add('down');
+      let startX = 0, startY = 0, moved = false;
+      button.addEventListener('pointerdown', (event) => {
+        button.classList.add('down');
+        startX = event.clientX || 0;
+        startY = event.clientY || 0;
+        moved = false;
       });
-      button.addEventListener('pointerup', (ev) => {
-        ev.preventDefault(); button.classList.remove('down');
+      button.addEventListener('pointermove', (event) => {
+        if (Math.abs((event.clientX || 0) - startX) > 12 ||
+            Math.abs((event.clientY || 0) - startY) > 12) {
+          moved = true;
+        }
+      });
+      button.addEventListener('pointerup', (event) => {
+        button.classList.remove('down');
+        lastPointerAt = Date.now();
+        if (!moved && event.button === 0) tap(key, kind);
+      });
+      button.addEventListener('pointercancel', () => {
+        button.classList.remove('down');
       });
       button.addEventListener('pointerleave', () => button.classList.remove('down'));
-      button.addEventListener('click', () => tap(key, kind));
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        // A pointerup already handled the tap; this click is its synthetic
+        // follow-up. Keep click for keyboard/assistive activation.
+        if (Date.now() - lastPointerAt > 400) tap(key, kind);
+      });
       div.appendChild(button);
     }
     pad.appendChild(div);
@@ -1120,11 +1145,15 @@ async function send(key, mods){
       let detail = 'key rejected';
       try { const body = await response.json(); detail = body.error || detail; }
       catch (_) {}
+      document.getElementById('lastKey').textContent = 'rejected';
       flash(detail, true);
       return false;
     }
+    document.getElementById('lastKey').textContent =
+      key === ' ' ? 'SPACE' : String(key).toUpperCase();
     return true;
   } catch (_) {
+    document.getElementById('lastKey').textContent = 'link down';
     flash('link down', true);
     return false;
   }
@@ -1154,13 +1183,16 @@ function tap(key, kind){
 const NAMED = {
   Enter:'enter', Escape:'esc', Backspace:'backspace', Tab:'tab', ' ':'space',
   ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right',
+  Up:'up', Down:'down', Left:'left', Right:'right',
+  Esc:'esc', Return:'enter', Spacebar:'space', Del:'delete',
   Delete:'delete', Insert:'insert', Home:'home', End:'end',
   PageUp:'pageup', PageDown:'pagedown'
 };
 for (let i = 1; i <= 12; i++) NAMED['F' + i] = 'f' + i;
 
 window.addEventListener('keydown', (event) => {
-  if (event.target && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
+  // While the sign-in overlay is up, let the password field have the keys.
+  if (!lock.classList.contains('hidden')) return;
   if (event.ctrlKey && event.key.toLowerCase() === 'q') {
     event.preventDefault();
     flash('ctrl+q is reserved for the device', true);
@@ -1207,7 +1239,9 @@ async function submitPassword(){
       return;
     }
     input.value = '';
+    input.blur();
     lock.classList.add('hidden');
+    document.body.focus();
     seq = -1;
     boot();
   } catch (_) {

@@ -100,6 +100,11 @@ arrows, `F1`–`F12`, `Home`, `End`, `PageUp`, `PageDown`, `Insert`, `Delete`)
 are mapped directly. Letters and punctuation use the same key names and Shift
 state as the physical TCA8418 keyboard, so text prompts behave normally.
 
+On a phone, each key uses pointer events with a normal click fallback. A tap
+sends the key on release; a drag/scroll started on a key does not send it.
+The **last key** accepted from the browser is shown under the keypad so you can
+see whether input reached the device.
+
 `Z`/`X`/`C`/`F` still act as arrows on menus, exactly like the device. Text
 fields keep those letters and accept `Alt+Z/X/C/F` for cursor movement.
 

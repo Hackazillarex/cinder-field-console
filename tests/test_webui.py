@@ -341,6 +341,8 @@ def test_public_page_shows_password_prompt(tmp_path):
         assert "VIRTUAL CARDPUTER" in page
         assert "Cinder sign in" in page
         assert "passwordInput" in page
+        assert "__VERSION__" not in page
+        assert "CINDER v" in page
         assert "access token" not in page.lower()
     finally:
         if ui is not None:
@@ -375,4 +377,50 @@ def test_webui_falls_back_when_the_requested_port_is_busy(tmp_path):
         if ui is not None:
             ui.stop()
         blocker.close()
+        app.shutdown()
+
+
+def test_web_keys_drive_home_and_list_navigation(tmp_path):
+    from cinder.app import App
+    from cinder.screens.home import HomeScreen
+    from cinder.screens.settings import SettingsScreen
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    ui = None
+    try:
+        app.replace_root(HomeScreen(app))
+        app.draw()
+        home = app.screen
+        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1")
+        ui.start()
+        base = f"http://127.0.0.1:{ui.port}"
+        opener, _ = _login(base)
+
+        start_category = home.category
+        with _post_json(opener, base, "/api/key", {"key": "down", "mods": []}) as reply:
+            assert json.loads(reply.read())["ok"]
+        for event in app.input.poll(0):
+            assert app.handle_key(event)
+        assert app.dirty
+        assert home.category != start_category
+
+        settings = SettingsScreen(app)
+        app.push(settings)
+        app.draw()
+        start_index = settings.menu.index
+        with _post_json(opener, base, "/api/key", {"key": "down", "mods": []}) as reply:
+            assert json.loads(reply.read())["ok"]
+        for event in app.input.poll(0):
+            assert app.handle_key(event)
+        assert app.dirty
+        assert settings.menu.index != start_index
+
+        with _post_json(opener, base, "/api/key", {"key": "up", "mods": []}) as reply:
+            assert json.loads(reply.read())["ok"]
+        for event in app.input.poll(0):
+            assert app.handle_key(event)
+        assert settings.menu.index == start_index
+    finally:
+        if ui is not None:
+            ui.stop()
         app.shutdown()

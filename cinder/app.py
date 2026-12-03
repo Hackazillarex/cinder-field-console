@@ -356,6 +356,16 @@ class App:
     def invalidate(self) -> None:
         self.dirty = True
 
+    def handle_key(self, event) -> bool:
+        """Deliver one key event and redraw immediately when handled."""
+        screen = self.screen
+        if screen is None:
+            return False
+        handled = screen.on_key(screen.normalize_key(event))
+        if handled:
+            self.dirty = True
+        return handled
+
     def toast(self, text: str, seconds: float = 2.2) -> None:
         self.toast_text = text[:80]
         self.toast_until = time.monotonic() + seconds
@@ -503,9 +513,7 @@ class App:
                     if event.ctrl and event.key == "x":  # panic stop
                         self.panic_stop()
                         continue
-                    screen = self.screen
-                    if screen is not None:
-                        screen.on_key(screen.normalize_key(event))
+                    self.handle_key(event)
                 if not self.running:
                     break
                 now = time.monotonic()

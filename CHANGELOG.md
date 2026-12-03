@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.18.1 — 2026-12-03
+
+### Fixed
+
+- Virtual keypad keys now activate reliably on phones. Pointer release sends
+  the key, a normal click is kept as a fallback, and a drag/scroll started on a
+  key is ignored instead of sending it.
+- Removed `preventDefault()` from the keypad's pointer handlers, which could
+  suppress the synthetic click on mobile browsers and made keys such as
+  **UP** and **DN** appear dead.
+- The password field is blurred after sign-in, and computer-keyboard input is
+  gated on the sign-in overlay rather than on any focused input. Arrow keys and
+  letters now work immediately after logging in.
+- Added aliases for `Up`/`Down`/`Left`/`Right`, `Esc`, `Return`, `Spacebar` and
+  `Del` so browser variants map to the same logical keys.
+- Added a **last key** indicator under the keypad to confirm browser input
+  reaches the device.
+- Handled keys now mark the app dirty, so list moves and scrolling redraw
+  immediately instead of waiting for the half-second idle frame.
+- Added an end-to-end test that sends web `up`/`down` events through the real
+  input queue and checks Home category and list selection changes.
+
 ## 0.18.0 — 2026-12-03
 
 ### Changed
