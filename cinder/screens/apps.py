@@ -5,6 +5,7 @@ from __future__ import annotations
 from ..hardware import apps, zerodesk
 from ..ui.widgets import MenuItem
 from .base import ListScreen, TextScreen
+from .run import run_output
 
 
 class AppsScreen(ListScreen):
@@ -112,12 +113,18 @@ class StoreScreen(ListScreen):
                      icon="code"),
             MenuItem("Fix store permissions", "cache ownership", status="available",
                      icon="shield"),
+            MenuItem("Repair package state", "dpkg + apt", status="available",
+                     icon="logs"),
             MenuItem("ZeroDesk service", "active" if active else "stopped",
                      status="available" if installed else "unavailable", icon="power"),
             MenuItem("How installs work", "browser + apt", status="available",
                      icon="help"),
         ]
         self.set_items(items, keep=True)
+
+    def _repair(self) -> None:
+        run_output(self.app, "Repair packages",
+                   lambda job: (_repair_job(job)), "Store / Repair", timeout=360)
 
     def refresh(self) -> None:
         self._build()
@@ -144,6 +151,12 @@ class StoreScreen(ListScreen):
         elif item.label == "Fix store permissions":
             ok, message = zerodesk.ensure_permissions()
             self.app.toast(message)
+        elif item.label == "Repair package state":
+            self.app.confirm(
+                "Repair packages",
+                "Run dpkg --configure -a and apt-get -f install? This finishes "
+                "interrupted Store installs.", "Repair", self._repair,
+                danger=True)
         elif item.label == "ZeroDesk service":
             self.app.push(TextScreen(self.app, "ZeroDesk service",
                                      zerodesk.status_lines(), "Store / Service"))
@@ -162,3 +175,10 @@ class StoreScreen(ListScreen):
                 "Installed apps appear in the Apps module",
                 "and in ZeroDesk's Apps window.",
             ], "Store / Help"))
+
+
+def _repair_job(job) -> int:
+    ok = zerodesk.repair_packages(job)
+    job.log("+ package state repaired" if ok else "!package repair incomplete")
+    job.progress(1.0, "done")
+    return 0 if ok else 1

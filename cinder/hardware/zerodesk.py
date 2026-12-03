@@ -198,6 +198,25 @@ def ensure_permissions() -> tuple[bool, str]:
     return True, "cache permissions repaired" if changed else "cache permissions ok"
 
 
+def repair_packages(job=None) -> bool:
+    """Finish interrupted apt/dpkg installs left half-configured."""
+    ok = True
+    for argv in (["dpkg", "--configure", "-a"],
+                 ["apt-get", "-f", "install", "-y"]):
+        if job:
+            job.log("$ " + " ".join(argv))
+        rc, out, err = run(argv, timeout=300)
+        text = ((out or "") + "\n" + (err or "")).strip()
+        if job and text:
+            for line in text.splitlines():
+                job.log(line.rstrip())
+        if rc != 0:
+            ok = False
+            if job:
+                job.log(f"!{' '.join(argv)} exited {rc}")
+    return ok
+
+
 def status_lines() -> list[str]:
     if not installed():
         return [

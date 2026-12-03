@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.39 — 2026-12-03
+
+RaspyJack Store recovery.
+
+### Fixed
+
+- RaspyJack installs could stop with `nmap`/`zenmap` half-configured after an
+  interrupted Store run. Added **Store → Repair package state**, which runs
+  `dpkg --configure -a` and `apt-get -f install -y`.
+- Verified RaspyJack 0.1.4 is installed, with the device server on 8765, WebUI
+  on 8080, Caddy on 443, and the APPLaunch entry present.
+
 ## 0.6.38 — 2026-12-02
 
 Store install permissions, Apps and Store modules.
