@@ -35,6 +35,8 @@ class ZeroDeskScreen(Screen):
         self._on_done = None
 
     def on_enter(self) -> None:
+        if not self.app.sim:
+            zerodesk.ensure_permissions()
         self._refresh_status()
         self._new_qr()
 
@@ -130,6 +132,8 @@ class ZeroDeskScreen(Screen):
             run_output(self.app, "ZeroDesk log", _log_job, "ZeroDesk / Log",
                        timeout=20)
         elif action == "Install / update":
+            if not self.app.sim:
+                zerodesk.ensure_permissions()
             self.app.require_active(
                 "", "Download the latest ZeroDesk for CP0 .deb from GitHub and "
                     "install it with apt-get. This changes installed packages "

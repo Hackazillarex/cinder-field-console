@@ -14,6 +14,8 @@ MODULES = [
     ("bluetooth", "Bluetooth", "bt", "recon"),
     ("recon", "Recon", "net", "APs + clients"),
     ("zerodesk", "ZeroDesk", "code", "browser"),
+    ("apps", "Apps", "code", "installed"),
+    ("store", "Store", "net", "install"),
     ("net", "Network", "net", "tools"),
     ("terminal", "Terminal", "code", "kali bash"),
     ("payloads", "Payloads", "code", "python"),
@@ -118,9 +120,9 @@ class HomeScreen(Screen):
                theme.SMALL_FONT, theme.TEXT_DIM)
         # grid
         cols = COLS
-        gap = 3
+        gap = 2
         tile_w = (theme.WIDTH - 2 * theme.PAD - gap * (cols - 1)) // cols
-        tile_h = 24
+        tile_h = 19
         top = theme.CONTENT_TOP + 25
         for i, (key, label, icon, sub) in enumerate(MODULES):
             row, col = divmod(i, cols)
@@ -134,12 +136,12 @@ class HomeScreen(Screen):
                    outline=theme.ACCENT if selected else theme.LINE_SOFT)
             if selected:
                 c.rect((x, y, x + 3, y + tile_h), fill=theme.ACCENT)
-            c.icon(icon, x + 5, y + 5, theme.ACCENT if selected else theme.TEXT_DIM, 13)
-            c.text((x + 21, y + 7), c.fit(label, tile_w - 24, 9, bold=True), 9,
+            c.icon(icon, x + 5, y + 4, theme.ACCENT if selected else theme.TEXT_DIM, 12)
+            c.text((x + 21, y + 5), c.fit(label, tile_w - 24, 9, bold=True), 9,
                    theme.TEXT if selected else theme.TEXT_DIM, bold=selected, anchor="lm")
             status = self._module_status(key, sub)
-            c.text((x + 21, y + 17), c.fit(status, tile_w - 24, theme.SMALL_FONT),
-                   theme.SMALL_FONT, theme.status_colour(self._module_colour(key)), anchor="lm")
+            c.text((x + 21, y + 13), c.fit(status, tile_w - 24, 8),
+                   8, theme.status_colour(self._module_colour(key)), anchor="lm")
         draw_bottom_bar(c, self, self.right_hint)
 
     def _module_status(self, key: str, fallback: str) -> str:
@@ -162,6 +164,15 @@ class HomeScreen(Screen):
             if not zerodesk.installed():
                 return "not installed"
             return "running" if zerodesk.active() else "stopped"
+        if key == "apps":
+            from ..hardware import apps
+            cached = getattr(self, "_apps_count", None)
+            if cached is None:
+                cached = len(apps.installed_apps())
+                self._apps_count = cached
+            return f"{cached} apps"
+        if key == "store":
+            return "browser"
         if key == "terminal":
             return "kali bash"
         if key == "system":
@@ -224,6 +235,12 @@ def _make_screen(app, key: str):
     if key == "zerodesk":
         from .zerodesk import ZeroDeskScreen
         return ZeroDeskScreen(app)
+    if key == "apps":
+        from .apps import AppsScreen
+        return AppsScreen(app)
+    if key == "store":
+        from .apps import StoreScreen
+        return StoreScreen(app)
     if key == "net":
         from .network import NetworkScreen
         return NetworkScreen(app)

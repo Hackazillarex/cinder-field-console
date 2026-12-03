@@ -208,13 +208,14 @@ Static check:
 # All checks passed!
 ```
 
-### What the 128 tests cover
+### What the 130 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
 | `tests/test_keys.py` | 4 | Linux keycodes, Shift/Sym characters, modifier handling |
 | `tests/test_scope.py` | 6 | In-scope/out-of-scope IPs, invalid targets, explicit hosts, disabled-scope allow-with-confirmation, persisted Settings toggle |
 | `tests/test_zerodesk.py` | 3 | Address format, not-installed status text, unsupported service action |
+| `tests/test_apps.py` | 2 | Desktop-file parsing/hidden filtering, Apps and Store screen construction |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
 | `tests/test_recon.py` | 8 | Radiotap/802.11 parsing, AP/client/probe tables, cached AP mode, channel plans, JSON export, recon screens and graph |
 | `tests/test_payloads.py` | 8 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import, ported-payload manifests, workflow grouping |

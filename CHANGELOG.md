@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.38 — 2026-12-02
+
+Store install permissions, Apps and Store modules.
+
+### Fixed
+
+- ZeroDesk Store installs failed with `mkdir /home/kali/.cache/zerodesk:
+  permission denied` because the base image left `/home/kali/.cache` owned by
+  root. CINDER now repairs the cache ownership when opening ZeroDesk or Store,
+  before an install, and in the first-boot cleanup. Install verified with the
+  Store package `2048`.
+
+### Added
+
+- **Apps** home module: installed launcher apps, categories, source, desktop
+  file and executable details, plus an **Open in ZeroDesk** action.
+- **Store** home module: Store address, one-time sign-in QR, installed apps,
+  fix-permissions action, ZeroDesk service state and install explanation.
+- Home grid now uses 5 rows for 17 modules.
+
 ## 0.6.37 — 2026-12-02
 
 ZeroDesk sign-in QR.

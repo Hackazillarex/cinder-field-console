@@ -1,0 +1,164 @@
+"""Installed apps and the CardputerZero Store entry point."""
+
+from __future__ import annotations
+
+from ..hardware import apps, zerodesk
+from ..ui.widgets import MenuItem
+from .base import ListScreen, TextScreen
+
+
+class AppsScreen(ListScreen):
+    title = "Apps"
+    breadcrumb = "Apps"
+    subtitle = "Installed launcher apps and Store packages."
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.entries: list[apps.AppEntry] = []
+
+    def on_enter(self) -> None:
+        self.refresh()
+
+    def refresh(self) -> None:
+        self.entries = apps.installed_apps()
+        counts: dict[str, int] = {}
+        for app in self.entries:
+            counts[app.category] = counts.get(app.category, 0) + 1
+        self.subtitle = (f"{len(self.entries)} apps · "
+                         + " · ".join(f"{name} {count}" for name, count in
+                                      sorted(counts.items())[:3])) if self.entries else (
+            "No installed apps found.")
+        self.set_items([
+            MenuItem(app.name, app.detail, status="available", data=app, icon="code")
+            for app in self.entries
+        ], keep=True)
+
+    def hints(self):
+        return [("up/down", "Move"), ("enter", "Open"), ("/", "Filter"),
+                ("r", "Reload"), ("esc", "Back")]
+
+    def on_activate(self, item: MenuItem) -> None:
+        self.app.push(AppDetailScreen(self.app, item.data))
+
+
+class AppDetailScreen(ListScreen):
+    breadcrumb = "Apps / Detail"
+
+    def __init__(self, app, entry: apps.AppEntry):
+        super().__init__(app)
+        self.entry = entry
+        self.title = entry.name
+        self.subtitle = entry.detail
+        self.set_items([
+            MenuItem("Open in ZeroDesk", "browser Apps window", status="available",
+                     icon="net"),
+            MenuItem("Open App Store", "install more apps", status="available",
+                     icon="net"),
+            MenuItem("App details", entry.desktop, status="available", icon="logs"),
+        ], keep=False)
+
+    def on_activate(self, item: MenuItem) -> None:
+        if item.label == "Open in ZeroDesk":
+            self.app.push(TextScreen(self.app, "Open in ZeroDesk", [
+                "# open this app",
+                f"app       {self.entry.name}",
+                f"address   {zerodesk.address()}/apps",
+                "local     http://zerodesk.local/apps",
+                "",
+                "Open ZeroDesk in a phone or computer browser,",
+                "choose Apps, then this app. ZeroDesk runs",
+                "launcher apps in a browser window; CINDER keeps",
+                "the device's own screen.",
+            ], "Apps / ZeroDesk"))
+        elif item.label == "Open App Store":
+            self.app.push(StoreScreen(self.app))
+        elif item.label == "App details":
+            self.app.push(TextScreen(self.app, self.entry.name, [
+                "# app",
+                f"name       {self.entry.name}",
+                f"category   {self.entry.category}",
+                f"source     {self.entry.source}",
+                f"desktop    {self.entry.desktop}",
+                f"exec       {self.entry.exec}",
+                f"icon       {self.entry.icon or '-'}",
+                "",
+                "categories " + (", ".join(self.entry.categories) or "none"),
+            ], "Apps / Details"))
+
+
+class StoreScreen(ListScreen):
+    title = "Store"
+    breadcrumb = "Store"
+    subtitle = "CardputerZero Store through ZeroDesk."
+
+    def on_enter(self) -> None:
+        if not self.app.sim:
+            zerodesk.ensure_permissions()
+        self._build()
+
+    def _build(self) -> None:
+        installed = zerodesk.installed()
+        active = zerodesk.active() if installed else False
+        apps_count = len(apps.installed_apps())
+        items = [
+            MenuItem("Open Store", f"{zerodesk.address()}/store" if installed
+                     else "ZeroDesk not installed", status="available" if installed
+                     else "unavailable", icon="net"),
+            MenuItem("Scan sign-in QR", "one-time browser sign-in",
+                     status="available" if installed else "unavailable",
+                     enabled=installed, reason="ZeroDesk is not installed",
+                     icon="wifi"),
+            MenuItem("Installed apps", f"{apps_count} found", status="available",
+                     icon="code"),
+            MenuItem("Fix store permissions", "cache ownership", status="available",
+                     icon="shield"),
+            MenuItem("ZeroDesk service", "active" if active else "stopped",
+                     status="available" if installed else "unavailable", icon="power"),
+            MenuItem("How installs work", "browser + apt", status="available",
+                     icon="help"),
+        ]
+        self.set_items(items, keep=True)
+
+    def refresh(self) -> None:
+        self._build()
+        self.app.invalidate()
+
+    def on_activate(self, item: MenuItem) -> None:
+        if item.label == "Open Store":
+            self.app.push(TextScreen(self.app, "CardputerZero Store", [
+                "# Store",
+                f"address   {zerodesk.address()}/store",
+                "local     http://zerodesk.local/store",
+                "",
+                "Open that address in a phone or computer",
+                "browser, sign in, then install apps.",
+                "",
+                "The App Store UI is a browser app. CINDER",
+                "keeps the device's own 320x170 screen.",
+            ], "Store / Address"))
+        elif item.label == "Scan sign-in QR":
+            from .zerodesk import ZeroDeskScreen
+            self.app.push(ZeroDeskScreen(self.app))
+        elif item.label == "Installed apps":
+            self.app.push(AppsScreen(self.app))
+        elif item.label == "Fix store permissions":
+            ok, message = zerodesk.ensure_permissions()
+            self.app.toast(message)
+        elif item.label == "ZeroDesk service":
+            self.app.push(TextScreen(self.app, "ZeroDesk service",
+                                     zerodesk.status_lines(), "Store / Service"))
+        elif item.label == "How installs work":
+            self.app.push(TextScreen(self.app, "Store installs", [
+                "# how installs work",
+                "ZeroDesk downloads the package, checks it",
+                "against the Store checksum, then installs it",
+                "with apt/dpkg through sudo.",
+                "",
+                "If install says permission denied, run",
+                "Fix store permissions here. It restores",
+                "/home/kali/.cache to the kali user, which",
+                "is where ZeroDesk stages packages.",
+                "",
+                "Installed apps appear in the Apps module",
+                "and in ZeroDesk's Apps window.",
+            ], "Store / Help"))

@@ -1,0 +1,47 @@
+"""Installed-app parsing and Apps/Store screens."""
+
+from __future__ import annotations
+
+from cinder.hardware import apps
+
+
+def test_installed_apps_parse_and_skip_hidden(tmp_path, monkeypatch):
+    (tmp_path / "demo.desktop").write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Demo App\n"
+        "Exec=/usr/bin/demo %U\n"
+        "Icon=demo.png\n"
+        "Categories=Utility;Game;\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "hidden.desktop").write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Hidden App\n"
+        "Exec=/usr/bin/hidden\n"
+        "NoDisplay=true\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(apps, "_roots", lambda: [tmp_path])
+    rows = apps.installed_apps()
+    assert [row.name for row in rows] == ["Demo App"]
+    assert rows[0].category == "Utility"
+    assert rows[0].exec == "/usr/bin/demo %U"
+    assert "Utility" in rows[0].detail
+
+
+def test_apps_and_store_screens_construct(tmp_path):
+    from cinder.app import App
+    from cinder.screens.apps import AppsScreen, StoreScreen
+    from cinder.screens.home import HomeScreen
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        app.replace_root(HomeScreen(app))
+        for screen in (AppsScreen(app), StoreScreen(app)):
+            app.push(screen)
+            app.draw()
+            app.pop()
+    finally:
+        app.shutdown()

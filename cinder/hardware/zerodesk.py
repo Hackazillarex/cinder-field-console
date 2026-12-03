@@ -176,6 +176,28 @@ def qr_matrix(text: str) -> list[list[bool]]:
     return [[bool(cell) for cell in row] for row in code.get_matrix()]
 
 
+def ensure_permissions() -> tuple[bool, str]:
+    """Make the device user's cache writable by the ZeroDesk service."""
+    name, uid, gid = _device_user()
+    if not name:
+        return False, "no kali user"
+    home = Path(pwd.getpwnam(name).pw_dir)
+    cache = home / ".cache"
+    if not cache.exists():
+        return True, "no cache yet"
+    changed = False
+    for path in (cache, cache / "zerodesk", cache / "zerodesk" / "packages"):
+        if not path.exists():
+            continue
+        try:
+            if path.stat().st_uid != uid or path.stat().st_gid != gid:
+                os.chown(path, uid, gid)
+                changed = True
+        except OSError as exc:
+            return False, str(exc)
+    return True, "cache permissions repaired" if changed else "cache permissions ok"
+
+
 def status_lines() -> list[str]:
     if not installed():
         return [

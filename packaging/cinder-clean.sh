@@ -36,6 +36,12 @@ rm -f /usr/bin/darkcard-*
 rm -f /home/*/.config/systemd/user/default.target.wants/darkcard-*
 rm -f /home/*/.cache/mode2.log
 
+# The old image leaves /home/kali/.cache owned by root, which makes the
+# ZeroDesk App Store fail with "mkdir ... permission denied" on install.
+if [ -d /home/kali/.cache ]; then
+    chown -R kali:kali /home/kali/.cache 2>/dev/null || true
+fi
+
 # Remove the old hostname from SSH public-key comments without changing keys.
 for key in /etc/ssh/*.pub; do
     [ -f "$key" ] || continue
