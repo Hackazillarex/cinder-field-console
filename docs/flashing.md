@@ -1,9 +1,10 @@
 # Flashing the SD card
 
 > **Status:** the 0.1.1 application was booted from an updated card on a
-> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.6.48
-> image adds USB-aware Recon detection with a direct monitor-VIF fallback and
-> failure reasons, the framebuffer ownership guard,
+> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.7.0
+> image adds WiGLE wardriving (GPS, CSV, local keys UI and upload), USB-aware
+> Recon detection with a direct monitor-VIF fallback and failure reasons, the
+> framebuffer ownership guard,
 > native full-screen app launching for Planes Overhead, the fixed
 > RaspyJack launcher guard, framebuffer fix, Store lock handling, package
 > repair for interrupted installs, Apps and Store
@@ -44,8 +45,8 @@ Outputs:
 | `build/cinder-cardputerzero.img.sha256` | checksum |
 | `build/cinder-cardputerzero.img.xz` | compressed copy (with `--xz`) |
 | `build/cinder-cardputerzero.img.xz.sha256` | archive checksum |
-| `build/cinder-0.6.48-source.tar.gz` | source, docs, assets and tests |
-| `build/cinder-0.6.48-source.tar.gz.sha256` | source checksum |
+| `build/cinder-0.7.0-source.tar.gz` | source, docs, assets and tests |
+| `build/cinder-0.7.0-source.tar.gz.sha256` | source checksum |
 
 The build needs `qemu-img`, `guestfish`, `tar` and `sha256sum`. It does not
 need root. The base image defaults to `../build/darkcard.img`; override with

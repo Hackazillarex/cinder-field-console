@@ -59,6 +59,7 @@ class App:
         self.recon_scanner = None
         self.recon_bands = {"2.4", "5"}
         self.suspended_app = None
+        self.wardrive_session = None
         self.external_fb_pid: int | None = None
         self._last_fb_check = 0.0
         self._probe_capabilities()
@@ -447,6 +448,13 @@ class App:
         c.text((x + 10, y + 10), text, theme.TEXT_FONT, theme.TEXT, anchor="lm")
 
     def shutdown(self) -> None:
+        session = getattr(self, "wardrive_session", None)
+        if session is not None:
+            try:
+                session.stop()
+            except Exception:
+                pass
+            self.wardrive_session = None
         if self.suspended_app is not None:
             try:
                 self.suspended_app.terminate()

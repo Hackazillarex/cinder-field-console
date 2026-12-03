@@ -171,7 +171,13 @@ adapter, hops 2.4/5 GHz channels, and builds:
 It does not transmit probes, deauth or data. Without a monitor adapter,
 **Cached AP snapshot** loads the existing NetworkManager scan into the same
 AP-only view. **Start live recon** creates a monitor interface with `airmon-ng`
-when needed and restores it on stop. The internal `wlan0` cannot monitor; the
+when needed and restores it on stop.
+
+**Recon → WiGLE wardrive** records AP observations as WiGLE CSV v1.6 with GPS.
+GPS comes from gpsd (Cap LoRa-1262 on `/dev/serial0`) or from a phone browser
+that posts geolocation to CINDER's local HTTPS wardrive page. That page also
+stores the WiGLE API name/token and can upload the latest CSV. Credentials stay
+in `wardrive/wigle.json` mode 0600; uploads always require confirmation. The internal `wlan0` cannot monitor; the
 Alfa AWUS036ACS (RTL8811AU) is supported by the image's `rtl88XXau` driver.
 
 ## ZeroDesk

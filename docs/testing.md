@@ -208,7 +208,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 131 tests cover
+### What the 139 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -216,6 +216,7 @@ Static check:
 | `tests/test_scope.py` | 6 | In-scope/out-of-scope IPs, invalid targets, explicit hosts, disabled-scope allow-with-confirmation, persisted Settings toggle |
 | `tests/test_zerodesk.py` | 3 | Address format, not-installed status text, unsupported service action |
 | `tests/test_apps.py` | 3 | Desktop-file parsing/hidden filtering, Apps and Store screen construction, full-screen launch action |
+| `tests/test_wardrive.py` | 5 | WiGLE auth/frequency/CSV rows, credential mode, phone GPS, wardrive screens |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
 | `tests/test_recon.py` | 8 | Radiotap/802.11 parsing, AP/client/probe tables, cached AP mode, channel plans, JSON export, recon screens and graph |
 | `tests/test_payloads.py` | 8 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import, ported-payload manifests, workflow grouping |

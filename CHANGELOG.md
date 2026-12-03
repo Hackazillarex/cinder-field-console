@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.0 — 2026-12-03
+
+WiGLE wardriving in Recon.
+
+### Added
+
+- **Recon → WiGLE wardrive** (or `w` from Recon). Records every observed AP
+  as WiGLE CSV v1.6 with BSSID, SSID, auth mode, UTC timestamp, channel,
+  frequency, RSSI and GPS latitude/longitude/altitude/accuracy.
+- GPS sources: gpsd (Cap LoRa-1262 GPS on `/dev/serial0`) or a phone browser
+  posting geolocation to CINDER.
+- Local HTTPS wardrive web UI: WiGLE API name/token + donate flag, upload
+  button, latest-file status and phone GPS page with a manual lat/lon fallback.
+- **Upload latest** sends the CSV to `api.wigle.net/api/v2/file/upload` with
+  the saved API key, only after explicit confirmation.
+- Credentials are stored locally in `wardrive/wigle.json` mode 0600; no keys
+  are logged.
+- Phone GPS QR and keys-UI QR screens.
+
 ## 0.6.48 — 2026-12-03
 
 Recon failure reason.
