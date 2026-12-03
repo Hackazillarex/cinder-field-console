@@ -1,7 +1,7 @@
 # Flashing the SD card
 
 > **Status:** the 0.1.1 application was booted from an updated card on a
-> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.15.0
+> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.15.1
 > application adds a managed Recon fallback for the built-in Wi-Fi chip,
 > Pager-style JSON/PNG themes with a live theme picker, the category carousel
 > home screen and the Wi-Fi Evil Portal, plus RF Ops (BLE trackers, GPS RF
@@ -51,8 +51,8 @@ Outputs:
 | `build/cinder-cardputerzero.img.sha256` | checksum |
 | `build/cinder-cardputerzero.img.xz` | compressed copy (with `--xz`) |
 | `build/cinder-cardputerzero.img.xz.sha256` | archive checksum |
-| `build/cinder-0.15.0-source.tar.gz` | source, docs, assets and tests |
-| `build/cinder-0.15.0-source.tar.gz.sha256` | source checksum |
+| `build/cinder-0.15.1-source.tar.gz` | source, docs, assets and tests |
+| `build/cinder-0.15.1-source.tar.gz.sha256` | source checksum |
 
 The build needs `qemu-img`, `guestfish`, `tar` and `sha256sum`. It does not
 need root. The base image defaults to `../build/darkcard.img`; override with

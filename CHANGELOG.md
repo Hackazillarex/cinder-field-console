@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.15.1 — 2026-12-03
+
+### Fixed
+
+- **Monitor-mode Recon produced no APs**: monitor interfaces are now detected
+  through `iw dev` as well as sysfs, brought up explicitly, and set to a
+  starting channel. The capture path counts raw frames and parse failures,
+  logs socket errors, and falls back to the managed AP scan if a monitor
+  interface starts but produces no usable 802.11 frames.
+- Monitor adapter cleanup now stops `airmon-ng` before deleting any leftover
+  monitor VIF and brings the base interface back up.
+
+### Changed
+
+- Recon's empty state now distinguishes “no frames received”, “frames received
+  but parse failed”, and “managed scan still running”.
+- Adapter / status shows raw-frame and parse-failure counters.
+
 ## 0.15.0 — 2026-12-03
 
 ### Added

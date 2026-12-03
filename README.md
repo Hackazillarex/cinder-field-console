@@ -220,7 +220,9 @@ Either way it records SSID, BSSID, vendor, channel, signal, security and
 first/last seen. **Cached AP snapshot** remains available and loads the existing
 NetworkManager scan. **Start live recon** creates a monitor interface with
 `airmon-ng` when possible, otherwise it starts the managed fallback and reports
-the mode on screen.
+the mode on screen. If a monitor interface starts but produces no usable
+802.11 frames, Recon logs the reason and automatically falls back to the
+managed AP scan instead of sitting empty.
 
 **Recon → WiGLE wardrive** records AP observations as WiGLE CSV v1.6 with GPS.
 GPS comes from gpsd (Cap LoRa-1262 on `/dev/serial0`) or from a phone browser

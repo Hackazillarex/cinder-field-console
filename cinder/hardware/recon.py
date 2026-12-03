@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import socket
 import struct
 import threading
 import time
@@ -343,6 +345,21 @@ class ProbedSSID:
 # monitor interface
 
 
+def _monitor_from_iw() -> str:
+    """Find an interface whose ``iw`` type is monitor."""
+    rc, out, _ = run(["iw", "dev"], timeout=5)
+    if rc != 0:
+        return ""
+    current = ""
+    for line in out.splitlines():
+        match = re.match(r"\s*Interface\s+(\S+)", line)
+        if match:
+            current = match.group(1)
+        elif current and re.search(r"\btype\s+monitor\b", line):
+            return current
+    return ""
+
+
 def _monitor_from_sysfs() -> str:
     try:
         names = sorted(p.name for p in Path("/sys/class/net").iterdir())
@@ -356,6 +373,10 @@ def _monitor_from_sysfs() -> str:
         if kind == 803:
             return name
     return ""
+
+
+def _find_monitor() -> str:
+    return _monitor_from_iw() or _monitor_from_sysfs()
 
 
 def _usb_candidates() -> list[str]:
@@ -378,7 +399,7 @@ def _usb_candidates() -> list[str]:
 
 
 def monitor_status() -> tuple[bool, str]:
-    found = _monitor_from_sysfs()
+    found = _find_monitor()
     if found:
         return True, f"monitor interface {found}"
     candidates = _usb_candidates()
@@ -387,7 +408,7 @@ def monitor_status() -> tuple[bool, str]:
                        "start recon will run airmon-ng")
     internal = ", ".join(wifi.interfaces()) or "none"
     return False, (f"no USB monitor adapter detected (interfaces: {internal}); "
-                   "reseat the monitor-capable USB adapter")
+                   "recon will use the internal managed scan")
 
 
 def _create_monitor(base: str) -> str:
@@ -398,23 +419,25 @@ def _create_monitor(base: str) -> str:
         if rc != 0:
             continue
         run(["ip", "link", "set", name, "up"], timeout=5)
-        if _monitor_from_sysfs() == name:
+        if _find_monitor() == name:
             return name
     return ""
 
 
 def ensure_monitor() -> tuple[str, str, str]:
     """Return (monitor interface, created_from, error)."""
-    found = _monitor_from_sysfs()
+    found = _find_monitor()
     if found:
+        run(["ip", "link", "set", found, "up"], timeout=5)
         return found, "", ""
     for base in _usb_candidates():
         try:
             proc = run(["airmon-ng", "start", base], timeout=30)
         except Exception:  # noqa: BLE001 - still try the direct VIF below
             proc = (1, "", "")
-        found = _monitor_from_sysfs()
+        found = _find_monitor()
         if found:
+            run(["ip", "link", "set", found, "up"], timeout=5)
             return found, base, ""
         found = _create_monitor(base)
         if found:
@@ -474,6 +497,8 @@ class ReconScanner:
         self.total_packets = 0
         self.total_probes = 0
         self.total_frames = 0
+        self.raw_frames = 0
+        self.parse_failures = 0
         self.dropped = 0
         self.errors: list[str] = []
         self.started_at = 0.0
@@ -494,8 +519,24 @@ class ReconScanner:
             raise
 
     def _start_locked(self) -> None:
+        rc, info, err = run(["iw", "dev", self.iface, "info"], timeout=4)
+        if rc == 0 and "type monitor" not in info:
+            raise RuntimeError(f"{self.iface} is not in monitor mode")
+        if rc != 0:
+            with self._lock:
+                message = (err or info).strip() or f"iw exited {rc}"
+                self.errors = (self.errors + [message])[-4:]
+        run(["ip", "link", "set", self.iface, "up"], timeout=5)
+        if self.channels:
+            channel = str(self.channels[0])
+            rc, out, err = run(["iw", "dev", self.iface, "set", "channel",
+                                channel], timeout=4)
+            if rc != 0:
+                with self._lock:
+                    message = ((err or out).strip()
+                               or f"cannot set monitor channel {channel}")
+                    self.errors = (self.errors + [message])[-4:]
         try:
-            import socket
             sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW,
                                  socket.htons(0x0003))
             sock.bind((self.iface, 0))
@@ -529,9 +570,10 @@ class ReconScanner:
             self._sock = None
         if self.created_from:
             try:
-                if self.iface.endswith("mon"):
-                    run(["iw", "dev", self.iface, "del"], timeout=8)
                 run(["airmon-ng", "stop", self.iface], timeout=25)
+                if (self.iface != self.created_from
+                        and Path(f"/sys/class/net/{self.iface}").exists()):
+                    run(["iw", "dev", self.iface, "del"], timeout=8)
                 run(["ip", "link", "set", self.created_from, "up"], timeout=8)
             except Exception:  # noqa: BLE001 - best effort restore
                 pass
@@ -550,10 +592,23 @@ class ReconScanner:
         while not self._stop.is_set():
             try:
                 data = sock.recv(65535)
-            except OSError:
+            except socket.timeout:
                 continue
+            except OSError as exc:
+                if self._stop.is_set():
+                    break
+                with self._lock:
+                    message = str(exc)
+                    if message and message not in self.errors:
+                        self.errors = (self.errors + [message])[-4:]
+                self._stop.wait(0.5)
+                continue
+            with self._lock:
+                self.raw_frames += 1
             event = parse_frame(data)
             if not event:
+                with self._lock:
+                    self.parse_failures += 1
                 continue
             self._ingest(event)
 
@@ -731,8 +786,10 @@ class ReconScanner:
             "aps": aps, "clients": clients, "ssids": probes,
             "pps": pps, "avg_pps": avg_pps, "probe_pps": probe_pps,
             "packets": self.total_packets, "probes": self.total_probes,
-            "frames": self.total_frames, "errors": errors, "history": history,
-            "revision": revision, "cpu": round(cpu, 2), "elapsed": elapsed,
+            "frames": self.total_frames, "raw_frames": self.raw_frames,
+            "parse_failures": self.parse_failures, "errors": errors,
+            "history": history, "revision": revision, "cpu": round(cpu, 2),
+            "elapsed": elapsed,
         }
 
     def export(self, path: Path) -> Path:
@@ -743,6 +800,8 @@ class ReconScanner:
             "iface": snap["iface"],
             "elapsed": round(snap["elapsed"], 1),
             "packets": snap["packets"],
+            "raw_frames": snap.get("raw_frames", 0),
+            "parse_failures": snap.get("parse_failures", 0),
             "access_points": [
                 {
                     "bssid": ap.bssid, "ssid": ap.ssid, "channel": ap.channel,
@@ -894,6 +953,7 @@ def sim_scanner() -> ReconScanner:
             scanner._probes[ssid] = item
         scanner.total_packets = 1018000
         scanner.total_frames = 1018000
+        scanner.raw_frames = 1018000
         scanner.total_probes = 812
         for offset in range(5):
             scanner._buckets[int(now) - offset] = 24 + offset * 7

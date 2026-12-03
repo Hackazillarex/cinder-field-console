@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import time
 from pathlib import Path
 
 from .. import theme
@@ -314,6 +315,10 @@ class ReconScreen(Screen):
                 message = ("Managed scan error; open Adapter / status."
                            if snap.get("errors")
                            else "Managed scan in progress; APs appear after the first scan.")
+            elif snap.get("raw_frames", 0) == 0:
+                message = "No 802.11 frames; check monitor interface/channel."
+            elif snap.get("parse_failures", 0) and not snap.get("packets", 0):
+                message = "Frames received but parse failed; open Adapter / status."
             else:
                 message = "No access points yet."
             c.text((theme.PAD, y + 6), c.fit(message, WIDTH - 2 * theme.PAD, 9),
@@ -342,6 +347,26 @@ class ReconScreen(Screen):
                    f"{len(row.clients)}c", 9, theme.TEXT_DIM, anchor="rm")
 
 
+def _monitor_alive(scanner, job, seconds: float = 5.0) -> bool:
+    """Check that the monitor path is actually producing parsed 802.11 frames."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if job.cancel_event.is_set():
+            return False
+        snap = scanner.snapshot()
+        if snap.get("packets", 0) > 0:
+            return True
+        time.sleep(0.25)
+    snap = scanner.snapshot()
+    if snap.get("raw_frames", 0) == 0:
+        job.log("!monitor received no frames")
+    elif snap.get("parse_failures", 0):
+        job.log(f"!monitor received {snap['raw_frames']} frames but parsed none")
+    else:
+        job.log("!monitor received no beacons")
+    return False
+
+
 def _scan_start_work(app, job):
     if app.sim:
         job.log("+ simulator recon started")
@@ -351,8 +376,10 @@ def _scan_start_work(app, job):
     if mon:
         job.log(f"+ monitor interface {mon}")
         scanner = recon.ReconScanner(mon, created_from=created, bands=_bands(app))
+        started = False
         try:
             scanner.start()
+            started = True
         except Exception as exc:  # noqa: BLE001 - hardware failure
             job.log("!" + str(exc))
             if created:
@@ -360,12 +387,22 @@ def _scan_start_work(app, job):
                     recon.run(["airmon-ng", "stop", mon], timeout=25)
                 except Exception:
                     pass
-            return None
-        job.log("+ hopping " + ", ".join(str(c) for c in scanner.channels))
-        job.log("+ passive capture running; no frames are transmitted")
-        return scanner
+        if started:
+            job.log("+ hopping " + ", ".join(str(c) for c in scanner.channels))
+            job.log("+ passive capture running; no frames are transmitted")
+            job.log("+ waiting for the first 802.11 frames...")
+            if _monitor_alive(scanner, job):
+                return scanner
+            try:
+                scanner.stop()
+            except Exception:
+                pass
+            recon.radio.release("recon")
+            if job.cancel_event.is_set():
+                return None
+            job.log("+ monitor produced no usable frames; using managed fallback")
 
-    # No monitor adapter: the internal managed radio can still scan for APs.
+    # No usable monitor: the internal managed radio can still scan for APs.
     iface = recon.managed_iface()
     if not iface:
         job.log("!" + (error or "no monitor or managed Wi-Fi interface"))
@@ -948,6 +985,8 @@ def _status_lines(app) -> list[str]:
             f"running    {snap['running']}",
             f"elapsed    {int(snap['elapsed'])}s",
             f"packets    {snap['packets']}",
+            f"raw frames {snap.get('raw_frames', 0)}",
+            f"parse fail {snap.get('parse_failures', 0)}",
             f"probes     {snap['probes']}",
             f"revision   {snap['revision']}",
         ]

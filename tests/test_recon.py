@@ -261,3 +261,23 @@ def test_scan_start_falls_back_to_managed(monkeypatch):
     assert scanner.iface == "wlan0"
     assert scanner.started
     assert any("managed" in line for line in job.lines)
+
+
+def test_monitor_detection_uses_iw_and_brings_interface_up(monkeypatch):
+    iw_dev = """phy#0
+\tInterface wlan0
+\t\ttype monitor
+\tInterface wlan1
+\t\ttype managed
+"""
+    monkeypatch.setattr(recon, "run",
+                        lambda argv, timeout=8: (0, iw_dev, "")
+                        if argv == ["iw", "dev"] else (0, "", ""))
+    assert recon._monitor_from_iw() == "wlan0"
+
+    calls = []
+    monkeypatch.setattr(recon, "_find_monitor", lambda: "wlan0mon")
+    monkeypatch.setattr(recon, "run",
+                        lambda argv, timeout=8: calls.append(list(argv)) or (0, "", ""))
+    assert recon.ensure_monitor() == ("wlan0mon", "", "")
+    assert ["ip", "link", "set", "wlan0mon", "up"] in calls
