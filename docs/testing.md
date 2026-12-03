@@ -207,7 +207,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **190 passed, 0 failed**.
+Result: **194 passed, 0 failed**.
 
 Static check:
 
@@ -216,7 +216,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 190 tests cover
+### What the 194 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -235,7 +235,7 @@ Static check:
 | `tests/test_evilportal.py` | 5 | AP-tag parsing, SSID/password modes, template discovery (including the AGPL Bruce source label and CSV prefix) and custom paths, options round trip, CSV capture, token-gated admin/CSV endpoints, captive-probe redirect, screen construction and start gating |
 | `tests/test_radio.py` | 3 | monitor/BLE leases, busy exclusion, adapter status lines |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
-| `tests/test_recon.py` | 8 | Radiotap/802.11 parsing, AP/client/probe tables, cached AP mode, channel plans, JSON export, recon screens and graph |
+| `tests/test_recon.py` | 12 | Radiotap/802.11 parsing, AP/client/probe tables, managed `iw scan` fallback, NetworkManager fallback, managed interface pick, managed start fallback, cached AP mode, channel plans, JSON export, recon screens and graph |
 | `tests/test_payloads.py` | 8 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import, ported-payload manifests, workflow grouping |
 | `tests/test_runner.py` | 6 | Dry-run self-test, active denial in dry-run, unconfirmed active payload refusal, missing entry reporting, target context propagation, stdlib import isolation |
 | `tests/test_interaction.py` | 5 | One-shot search prompt, active confirmation, out-of-scope block, active payload confirmation before starting, prompt max-length regression |
@@ -277,7 +277,7 @@ on the device, at 3× scale (960×510):
 /tmp/cinder-venv/bin/python tools/render_screens.py
 ```
 
-The output is 22 PNGs in `docs/screenshots/`:
+The output is 23 PNGs in `docs/screenshots/`:
 
 | File | Screen |
 |---|---|
@@ -303,6 +303,7 @@ The output is 22 PNGs in `docs/screenshots/`:
 | `20-evil-portal.png` | Evil Portal settings and start screen |
 | `21-home-amber.png` | Alternate Pager Amber theme on Home |
 | `22-themes.png` | Theme picker in Settings |
+| `23-recon-managed.png` | Recon AP scan on the built-in Wi-Fi chip |
 
 Screenshots are rendered from simulator fixtures. They show layout; the
 physical dashboard was confirmed separately.
@@ -366,6 +367,7 @@ updated card; see section 1.
 | Continuous Wi-Fi scan (on-panel list) | UNVERIFIED | Scanner backend verified on device (§1.6); the live list view was not observed on the display |
 | Wi-Fi target payload menu (on-panel) | UNVERIFIED | Target conversion, payload filtering and navigation are host-tested; the full scan → target → payload flow was not observed on the display |
 | SCALPEL capture | UNVERIFIED | The internal radio has no monitor mode; command construction and gating are host-tested, but no monitor-capable adapter was attached |
+| Recon managed fallback | READY | Internal `iw scan`/NetworkManager fallback and managed interface pick are host-tested, including ingest and snapshots; the on-device managed Recon screen was not observed in this pass |
 | Boot into Wi-Fi (cold boot) | UNVERIFIED | The setting is tested in the simulator; not yet observed across a reboot |
 | Active network probes | UNVERIFIED | Ping/TCP/HTTP/traceroute were not sent during the hardware run |
 | Bluetooth active recon | VERIFIED | `btmgmt find` returned BLE/BR-EDR addresses, type, RSSI and flags across repeated scans; discovery was stopped cleanly; no pairing was performed |

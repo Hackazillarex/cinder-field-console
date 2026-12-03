@@ -158,3 +158,106 @@ def test_monitor_status_is_a_safe_report():
     ok, note = recon.monitor_status()
     assert isinstance(ok, bool)
     assert isinstance(note, str) and note
+
+
+SAMPLE_IW_SCAN = """BSS 02:11:22:33:44:55(on wlan0)
+\tfreq: 2437
+\tsignal: -42.00 dBm
+\tSSID: FIELD-LAB
+\tDS Parameter set: channel 6
+\tRSN:\t * Version: 1
+\t\t * Group cipher: CCMP
+\t\t * Pairwise ciphers: CCMP
+\t\t * Authentication suites: PSK
+BSS 02:aa:bb:cc:dd:ee(on wlan0)
+\tfreq: 5180
+\tsignal: -61.00 dBm
+\tSSID: cinder-demo
+\tDS Parameter set: channel 36
+"""
+
+
+def test_managed_scanner_uses_iw_scan(monkeypatch):
+    scanner = recon.ManagedReconScanner("wlan0")
+
+    def fake_run(argv, timeout=8):
+        if "scan" in argv:
+            return 0, SAMPLE_IW_SCAN, ""
+        return 0, "", ""
+
+    monkeypatch.setattr(recon, "run", fake_run)
+    assert scanner.scan_once() == 2
+    snap = scanner.snapshot()
+    assert snap["mode"] == "managed"
+    assert snap["iface"] == "wlan0"
+    assert snap["packets"] == 2
+    assert {ap.ssid for ap in snap["aps"]} == {"FIELD-LAB", "cinder-demo"}
+    lab = next(ap for ap in snap["aps"] if ap.ssid == "FIELD-LAB")
+    assert lab.bssid == "02:11:22:33:44:55"
+    assert lab.dbm == -42
+    assert lab.channel == "6"
+    assert lab.security == "WPA2"
+    assert snap["clients"] == []
+    assert snap["ssids"] == []
+
+
+def test_managed_scanner_nmcli_fallback(monkeypatch):
+    scanner = recon.ManagedReconScanner("wlan0")
+    monkeypatch.setattr(recon, "run", lambda *args, **kwargs: (1, "", "scan busy"))
+    monkeypatch.setattr(
+        recon.wifi, "scan_networks",
+        lambda iface=None: [wifi.WifiNetwork("Cafe", "02:aa:bb:cc:dd:ee", 80,
+                                             "11", "WPA2")],
+    )
+    assert scanner.scan_once() == 1
+    ap = scanner.snapshot()["aps"][0]
+    assert ap.ssid == "Cafe"
+    assert ap.dbm == -42
+    assert ap.channel == "11"
+
+
+def test_managed_iface_prefers_default_and_managed(monkeypatch):
+    monkeypatch.setattr(recon.wifi, "interfaces", lambda: ["wlan0", "wlan1"])
+    monkeypatch.setattr(recon.radio, "default_iface", lambda: "wlan1")
+    assert recon.managed_iface() == "wlan1"
+
+    monkeypatch.setattr(recon.radio, "default_iface", lambda: "wlan9")
+    monkeypatch.setattr(recon, "run",
+                        lambda *args, **kwargs: (0, "type managed", ""))
+    assert recon.managed_iface() == "wlan0"
+
+
+def test_scan_start_falls_back_to_managed(monkeypatch):
+    from types import SimpleNamespace
+    from cinder.screens import recon as recon_screen
+
+    class Job:
+        def __init__(self):
+            self.lines = []
+
+        def log(self, line):
+            self.lines.append(str(line))
+
+    class FakeScanner:
+        mode = "managed"
+
+        def __init__(self, iface, bands=None):
+            self.iface = iface
+            self.bands = bands
+            self.started = False
+
+        def start(self):
+            self.started = True
+
+    app = SimpleNamespace(sim=False, recon_bands={"2.4", "5"})
+    job = Job()
+    monkeypatch.setattr(recon_screen.recon, "ensure_monitor",
+                        lambda: ("", "", "no USB monitor adapter"))
+    monkeypatch.setattr(recon_screen.recon, "managed_iface", lambda: "wlan0")
+    monkeypatch.setattr(recon_screen.recon, "ManagedReconScanner", FakeScanner)
+
+    scanner = recon_screen._scan_start_work(app, job)
+    assert isinstance(scanner, FakeScanner)
+    assert scanner.iface == "wlan0"
+    assert scanner.started
+    assert any("managed" in line for line in job.lines)

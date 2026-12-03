@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -99,6 +100,35 @@ def main(argv: list[str] | None = None) -> int:
         app.push(EvilPortalScreen(app))
         render("20-evil-portal")
         app.pop()
+
+        from cinder.hardware import recon as recon_hw
+        from cinder.screens.recon import ReconScreen
+        scanner = recon_hw.ManagedReconScanner("wlan1")
+        now = time.time()
+        for bssid, ssid, channel, frequency, dbm, security in (
+            ("02:11:22:33:44:55", "FIELD-LAB", "6", 2437, -42, "WPA2"),
+            ("02:aa:bb:cc:dd:ee", "cinder-demo", "36", 5180, -61, "open"),
+            ("02:de:ad:be:ef:01", "guest-open", "1", 2412, -74, "open"),
+        ):
+            scanner._ingest({
+                "kind": "beacon", "bssid": bssid, "client": None, "ssid": ssid,
+                "channel": channel, "frequency": frequency, "dbm": dbm,
+                "security": security, "ts": now,
+            })
+        scanner._history.extend([
+            {"ts": int(now) - 4 + i, "pps": 3, "probe_pps": 0, "aps": 3,
+             "clients": 0, "packets": 3 * (i + 1), "probes": 0, "cpu": 0.2}
+            for i in range(5)
+        ])
+        scanner.revision = 1
+        app.recon_scanner = scanner
+        app.replace_root(HomeScreen(app))
+        recon_screen = ReconScreen(app)
+        recon_screen.metric_index = 1
+        app.push(recon_screen)
+        render("23-recon-managed")
+        app.pop()
+        app.recon_scanner = None
 
         from cinder.screens.system_screen import UpdatesScreen
         app.push(UpdatesScreen(app))

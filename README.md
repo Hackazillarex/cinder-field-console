@@ -25,7 +25,8 @@ At boot, an animated ARASAKA-themed rain splash plays before the dashboard.
 - A category carousel grouped into **Field**, **Network**, **Tools** and
   **System**. Left/right picks a card in the current category; up/down changes
   category. Field holds Wi-Fi scan (live scan → target → payloads), **Recon**
-  (passive AP/client/probe mapping with a monitor adapter), Bluetooth (active
+  (passive AP/client/probe mapping with a monitor adapter, or an AP-only managed
+  scan on the built-in Wi-Fi chip), Bluetooth (active
   BLE/Classic recon, defensive adapter posture, paired inventory and
   new-device baseline), LoRa, RF Ops and Planes. Network, Tools and System hold
   the remaining utilities, terminal, payloads, hardware I/O, logs, settings and
@@ -206,29 +207,29 @@ appears as `wlan0`; interface names can swap across boots.
 
 ## Recon
 
-**Recon** is the Pager-style passive view. It listens on a monitor-capable USB
-adapter, hops 2.4/5 GHz channels, and builds:
+**Recon** adapts to the radio it has:
 
-- Access points: SSID, BSSID, vendor, channel, signal, security, frame and
-  beacon counts, first/last seen.
-- Clients: MAC, vendor, randomized-address flag, signal, channel, associated
-  AP/SSID, frame and probe counts.
-- Probe requests: every SSID clients ask for, with the clients that requested
-  it.
-- A live packets-per-second graph and JSON export.
+- **With a monitor-capable USB adapter** it hops 2.4/5 GHz channels and builds
+  the full passive view: access points, clients and probe requests, plus a live
+  packets-per-second graph and JSON export. It does not transmit.
+- **Without one** it falls back to a managed AP scan on the built-in Wi-Fi chip.
+  This sends scan probes, so it is still behind the active confirmation, and it
+  sees access points only — clients and probe requests need monitor mode.
 
-It does not transmit probes, deauth or data. Without a monitor adapter,
-**Cached AP snapshot** loads the existing NetworkManager scan into the same
-AP-only view. **Start live recon** creates a monitor interface with `airmon-ng`
-when needed and restores it on stop.
+Either way it records SSID, BSSID, vendor, channel, signal, security and
+first/last seen. **Cached AP snapshot** remains available and loads the existing
+NetworkManager scan. **Start live recon** creates a monitor interface with
+`airmon-ng` when possible, otherwise it starts the managed fallback and reports
+the mode on screen.
 
 **Recon → WiGLE wardrive** records AP observations as WiGLE CSV v1.6 with GPS.
 GPS comes from gpsd (Cap LoRa-1262 on `/dev/serial0`) or from a phone browser
 that posts geolocation to CINDER's local HTTPS wardrive page. That page also
 stores the WiGLE API name/token and can upload the latest CSV. Credentials stay
 in `wardrive/wigle.json` mode 0600; uploads always require confirmation. The
-internal brcmfmac radio cannot monitor; the USB Realtek 8812AU/8821AU adapter
-(currently `wlan0`) is supported by the image's `rtl88XXau` driver.
+internal brcmfmac radio cannot monitor but does support the managed Recon
+fallback; the USB Realtek 8812AU/8821AU adapter (currently `wlan0`) is supported
+by the image's `rtl88XXau` driver for full monitor capture.
 
 ## LoRa / APRS
 

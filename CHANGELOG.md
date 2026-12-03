@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.15.0 — 2026-12-03
+
+### Added
+
+- **Recon managed fallback**: when no monitor-capable adapter is present,
+  Recon now uses the internal brcmfmac Wi-Fi chip in managed mode via
+  `iw scan`, with a NetworkManager scan fallback. It detects access points and
+  keeps the same AP table, graph, export and detail screens. Clients and probe
+  requests still require a monitor adapter.
+- Managed scan failures are logged and surfaced in the Recon status screen;
+  the AP list header shows the active mode.
+
+### Changed
+
+- Recon start now prefers monitor capture but automatically falls back to the
+  managed AP scan. The confirmation explains that the managed fallback sends
+  scan probes.
+- The Recon status line shows the selected mode and interface, and the default
+  graph metric switches to access points in managed mode.
+- README, compatibility and testing docs cover the managed fallback.
+
 ## 0.14.0 — 2026-12-03
 
 ### Added

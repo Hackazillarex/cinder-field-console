@@ -79,18 +79,9 @@ def _nmcli_split(line: str) -> list[str]:
     return fields
 
 
-def cached_networks(iface: str | None = None) -> list[WifiNetwork]:
-    if tool("nmcli") is None:
-        return []
-    argv = ["nmcli", "-t", "-f", "IN-USE,SSID,BSSID,SIGNAL,CHAN,SECURITY", "dev", "wifi", "list",
-            "--rescan", "no"]
-    if iface:
-        argv += ["ifname", iface]
-    rc, out, err = run(argv, timeout=8)
-    if rc != 0:
-        return []
+def _parse_nmcli_networks(text: str) -> list[WifiNetwork]:
     rows: list[WifiNetwork] = []
-    for line in out.splitlines():
+    for line in text.splitlines():
         parts = _nmcli_split(line)
         if len(parts) < 6:
             continue
@@ -109,6 +100,38 @@ def cached_networks(iface: str | None = None) -> list[WifiNetwork]:
         rows.append(WifiNetwork(ssid, bssid, sig, channel, security, in_use))
     rows.sort(key=lambda n: n.signal, reverse=True)
     return rows
+
+
+def cached_networks(iface: str | None = None) -> list[WifiNetwork]:
+    if tool("nmcli") is None:
+        return []
+    argv = ["nmcli", "-t", "-f", "IN-USE,SSID,BSSID,SIGNAL,CHAN,SECURITY", "dev", "wifi", "list",
+            "--rescan", "no"]
+    if iface:
+        argv += ["ifname", iface]
+    rc, out, err = run(argv, timeout=8)
+    if rc != 0:
+        return []
+    return _parse_nmcli_networks(out)
+
+
+def scan_networks(iface: str | None = None) -> list[WifiNetwork]:
+    """Ask NetworkManager for a fresh scan and return the visible APs.
+
+    This is the managed-mode fallback for the internal brcmfmac radio, which
+    cannot enter monitor mode.  It is an active scan (probe requests) and is
+    only used after the operator confirms recon.
+    """
+    if tool("nmcli") is None:
+        return []
+    argv = ["nmcli", "-t", "-f", "IN-USE,SSID,BSSID,SIGNAL,CHAN,SECURITY",
+            "dev", "wifi", "list", "--rescan", "yes"]
+    if iface:
+        argv += ["ifname", iface]
+    rc, out, err = run(argv, timeout=18)
+    if rc != 0:
+        return []
+    return _parse_nmcli_networks(out)
 
 
 def rescan(iface: str | None = None) -> tuple[bool, str]:

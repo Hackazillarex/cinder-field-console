@@ -235,9 +235,11 @@ class ReconScreen(Screen):
             self.app.toast("recon stopped")
             return
         self.app.require_active(
-            "", "Start passive Wi-Fi recon. It uses a monitor-capable adapter, "
-                "hops channels and records nearby frames. It does not transmit "
-                "probes, deauth or data.", self._start_job)
+            "", "Start Wi-Fi recon. With a monitor adapter it captures APs, "
+                "clients and probes passively. Without one it runs a managed "
+                "AP scan on the built-in Wi-Fi chip; that scan sends probes "
+                "but never deauth or data.",
+            self._start_job)
 
     def _start_job(self) -> None:
         self._starting = True
@@ -252,6 +254,8 @@ class ReconScreen(Screen):
             except Exception:
                 pass
         self.app.recon_scanner = scanner
+        if getattr(scanner, "mode", "") == "managed":
+            self.metric_index = 1
         self.app.toast("recon running")
 
     def _cached(self) -> None:
@@ -285,8 +289,9 @@ class ReconScreen(Screen):
                 len(snap["clients"]) if key == "clients" else snap["probe_pps"]))
         c.text((theme.PAD, 24), f"{label}: {value}", 13, theme.ACID, bold=True)
         c.text((theme.PAD, 37),
-               f"Total: {snap['packets']:,}   Avg: {snap['avg_pps']}   "
-               f"CPU {snap['cpu']:.2f}", 8, theme.TEXT_DIM)
+               c.fit(f"Total: {snap['packets']:,}   Avg: {snap['avg_pps']}   "
+                     f"CPU {snap['cpu']:.2f}   {snap['mode']} {snap['iface']}",
+                     WIDTH - 2 * theme.PAD, 8), 8, theme.TEXT_DIM)
         _draw_graph(c, snap, history_key, 44, 76, theme.PAD, WIDTH - theme.PAD)
         self._draw_devices(c, snap)
         hints = [("a", "Run"), ("d", "List"), ("<>", "Metric"),
@@ -300,12 +305,19 @@ class ReconScreen(Screen):
                outline=theme.LINE_SOFT)
         c.text((theme.PAD + 4, y), f"{self.selected + 1}/{max(1, len(rows))}",
                9, theme.ACID, anchor="lm", bold=True)
-        c.text((theme.PAD + 44, y), "Access points", 9, theme.TEXT_FAINT,
-               anchor="lm")
+        c.text((theme.PAD + 44, y),
+               f"Access points  ({snap.get('mode', '?')})", 9,
+               theme.TEXT_FAINT, anchor="lm")
         y += 8
         if not rows:
-            c.text((theme.PAD, y + 6), "No access points yet.", 9,
-                   theme.TEXT_FAINT)
+            if snap.get("mode") == "managed":
+                message = ("Managed scan error; open Adapter / status."
+                           if snap.get("errors")
+                           else "Managed scan in progress; APs appear after the first scan.")
+            else:
+                message = "No access points yet."
+            c.text((theme.PAD, y + 6), c.fit(message, WIDTH - 2 * theme.PAD, 9),
+                   9, theme.TEXT_FAINT)
             return
         for index in range(self.top, min(len(rows), self.top + 3)):
             row = rows[index]
@@ -334,24 +346,39 @@ def _scan_start_work(app, job):
     if app.sim:
         job.log("+ simulator recon started")
         return recon.sim_scanner()
+
     mon, created, error = recon.ensure_monitor()
-    if not mon:
-        job.log("!" + error)
+    if mon:
+        job.log(f"+ monitor interface {mon}")
+        scanner = recon.ReconScanner(mon, created_from=created, bands=_bands(app))
+        try:
+            scanner.start()
+        except Exception as exc:  # noqa: BLE001 - hardware failure
+            job.log("!" + str(exc))
+            if created:
+                try:
+                    recon.run(["airmon-ng", "stop", mon], timeout=25)
+                except Exception:
+                    pass
+            return None
+        job.log("+ hopping " + ", ".join(str(c) for c in scanner.channels))
+        job.log("+ passive capture running; no frames are transmitted")
+        return scanner
+
+    # No monitor adapter: the internal managed radio can still scan for APs.
+    iface = recon.managed_iface()
+    if not iface:
+        job.log("!" + (error or "no monitor or managed Wi-Fi interface"))
         return None
-    job.log(f"+ monitor interface {mon}")
-    scanner = recon.ReconScanner(mon, created_from=created, bands=_bands(app))
+    job.log(f"+ no monitor adapter; using managed scan on {iface}")
+    scanner = recon.ManagedReconScanner(iface, bands=_bands(app))
     try:
         scanner.start()
     except Exception as exc:  # noqa: BLE001 - hardware failure
         job.log("!" + str(exc))
-        if created:
-            try:
-                recon.run(["airmon-ng", "stop", mon], timeout=25)
-            except Exception:
-                pass
         return None
-    job.log("+ hopping " + ", ".join(str(c) for c in scanner.channels))
-    job.log("+ passive capture running; no frames are transmitted")
+    job.log("+ managed AP scan running; access points only")
+    job.log("+ clients and probes need a monitor-capable USB adapter")
     return scanner
 
 
@@ -379,7 +406,7 @@ class ReconSettingsScreen(ListScreen):
         running = bool(snap and snap["running"])
         items = [
             MenuItem("Stop recon" if running else "Start recon",
-                     "monitor capture" if not running else "passive",
+                     "passive" if running else "monitor / managed",
                      status="available", icon="wifi", meta={"active": True}),
             MenuItem("Bands", _bands_label(self.app), status="available", icon="settings"),
             MenuItem("Cached AP snapshot", "no monitor",
@@ -392,7 +419,7 @@ class ReconSettingsScreen(ListScreen):
                      status="available", icon="net"),
             MenuItem("Export snapshot", "JSON", status="available", icon="logs"),
             MenuItem("WiGLE wardrive", "GPS + upload", status="available", icon="net"),
-            MenuItem("Adapter / status", "monitor + driver",
+            MenuItem("Adapter / status", "monitor / managed",
                      status="available", icon="shield"),
         ]
         self.set_items(items, keep=True)
@@ -409,8 +436,9 @@ class ReconSettingsScreen(ListScreen):
                 self._build()
             else:
                 self.app.require_active(
-                    "", "Start passive Wi-Fi recon. It uses a monitor adapter, "
-                        "hops channels and records frames. It never transmits.",
+                    "", "Start Wi-Fi recon. It prefers a monitor adapter for "
+                        "passive AP/client/probe capture; without one it uses a "
+                        "managed AP scan on the built-in chip.",
                     self._start)
         elif item.label == "Bands":
             snap = _snapshot(self.app)
@@ -579,7 +607,12 @@ class ReconDeviceListScreen(Screen):
                theme.AMBER if self.paused else theme.ACID, anchor="rm")
         y = 38
         if not rows:
-            c.text((WIDTH // 2, 80), "No data. Start recon or load cached APs.",
+            message = "No data. Start recon or load cached APs."
+            snap = _snapshot(self.app)
+            if self.kind == "client" and snap and snap.get("mode") == "managed":
+                message = ("Managed scan sees APs only. Attach a monitor "
+                           "adapter for clients.")
+            c.text((WIDTH // 2, 80), c.fit(message, WIDTH - 2 * theme.PAD, 9),
                    9, theme.TEXT_FAINT, anchor="mm")
         for index in range(self.top, min(len(rows), self.top + 5)):
             row = rows[index]
@@ -846,6 +879,12 @@ class ReconSSIDScreen(ListScreen):
 
     def _build(self) -> None:
         rows = self._rows()
+        snap = _snapshot(self.app)
+        if snap and snap.get("mode") == "managed":
+            self.empty_text = ("Managed scan sees APs only; probe requests need "
+                               "a monitor adapter.")
+        else:
+            self.empty_text = "No probe requests observed yet."
         self.subtitle = f"{len(rows)} networks requested by clients"
         self.set_items([
             MenuItem(row.display, row.detail, status="available", data=row, icon="net")
@@ -899,6 +938,7 @@ def _status_lines(app) -> list[str]:
     lines = [
         "# recon status",
         f"monitor    {mon_ok}  {mon_note}",
+        f"managed    {recon.managed_iface() or '-'}",
         f"bands      {_bands_label(app)}",
     ]
     if snap:
@@ -917,11 +957,16 @@ def _status_lines(app) -> list[str]:
         lines += ["", "No recon data loaded."]
     lines += [
         "",
-        "Recon is passive: it receives beacons, probe",
-        "requests, association frames and data frames.",
-        "It does not transmit probes, deauth or data.",
+        "With a monitor adapter, Recon receives beacons,",
+        "probe requests, association frames and data frames",
+        "without transmitting.",
         "",
-        "The internal brcmfmac radio cannot monitor.",
-        "Use the Realtek 8812AU/8821AU or another monitor adapter.",
+        "Without one, it falls back to a managed AP scan on",
+        "the built-in Wi-Fi chip. Managed mode sees access",
+        "points but not clients or probe requests, and the",
+        "scan itself transmits probe requests.",
+        "",
+        "Use the Realtek 8812AU/8821AU or another monitor",
+        "adapter for the full AP/client/probe view.",
     ]
     return lines

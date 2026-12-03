@@ -426,6 +426,27 @@ def ensure_monitor() -> tuple[str, str, str]:
                     "the internal brcmfmac interface cannot monitor")
 
 
+def managed_iface() -> str:
+    """Pick a managed interface for AP-only recon when no monitor exists."""
+    ifaces = wifi.interfaces()
+    if not ifaces:
+        return ""
+    default = radio.default_iface()
+    if default and default in ifaces:
+        return default
+    for name in ifaces:
+        rc, info, _ = run(["iw", "dev", name, "info"], timeout=3)
+        if rc == 0 and "type managed" in info:
+            return name
+    return ifaces[0]
+
+
+def _dbm_from_percent(percent: int) -> int:
+    """Approximate dBm from NetworkManager's 0-100 signal figure."""
+    value = max(0, min(100, int(percent or 0)))
+    return int(round(-90 + value * 0.6))
+
+
 # ---------------------------------------------------------------------------
 # scanner
 
@@ -751,6 +772,95 @@ class ReconScanner:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         return path
+
+
+class ManagedReconScanner(ReconScanner):
+    """AP-only recon on a managed interface (the internal Wi-Fi chip).
+
+    The internal brcmfmac radio cannot monitor, but it can scan in managed
+    mode.  This scanner polls ``iw scan`` (or NetworkManager as a fallback) and
+    feeds the resulting BSS records into the same AP table as the monitor
+    scanner.  Clients and probe requests require monitor mode.
+    """
+
+    def __init__(self, iface: str, bands: set[str] | None = None,
+                 interval: float = 7.0):
+        super().__init__(iface, created_from="", bands=bands)
+        self.mode = "managed"
+        self.scan_interval = max(3.0, min(30.0, float(interval)))
+        self.scan_count = 0
+
+    def _start_locked(self) -> None:
+        self._stop.clear()
+        self.started_at = time.time()
+        self._capture = threading.Thread(target=self._scan_loop,
+                                         name="cinder-recon-managed", daemon=True)
+        self._hopper = None
+        self._stats = threading.Thread(target=self._stats_loop,
+                                       name="cinder-recon-stats", daemon=True)
+        self._capture.start()
+        self._stats.start()
+
+    def _scan_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.scan_once()
+            except Exception as exc:  # noqa: BLE001 - keep the scanner alive
+                with self._lock:
+                    self.errors = (self.errors + [str(exc)])[-4:]
+                    self.revision += 1
+            if self._stop.wait(self.scan_interval):
+                break
+
+    def scan_once(self) -> int:
+        """Run one managed scan and ingest the APs it returns."""
+        entries: list[wifi.ScanEntry] | None = None
+        error = ""
+        try:
+            rc, out, err = run(["iw", "dev", self.iface, "scan"], timeout=15)
+            if rc == 0:
+                entries = wifi.parse_iw_scan(out)
+            else:
+                error = (err or out).strip()
+        except Exception as exc:  # noqa: BLE001 - nmcli fallback below
+            error = str(exc)
+
+        if not entries:
+            rows = wifi.scan_networks(self.iface)
+            if rows:
+                entries = [
+                    wifi.ScanEntry(
+                        bssid=row.bssid, ssid=row.ssid,
+                        dbm=_dbm_from_percent(row.signal),
+                        channel=row.channel, security=row.security,
+                        vendor=wifi.vendor_for(row.bssid),
+                    )
+                    for row in rows if row.bssid
+                ]
+                error = ""
+            else:
+                entries = []
+
+        now = time.time()
+        for entry in entries:
+            frequency = int(entry.freq) if str(entry.freq).isdigit() else None
+            self._ingest({
+                "kind": "beacon",
+                "bssid": entry.bssid,
+                "client": None,
+                "ssid": entry.ssid,
+                "channel": entry.channel,
+                "frequency": frequency,
+                "dbm": entry.dbm,
+                "security": entry.security,
+                "ts": now,
+            })
+        with self._lock:
+            self.scan_count += 1
+            if error:
+                self.errors = (self.errors + [error])[-4:]
+            self.revision += 1
+        return len(entries)
 
 
 def sim_scanner() -> ReconScanner:

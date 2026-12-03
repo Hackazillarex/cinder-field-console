@@ -15,7 +15,9 @@ Requirements:
   `gpio-ir-tx` node directly
 - optional for RF Ops: `btmon`, `btmgmt`, `scapy`, `aircrack-ng`,
   `hcxdumptool`, `hcxtools`, `hostapd`, `dnsmasq`, `wash`, `reaver`
-- a monitor-capable USB Wi-Fi adapter for Recon/Attack Lab
+- a monitor-capable USB Wi-Fi adapter is optional for Recon (the internal chip
+  provides AP-only managed scans) and required for full client/probe capture
+  and the Wi-Fi Attack Lab
 - systemd
 
 ```sh
@@ -138,9 +140,10 @@ and require explicit confirmation before they can transmit.
    actions. **Settings → Theme** switches between the built-in Cinder Default
    and Pager Amber themes, or any Pager-style folder under
    `/var/lib/cinder/themes/`.
-3. Open **Recon** and use **Cached AP snapshot** for an AP-only view, or plug
-   in a monitor-capable USB adapter and choose **Start live recon** for APs,
-   clients and probe requests.
+3. Open **Recon** and choose **Start live recon**. It uses a monitor adapter
+   when present for APs, clients and probe requests; otherwise it falls back to
+   an AP-only managed scan on the internal Wi-Fi chip. **Cached AP snapshot**
+   loads the existing NetworkManager scan without starting recon.
 4. Open **ZeroDesk** to check the browser desktop service and its address,
    then open `http://<device-ip>:8686` from a phone or computer on the same
    network.
