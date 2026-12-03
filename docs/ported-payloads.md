@@ -97,10 +97,10 @@ prove the result.
 
 Arguments: `iface` (`auto` or a monitor interface), target AP `bssid`, sniff
 `seconds` and replay `count`. If no monitor interface exists, the wrapper tries
-`airmon-ng start` on a non-`wlan0` USB Wi-Fi interface and restores it
+`airmon-ng start` on the monitor-capable USB Wi-Fi interface and restores it
 afterwards.
 
-The internal `wlan0` cannot monitor. Use the AWUS036ACS (RTL8811AU) or another
+The internal brcmfmac radio cannot monitor. Use the Realtek 8812AU/8821AU or another
 monitor-capable adapter; the image already loads `rtl88XXau`.
 
 ### SHARD
@@ -111,7 +111,7 @@ a tcpdump verification window.
 
 Arguments: `iface` (`auto` or a monitor interface), target AP `bssid`, target
 `client` MAC, `channel`, canary `mode` and `verify` (`yes`/`no`). The wrapper
-auto-detects or creates a monitor interface from a non-`wlan0` USB adapter and
+auto-detects or creates a monitor interface from the USB adapter and
 restores it afterwards.
 
 **SHARD is GPLv3.** Its folder carries the upstream `LICENSE` and a `NOTICE.md`.

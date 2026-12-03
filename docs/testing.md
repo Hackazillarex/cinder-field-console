@@ -113,11 +113,14 @@ Alt + Z/X/C/F -> cursor movement in text fields
 
 | Subsystem | Observed on the device | Result |
 |---|---|---|
-| Wi-Fi | `nmcli dev wifi` listed nearby APs; `wlan0` connected to `WentzATTNetwork`, `192.168.1.244` | working |
+| Wi-Fi | `wlan1` internal connected to `WentzATTNetwork`; `wlan0` is the USB Realtek 8812AU/8821AU adapter | working; monitor mode on `wlan0` |
 | Bluetooth | `hci0` up and running, `F0:40:AF:90:8B:6F`, not blocked; `btmgmt find` returned 8–17 BLE/BR-EDR devices per scan with RSSI and cleaned up to `Discovering: no` | active recon working; no pairing or writes |
 | IR receive | `/dev/lirc1` is the RX node; raw `mode2 -H default -d /dev/lirc1` captured 746 pulse/space lines from a remote | working |
 | IR send | `/dev/lirc0` is the GPIO transmitter; raw pulse mode, carrier and 50% duty cycle set directly | working; NEC, Sony, RC5 and JVC frames accepted |
 | LoRa / APRS | `/dev/spidev0.1` and GPIO 22/23/26 exist, EXT 5 V is on; SX1262 MISO stayed idle and the antenna switch at I2C `0x43` was absent | cap not detected; reseat/power needed |
+| BLE tracker detector | `btmon -M` + `btmgmt find` parsed 9-11 advertisements per pass; Find My patterns were identified | working |
+| RF survey | 10s session recorded 36 samples (24 Wi-Fi, 12 BLE) and wrote the JSONL summary; no GPS fix was available | working; heatmap needs GPS |
+| RF Ops / Attack Lab | `wlan0` monitor interface, one deauth frame, PMKID capture file, one beacon, rogue AP portal HTTP 200, WPS scan | working; no real target handshake was cracked |
 | GPIO | `gpiochip0` (pinctrl-bcm2835, 54 lines), `gpiochip1` (SPI CS), `gpiochip2` (m5ioe1, 14 lines) | working (read-only) |
 | I²C | `i2cdetect -y 1` responded with devices at `0x10`, `0x34`, `0x51`, `0x68` | working (read-only) |
 | USB | root hub, Genesys Logic hub, USB Ethernet adapter visible in `lsusb` | working |
@@ -202,7 +205,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **163 passed, 0 failed**.
+Result: **174 passed, 0 failed**.
 
 Static check:
 
@@ -211,7 +214,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 163 tests cover
+### What the 174 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -223,6 +226,9 @@ Static check:
 | `tests/test_aprs.py` | 6 | AX.25 address/frame round trip, APRS position encode/decode, extension bits, invalid callsigns |
 | `tests/test_lora.py` | 9 | 868-923 MHz region fit, settings mode 0600 round trip, callsign/SSID, session text/APRS/TX counters, decode, screens, SX1262 read framing and frequency/bandwidth codes |
 | `tests/test_ir.py` | 8 | Samsung/LG known NEC codes, Sony/JVC/RC5 framing, irdb brand database, direct raw send, unknown remote handling, universal-remote screens |
+| `tests/test_tracker.py` | 3 | btmon advertisement parsing, Find My/Tile/SmartTag classification, sighting history/following, tracker screens |
+| `tests/test_rfsurvey.py` | 3 | sample sources, GPS heatmap, CSV/GeoJSON export, channel counts, survey screens |
+| `tests/test_attacklab.py` | 4 | channel mapping, tool gates, invalid-target rejection, attack screens and RF Ops routing |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
 | `tests/test_recon.py` | 8 | Radiotap/802.11 parsing, AP/client/probe tables, cached AP mode, channel plans, JSON export, recon screens and graph |
 | `tests/test_payloads.py` | 8 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import, ported-payload manifests, workflow grouping |

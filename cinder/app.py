@@ -61,6 +61,8 @@ class App:
         self.suspended_app = None
         self.wardrive_session = None
         self.lora_session = None
+        self.tracker_monitor = None
+        self.rfsurvey_session = None
         self.external_fb_pid: int | None = None
         self._last_fb_check = 0.0
         self._probe_capabilities()
@@ -79,7 +81,7 @@ class App:
                             verified=True,
                             note=f"{self.input.name} evdev; Fn arrows, Z/X/C/F aliases, Sym layer"),
             "wifi": cap("wifi", "Wi-Fi", ["nmcli", "iw"], hardware=True, verified=True,
-                        note="wlan0 up; passive scan works, no monitor-mode injection"),
+                        note="internal brcmfmac is managed/AP only; USB adapter supports monitor"),
             "bluetooth": cap("bluetooth", "Bluetooth", ["bluetoothctl"], hardware=True,
                              verified=True,
                              note="hci0 up; active BLE/Classic recon, posture and local baseline"),
@@ -106,6 +108,9 @@ class App:
                                 ["aplay", "arecord"]),
             "camera": self._camera_cap(),
             "lora": self._lora_cap(),
+            "trackers": self._tracker_cap(),
+            "rfsurvey": self._survey_cap(),
+            "attacklab": self._attack_cap(),
             "power": self._power_cap(),
             "storage": cap("storage", "Storage", [], hardware=False, verified=True,
                            note="mounted rootfs; auto-expanded to 28.9 GB"),
@@ -143,6 +148,49 @@ class App:
         except Exception as exc:
             return Capability("lora", "LoRa / APRS", "unavailable", str(exc),
                               ["spidev", "smbus2"])
+
+    def _tracker_cap(self) -> Capability:
+        if self.sim:
+            return Capability("trackers", "BLE Trackers", "unverified",
+                              "simulator; btmon path needs the Bluetooth adapter",
+                              ["btmon", "btmgmt"])
+        try:
+            from .hardware import tracker as tracker_hw
+            ok, detail = tracker_hw.available()
+            return Capability("trackers", "BLE Trackers",
+                              "ready" if ok else "unavailable", detail,
+                              ["btmon", "btmgmt"])
+        except Exception as exc:
+            return Capability("trackers", "BLE Trackers", "unavailable",
+                              str(exc), ["btmon", "btmgmt"])
+
+    def _survey_cap(self) -> Capability:
+        if self.sim:
+            return Capability("rfsurvey", "RF Survey", "unverified",
+                              "simulator; GPS path needs the device",
+                              ["nmcli", "iw"])
+        try:
+            from .hardware import rfsurvey as survey_hw
+            status, detail = survey_hw.capability()
+            return Capability("rfsurvey", "RF Survey", status, detail,
+                              ["nmcli", "iw"])
+        except Exception as exc:
+            return Capability("rfsurvey", "RF Survey", "unavailable",
+                              str(exc), ["nmcli", "iw"])
+
+    def _attack_cap(self) -> Capability:
+        if self.sim:
+            return Capability("attacklab", "Wi-Fi Attack Lab", "unverified",
+                              "simulator; monitor adapter assumed",
+                              ["airmon-ng", "aireplay-ng"])
+        try:
+            from .hardware import attacklab as attack_hw
+            status, detail = attack_hw.capability()
+            return Capability("attacklab", "Wi-Fi Attack Lab", status, detail,
+                              ["airmon-ng", "aireplay-ng"])
+        except Exception as exc:
+            return Capability("attacklab", "Wi-Fi Attack Lab", "unavailable",
+                              str(exc), ["airmon-ng", "aireplay-ng"])
 
     def _power_cap(self) -> Capability:
         for path in Path("/sys/class/power_supply").glob("*"):
@@ -478,6 +526,20 @@ class App:
             except Exception:
                 pass
             self.lora_session = None
+        tracker_monitor = getattr(self, "tracker_monitor", None)
+        if tracker_monitor is not None:
+            try:
+                tracker_monitor.stop()
+            except Exception:
+                pass
+            self.tracker_monitor = None
+        survey_session = getattr(self, "rfsurvey_session", None)
+        if survey_session is not None:
+            try:
+                survey_session.stop()
+            except Exception:
+                pass
+            self.rfsurvey_session = None
         if self.suspended_app is not None:
             try:
                 self.suspended_app.terminate()

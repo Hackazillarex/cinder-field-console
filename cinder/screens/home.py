@@ -14,6 +14,7 @@ MODULES = [
     ("bluetooth", "Bluetooth", "bt", "recon"),
     ("recon", "Recon", "net", "APs + clients"),
     ("lora", "LoRa", "net", "APRS"),
+    ("rfops", "RF Ops", "net", "3 field tools"),
     ("zerodesk", "ZeroDesk", "code", "browser"),
     ("apps", "Apps", "code", "installed"),
     ("store", "Store", "net", "install"),
@@ -168,6 +169,14 @@ class HomeScreen(Screen):
             if cap is not None and cap.status == "degraded":
                 return "cap missing"
             return "APRS" if cap is None or cap.ok else "unavailable"
+        if key == "rfops":
+            tracker = getattr(self.app, "tracker_monitor", None)
+            survey = getattr(self.app, "rfsurvey_session", None)
+            if tracker is not None and tracker.running:
+                return "tracking"
+            if survey is not None and survey.running:
+                return "surveying"
+            return "3 tools"
         if key == "zerodesk":
             from ..hardware import zerodesk
             if self.app.sim:
@@ -254,6 +263,9 @@ def _make_screen(app, key: str):
     if key == "lora":
         from .lora import LoraScreen
         return LoraScreen(app)
+    if key == "rfops":
+        from .rfops import RFOpsScreen
+        return RFOpsScreen(app)
     if key == "zerodesk":
         from .zerodesk import ZeroDeskScreen
         return ZeroDeskScreen(app)

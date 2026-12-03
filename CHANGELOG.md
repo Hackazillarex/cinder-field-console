@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.9.0 — 2026-12-03
+
+RF Ops: BLE trackers, GPS RF survey and the Wi-Fi Attack Lab.
+
+### Added
+
+- **RF Ops** home module with three field tools.
+- **BLE Tracker Detector**: runs `btmon -M` alongside `btmgmt find`, parses
+  LE advertising payloads, and classifies Apple Find My, Tile, Samsung
+  SmartTag and Chipolo patterns. Keeps a local sighting history and marks a
+  tracker `FOLLOWING` when it is seen repeatedly nearby.
+- **RF Survey**: GPS-tagged Wi-Fi, BLE and LoRa RSSI with live sample counts,
+  source/unique-device totals, channel occupancy, an offline heatmap, and
+  CSV/GeoJSON export under `/var/lib/cinder/rfsurvey`.
+- **Wi-Fi Attack Lab**, with target-specific and typed-confirmation actions:
+  - Phase 1: rate-limited deauth burst, PMKID capture with
+    `hcxdumptool`/`hcxpcapngtool`, and handshake capture/export.
+  - Phase 2: open rogue AP with `hostapd`/`dnsmasq` and a landing portal that
+    logs visits only, not credentials.
+  - Phase 3: Scapy beacon flood, `wash` WPS scan and `reaver` WPS attack.
+- All captures and logs stay local under `/var/lib/cinder/loot`.
+
+### Verified on the device
+
+- USB Realtek 8812AU/8821AU adapter appears as `wlan0` and creates a monitor
+  interface; the internal brcmfmac radio remains `wlan1`.
+- BLE scan parsed 9-11 advertisements per pass and found Find My patterns.
+- Deauth frame send, PMKID capture, beacon flood, rogue AP portal (`HTTP 200`),
+  WPS scan and monitor cleanup were exercised with a self-test target.
+- LoRa/APRS still reports the missing cap at I2C `0x43`.
+
 ## 0.8.1 — 2026-12-03
 
 LoRa status polish.

@@ -118,7 +118,7 @@ rfkill list
 - Interface blocked: `sudo rfkill unblock wifi`.
 - No interface: check `dmesg` for `brcmfmac` and the SDIO/overlay setup.
 
-The internal CardputerZero `wlan0` reports IBSS/managed/AP only. SCALPEL is
+The internal CardputerZero brcmfmac radio reports IBSS/managed/AP only. SCALPEL is
 therefore disabled on it. Attach a monitor-capable USB adapter and check:
 
 ```sh
@@ -178,9 +178,9 @@ The defensive baseline is a local JSON file under
 
 The CardputerZero's built-in Wi-Fi is a BCM43439 on the Raspberry Pi CM0. It
 advertises `IBSS`, `managed`, `AP`, `P2P-client`, `P2P-GO` and `P2P-device`
-only, so the internal `wlan0` cannot enter monitor mode or inject frames.
+only, so the internal brcmfmac radio cannot enter monitor mode or inject frames.
 
-A supported USB Wi-Fi adapter is required. The Alfa AWUS036ACS (RTL8811AU) is
+A supported USB Wi-Fi adapter is required. The verified Realtek 8812AU/8821AU is
 supported by the `rtl88XXau` driver already present in the verified image.
 Plug the adapter into a host-mode USB port, then check:
 

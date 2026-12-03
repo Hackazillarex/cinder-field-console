@@ -13,6 +13,9 @@ Requirements:
 - optional for LoRa/APRS: `python3-spidev`, `python3-smbus2` (Cap LoRa-1262)
 - optional for IR: `lirc` tools (`mode2` for receive); IR send uses the kernel
   `gpio-ir-tx` node directly
+- optional for RF Ops: `btmon`, `btmgmt`, `scapy`, `aircrack-ng`,
+  `hcxdumptool`, `hcxtools`, `hostapd`, `dnsmasq`, `wash`, `reaver`
+- a monitor-capable USB Wi-Fi adapter for Recon/Attack Lab
 - systemd
 
 ```sh

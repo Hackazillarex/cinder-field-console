@@ -179,8 +179,9 @@ when needed and restores it on stop.
 GPS comes from gpsd (Cap LoRa-1262 on `/dev/serial0`) or from a phone browser
 that posts geolocation to CINDER's local HTTPS wardrive page. That page also
 stores the WiGLE API name/token and can upload the latest CSV. Credentials stay
-in `wardrive/wigle.json` mode 0600; uploads always require confirmation. The internal `wlan0` cannot monitor; the
-Alfa AWUS036ACS (RTL8811AU) is supported by the image's `rtl88XXau` driver.
+in `wardrive/wigle.json` mode 0600; uploads always require confirmation. The
+internal brcmfmac radio cannot monitor; the USB Realtek 8812AU/8821AU adapter
+(currently `wlan0`) is supported by the image's `rtl88XXau` driver.
 
 ## LoRa / APRS
 
@@ -192,6 +193,26 @@ Only 868-923 MHz regional profiles are exposed because that is the cap's
 front-end range. Starting the radio is receive-only; every transmit is
 confirmed. The screen reports a missing cap antenna switch instead of
 pretending the radio works.
+
+## RF Ops
+
+**RF Ops** groups three field tools:
+
+- **BLE Trackers** — runs `btmon` alongside `btmgmt`, parses LE advertising
+  payloads and flags Apple Find My, Tile, Samsung SmartTag and Chipolo
+  patterns. It keeps a local sighting history and marks a device `FOLLOWING`
+  when it is repeatedly nearby.
+- **RF Survey** — records GPS-tagged Wi-Fi, BLE and LoRa RSSI, draws an
+  offline heatmap, shows channel occupancy and exports CSV/GeoJSON under
+  `/var/lib/cinder/rfsurvey`.
+- **Wi-Fi Attack Lab** — authorized testing only. Target-specific deauth,
+  PMKID and handshake capture, a rogue AP with a visit-only landing portal,
+  Scapy beacon flood, and WPS scan/attack. Every action is confirmed, rate
+  limited and stored locally under `/var/lib/cinder/loot`. The rogue portal
+  does not collect credentials.
+
+The USB Realtek 8812AU/8821AU adapter supports monitor mode and currently
+appears as `wlan0`; interface names can swap across boots.
 
 ## Universal IR remote
 

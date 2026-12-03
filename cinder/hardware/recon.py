@@ -387,7 +387,7 @@ def monitor_status() -> tuple[bool, str]:
                        "start recon will run airmon-ng")
     internal = ", ".join(wifi.interfaces()) or "none"
     return False, (f"no USB monitor adapter detected (interfaces: {internal}); "
-                   "reseat the AWUS036ACS")
+                   "reseat the monitor-capable USB adapter")
 
 
 def _create_monitor(base: str) -> str:
@@ -422,7 +422,7 @@ def ensure_monitor() -> tuple[str, str, str]:
         if proc[0] != 0:
             return "", "", ((proc[2] or proc[1]).strip()
                             or f"airmon-ng exited {proc[0]}")
-    return "", "", ("no USB monitor adapter found. Reseat the AWUS036ACS; "
+    return "", "", ("no USB monitor adapter found. Reseat the monitor-capable USB adapter; "
                     "the internal brcmfmac interface cannot monitor")
 
 

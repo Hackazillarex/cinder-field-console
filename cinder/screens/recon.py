@@ -921,7 +921,7 @@ def _status_lines(app) -> list[str]:
         "requests, association frames and data frames.",
         "It does not transmit probes, deauth or data.",
         "",
-        "The internal BCM43439 wlan0 cannot monitor.",
-        "Use the AWUS036ACS or another monitor adapter.",
+        "The internal brcmfmac radio cannot monitor.",
+        "Use the Realtek 8812AU/8821AU or another monitor adapter.",
     ]
     return lines

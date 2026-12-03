@@ -25,9 +25,9 @@ hardware evidence behind each **VERIFIED** row is in
 | Wi-Fi live rescan | `nmcli dev wifi rescan` | UNVERIFIED | **ACTIVE**, confirmed, scope-gated; shell scan worked, menu action not run |
 | Wi-Fi continuous scan | `iw dev wlan0 scan` loop | VERIFIED | Beacon parser and scan loop exercised on device (§1.6); on-panel list view not yet observed |
 | Wi-Fi link diagnostics | `iw dev link/info`, `nmcli dev show` | VERIFIED | Link and address read from the connected `wlan0` |
-| Recon (AP/client/probe) | raw `AF_PACKET` monitor capture + `iw` channel hop | READY | Parser, scanner, cached AP mode, export and UI are tested; live capture awaits the AWUS036ACS monitor adapter |
-| WiGLE wardrive | gpsd/phone GPS + WiGLE CSV v1.6 | READY | CSV, GPS, credentials, local HTTPS keys/GPS UI and upload path implemented; live upload needs the operator's WiGLE key and monitor adapter |
-| Monitor capability | `iw dev` + `iw phy info` | VERIFIED | Internal `wlan0` reports IBSS/managed/AP only; SCALPEL requires a monitor-capable adapter |
+| Recon (AP/client/probe) | raw `AF_PACKET` monitor capture + `iw` channel hop | READY | Parser, scanner, cached AP mode, export and UI are tested; monitor adapter detected; live capture not exercised in this pass |
+| WiGLE wardrive | gpsd/phone GPS + WiGLE CSV v1.6 | READY | CSV, GPS, credentials, local HTTPS keys/GPS UI and upload path implemented; live upload needs the operator's WiGLE key |
+| Monitor capability | `iw dev` + `iw phy info` | VERIFIED | USB Realtek 8812AU/8821AU (`wlan0`) advertises monitor mode; internal brcmfmac (`wlan1`) is managed/AP/IBSS only |
 | SCALPEL capture | `airmon-ng`, `airodump-ng`, `aireplay-ng`, `wpapcap2john` | UNVERIFIED | Command construction, gating and typed authorization are host-tested; no hardware capture was run because this unit has no monitor interface |
 | Wi-Fi target payloads | live/saved scan → target menu → payloads | READY | Target context, manifest filtering, `CINDER_TARGET` and the native SCALPEL action are host-tested; on-panel flow not yet observed |
 | BadUSB / DuckyScript | right USB-C HID gadget + CPython interpreter | UNVERIFIED | Parser and dry-run are host-tested; live HID needs the physical left switch in SLAVE and a target on the right USB-C |
@@ -43,14 +43,17 @@ hardware evidence behind each **VERIFIED** row is in
 | IoTJACK Recon | ported LAN scan engine | VERIFIED | Loopback scan completed on the device; full LAN sweep is operator-run |
 | MIRRORCAST | ported mDNS/SSDP engine | VERIFIED | `ifaces` and a live LAN scan completed on the device; honeypot ran in the host lab |
 | PWRLVL9000 | ported web console + token gate | VERIFIED | Console served, API rejected without token, accepted with token, shell-disabled response confirmed on the device |
-| FTKRACK | ported 802.11r capture/replay engine | READY | Hardware-free engine suite passes; dry-run and monitor detection verified. Live capture/replay awaits the AWUS036ACS monitor adapter |
-| SHARD | ported A-MSDU injection engine (GPLv3) | READY | Simulated engine flow and dry-run verified; live injection awaits the AWUS036ACS monitor adapter |
+| FTKRACK | ported 802.11r capture/replay engine | READY | Hardware-free engine suite passes; dry-run and monitor detection verified. monitor adapter detected; live capture/replay not exercised in this pass |
+| SHARD | ported A-MSDU injection engine (GPLv3) | READY | Simulated engine flow and dry-run verified; monitor adapter detected; live injection not exercised in this pass |
 | ZeroDesk | `zerodesk-cp0` service | VERIFIED | Installed 0.4.3 on the device, serves HTTP on ports 80 and 8686, and CINDER reports/controls the unit |
 | ZeroDesk Store install | browser Store → apt/dpkg | VERIFIED | Cache ownership repaired; installed the `2048` Store package end to end on the device |
 | Apps / Store modules | `.desktop` inventory + ZeroDesk URLs | VERIFIED | Installed launcher apps parsed on the device; Store address/QR/permission actions wired |
 | Planes Overhead | static APPLaunch app + adsb.lol | VERIFIED | Installed 0.1.1; CINDER hands `/dev/fb0` to it and resumes on exit; live feed reachable |
 | IR receive | `mode2 -H default` + RX `/dev/lirc*` | VERIFIED | RX is `/dev/lirc1`; 746 raw pulse/space lines captured from a remote |
 | IR universal remote | raw pulse send on `/dev/lirc0` + irdb database | READY | 58-brand NEC/NECx, Sony SIRC, RC5 and JVC database host-tested; raw send exercised on the device and the receiver saw the carrier. No television was available for an end-to-end key test. Contains/accesses irdb by Simon Peter and contributors, used under permission |
+| BLE tracker detector | `btmon -M` + `btmgmt find` advertisement parser | READY | Find My/Tile/SmartTag/Chipolo patterns, sighting history and following heuristic host-tested; live BLE scan found Find My advertisements on the device |
+| RF survey | Wi-Fi/BLE/LoRa RSSI + GPS → JSONL/CSV/GeoJSON | READY | Samples, heatmap, channel counts and export host-tested; device verifies Wi-Fi/BLE sources. A GPS fix is required for map points |
+| Wi-Fi Attack Lab | airmon-ng/aireplay-ng, hcxdumptool, hostapd/dnsmasq, Scapy, wash/reaver | VERIFIED | Monitor setup on `wlan0`, deauth, PMKID capture file, beacon flood, rogue AP portal and WPS scan were exercised with a self-test target. No real target handshake was cracked |
 | LoRa / APRS | SX1262 over `/dev/spidev0.1` + GPIO 22/23/26 + PI4IOE 0x43 | UNVERIFIED | Region/APRS/session/UI code is host-tested; the Cap LoRa-1262 antenna switch was not detected at I2C `0x43` during the hardware run. Reseat the cap and check EXT 5 V |
 | USB inventory | `lsusb`, `lsblk` | VERIFIED | Root hub, Genesys hub and USB Ethernet adapter enumerated |
 | Serial ports | `/dev/ttyACM*`, `ttyUSB*`, … | VERIFIED | No serial device was attached; presence scan returned none |
