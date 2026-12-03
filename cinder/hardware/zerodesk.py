@@ -198,8 +198,35 @@ def ensure_permissions() -> tuple[bool, str]:
     return True, "cache permissions repaired" if changed else "cache permissions ok"
 
 
-def repair_packages(job=None) -> bool:
+def background_install_active() -> bool:
+    rc, out, _ = run(["systemctl", "is-active", "raspyjack-provision.service"],
+                     timeout=5)
+    return rc == 0 and out.strip() in ("active", "activating")
+
+
+def stop_background_installs() -> tuple[bool, str]:
+    if not background_install_active():
+        return True, "no background install running"
+    if package_lock_held():
+        return False, ("a package install is in progress; let it finish before "
+                       "stopping provisioning")
+    rc, out, err = run(["systemctl", "stop", "raspyjack-provision.service"],
+                       timeout=60)
+    return rc == 0, (out or err).strip() or "provisioning stopped"
+
+
+def package_lock_held() -> bool:
+    rc, _, _ = run(["fuser", "/var/lib/dpkg/lock-frontend"], timeout=3)
+    return rc == 0
+
+
+def repair_packages(job=None, wait: int = 180) -> bool:
     """Finish interrupted apt/dpkg installs left half-configured."""
+    deadline = time.time() + max(0, wait)
+    while package_lock_held() and time.time() < deadline:
+        if job:
+            job.log("+ waiting for the background package install to finish")
+        time.sleep(2)
     ok = True
     for argv in (["dpkg", "--configure", "-a"],
                  ["apt-get", "-f", "install", "-y"]):

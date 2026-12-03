@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.40 — 2026-12-03
+
+Store install lock handling.
+
+### Fixed
+
+- RaspyJack's first-boot provisioning runs apt and holds the dpkg lock for
+  several minutes. Store installs and repair now detect this:
+  - `/etc/apt/apt.conf.d/99-cinder-lock` sets `DPkg::Lock::Timeout "600"` so
+    Store apt installs wait for the provisioning job instead of failing.
+  - Repair waits for the background install to finish before running.
+  - Store shows **Background installs**, and refuses to stop provisioning while
+    apt/dpkg is mid-install so the package database is not corrupted.
+- Installer failures from interrupted RaspyJack configuration can be recovered
+  with **Store → Repair package state**.
+
 ## 0.6.39 — 2026-12-03
 
 RaspyJack Store recovery.

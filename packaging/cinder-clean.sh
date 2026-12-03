@@ -36,6 +36,11 @@ rm -f /usr/bin/darkcard-*
 rm -f /home/*/.config/systemd/user/default.target.wants/darkcard-*
 rm -f /home/*/.cache/mode2.log
 
+# Make apt wait for the package lock instead of failing while a first-boot
+# provisioning job is still installing dependencies.
+mkdir -p /etc/apt/apt.conf.d
+printf 'DPkg::Lock::Timeout "600";\n' > /etc/apt/apt.conf.d/99-cinder-lock
+
 # The old image leaves /home/kali/.cache owned by root, which makes the
 # ZeroDesk App Store fail with "mkdir ... permission denied" on install.
 if [ -d /home/kali/.cache ]; then

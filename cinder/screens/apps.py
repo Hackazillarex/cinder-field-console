@@ -115,12 +115,20 @@ class StoreScreen(ListScreen):
                      icon="shield"),
             MenuItem("Repair package state", "dpkg + apt", status="available",
                      icon="logs"),
+            MenuItem("Background installs",
+                     "stop provisioning" if zerodesk.background_install_active()
+                     else "idle", status="available", icon="power"),
             MenuItem("ZeroDesk service", "active" if active else "stopped",
                      status="available" if installed else "unavailable", icon="power"),
             MenuItem("How installs work", "browser + apt", status="available",
                      icon="help"),
         ]
         self.set_items(items, keep=True)
+
+    def _stop_background(self) -> None:
+        ok, message = zerodesk.stop_background_installs()
+        self.app.toast(message)
+        self.refresh()
 
     def _repair(self) -> None:
         run_output(self.app, "Repair packages",
@@ -154,9 +162,18 @@ class StoreScreen(ListScreen):
         elif item.label == "Repair package state":
             self.app.confirm(
                 "Repair packages",
-                "Run dpkg --configure -a and apt-get -f install? This finishes "
-                "interrupted Store installs.", "Repair", self._repair,
+                "Run dpkg --configure -a and apt-get -f install? This waits for "
+                "any background install to finish first.", "Repair", self._repair,
                 danger=True)
+        elif item.label == "Background installs":
+            if zerodesk.background_install_active():
+                self.app.confirm(
+                    "Stop background installs",
+                    "RaspyJack provisioning is holding the package lock. Stop it "
+                    "so Store installs can run? It can be started again later.",
+                    "Stop", self._stop_background, danger=True)
+            else:
+                self.app.toast("no background install running")
         elif item.label == "ZeroDesk service":
             self.app.push(TextScreen(self.app, "ZeroDesk service",
                                      zerodesk.status_lines(), "Store / Service"))
