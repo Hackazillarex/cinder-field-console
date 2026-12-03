@@ -78,3 +78,14 @@ def test_attack_lab_lines(tmp_path):
     lines = attacklab.lines(SimpleNamespace(data=tmp_path))
     assert lines[0] == "# Wi-Fi attack lab"
     assert any("Phase 1" in line for line in lines)
+
+
+def test_targets_from_live_recon():
+    from types import SimpleNamespace as NS
+
+    ap = NS(bssid="02:11:22:33:44:55", ssid="LIVE-LAB", channel="6",
+            security="WPA2", dbm=-45, clients={"aa:bb:cc:dd:ee:ff"})
+    scanner = NS(running=True, snapshot=lambda: {"aps": [ap]})
+    rows = attacklab.targets(scanner)
+    assert any(row.bssid == "02:11:22:33:44:55" and row.ssid == "LIVE-LAB"
+               and row.clients == 1 for row in rows)

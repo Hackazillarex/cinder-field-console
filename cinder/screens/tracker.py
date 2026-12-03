@@ -10,7 +10,7 @@ from .base import ListScreen, TextScreen
 def _monitor(app) -> tracker.TrackerMonitor:
     monitor = getattr(app, "tracker_monitor", None)
     if monitor is None:
-        monitor = tracker.TrackerMonitor()
+        monitor = tracker.TrackerMonitor(paths=app.paths)
         app.tracker_monitor = monitor
     return monitor
 
@@ -58,6 +58,8 @@ class TrackerScreen(ListScreen):
         items += [
             MenuItem("All BLE devices", f"{status['devices']} seen",
                      status="available", icon="usb"),
+            MenuItem("Known devices", f"{status.get('known', 0)} marked",
+                     status="available", icon="settings"),
             MenuItem("Settings", f"scan {monitor.seconds}s / every "
                      f"{monitor.interval}s", status="available", icon="settings"),
             MenuItem("Diagnostics", "btmon + adapter", status="available",
@@ -108,6 +110,8 @@ class TrackerScreen(ListScreen):
             self.app.push(TrackerListScreen(self.app, monitor, trackers_only=True))
         elif item.label == "All BLE devices":
             self.app.push(TrackerListScreen(self.app, monitor, trackers_only=False))
+        elif item.label == "Known devices":
+            self.app.push(TrackerKnownScreen(self.app, monitor))
         elif item.label == "Settings":
             self.app.prompt("Tracker scan", "Interval seconds (10-120)",
                             str(monitor.interval),
@@ -166,7 +170,8 @@ class TrackerListScreen(ListScreen):
             prefix = "!" if row.following else ("+" if row.is_tracker else " ")
             items.append(MenuItem(
                 prefix + " " + row.display,
-                f"{row.kind}  {row.rssi or 0}dBm  {row.hits}x",
+                f"{row.kind}  {row.rssi or 0}dBm  {row.hits}x"
+                + ("  known" if row.known else ""),
                 status="available" if not row.following else "degraded",
                 icon="ir" if row.is_tracker else "bt", data=row))
         if not items:
@@ -180,9 +185,69 @@ class TrackerListScreen(ListScreen):
 
     def on_activate(self, item: MenuItem) -> None:
         if item.data is not None:
+            self.app.push(TrackerDeviceScreen(self.app, self.monitor, item.data))
+
+
+class TrackerDeviceScreen(ListScreen):
+    breadcrumb = "RF Ops / Trackers / Device"
+
+    def __init__(self, app, monitor: tracker.TrackerMonitor,
+                 row: tracker.TrackerDevice):
+        super().__init__(app)
+        self.monitor = monitor
+        self.row = row
+        self.title = row.display
+        self._build()
+
+    def _build(self) -> None:
+        label = "Mark unknown" if self.row.known else "Mark known"
+        detail = "stop alerting on this device" if not self.row.known else "alert again"
+        items = [
+            MenuItem(label, detail, status="available", icon="settings"),
+            MenuItem("Details", "raw advertisement", status="available",
+                     icon="logs"),
+        ]
+        self.set_items(items, keep=False)
+
+    def on_activate(self, item: MenuItem) -> None:
+        if item.label in ("Mark known", "Mark unknown"):
+            known = item.label == "Mark known"
+            self.monitor.mark_known(self.row.address, known)
+            self.app.toast(f"{self.row.address} {'known' if known else 'unknown'}")
+            self.app.back()
+        elif item.label == "Details":
             self.app.push(TextScreen(self.app, "Tracker device",
-                                     _device_lines(item.data),
+                                     _device_lines(self.row),
                                      "RF Ops / Trackers / Device"))
+
+
+class TrackerKnownScreen(ListScreen):
+    title = "Known trackers"
+    breadcrumb = "RF Ops / Trackers / Known"
+    subtitle = "Known devices are kept in the history but never flagged."
+
+    def __init__(self, app, monitor: tracker.TrackerMonitor):
+        super().__init__(app)
+        self.monitor = monitor
+        self._build()
+
+    def _build(self) -> None:
+        rows = [row for row in self.monitor.devices.values() if row.known]
+        items = [MenuItem(row.display, f"{row.kind}  {row.address}",
+                          status="available", icon="settings", data=row)
+                 for row in sorted(rows, key=lambda row: row.display.lower())]
+        if not items:
+            items = [MenuItem("No known devices", "mark one from a tracker",
+                              status="unverified", icon="settings", enabled=False)]
+        self.set_items(items, keep=False)
+
+    def refresh(self) -> None:
+        self._build()
+        self.app.invalidate()
+
+    def on_activate(self, item: MenuItem) -> None:
+        if item.data is not None:
+            self.app.push(TrackerDeviceScreen(self.app, self.monitor, item.data))
 
 
 def _device_lines(row: tracker.TrackerDevice) -> list[str]:

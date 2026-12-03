@@ -62,3 +62,20 @@ def test_rf_survey_screens_construct(tmp_path):
             app.pop()
     finally:
         app.shutdown()
+
+
+def test_survey_web_pages_and_phone_gps(tmp_path):
+    paths = SimpleNamespace(data=tmp_path)
+    from cinder.hardware.wardrive import GpsReader
+    gps = GpsReader()
+    session = rfsurvey.RfSurveySession(paths, gps=gps)
+    web = rfsurvey.RfSurveyWeb(session, paths)
+    assert web.map_url().startswith("http")
+    assert "token=" in web.gps_url()
+    map_page = rfsurvey._map_page(web)
+    gps_page = rfsurvey._gps_page(web)
+    assert "CINDER RF Survey" in map_page
+    assert "samples.json" in map_page
+    assert "watchPosition" in gps_page
+    gps.phone_update(40.1, -75.2, 5)
+    assert gps.status().startswith("40.10000")

@@ -161,9 +161,19 @@ payloads and logs survive an update.
 
 **Wi-Fi → Wi-Fi Attack Lab** is the authorized testing tool. It covers
 target-specific deauth, PMKID and handshake capture, a rogue AP with a
-visit-only landing portal, Scapy beacon flood, and WPS scan/attack. Every
+visit-only landing portal, Scapy beacon flood, and WPS scan/attack. Targets
+come from live Recon plus the cached scan list, including client counts. Every
 action is confirmed, rate limited and stored locally under
 `/var/lib/cinder/loot`. The rogue portal does not collect credentials.
+
+**Wi-Fi → Radio adapters** shows USB/driver/monitor/AP/default roles and stores
+a preferred monitor adapter. The default-route interface is refused for
+monitor and AP work. A shared radio lease keeps Recon, SCALPEL and the Attack
+Lab from fighting over the same adapter.
+
+`Ctrl+X` or **System → Stop all radio** is the panic stop: it cancels jobs,
+stops scans/attacks, removes rogue-AP state and restores monitor interfaces to
+managed mode. `cinder.service` also runs `panic-stop` on exit.
 
 The USB Realtek 8812AU/8821AU adapter supports monitor mode and currently
 appears as `wlan0`; interface names can swap across boots.
@@ -211,11 +221,13 @@ pretending the radio works.
 
 - **BLE Trackers** — runs `btmon` alongside `btmgmt`, parses LE advertising
   payloads and flags Apple Find My, Tile, Samsung SmartTag and Chipolo
-  patterns. It keeps a local sighting history and marks a device `FOLLOWING`
-  when it is repeatedly nearby.
+  patterns. State and sightings persist under `trackers/`; devices can be
+  marked known so they stop raising alerts. `FOLLOWING` means repeatedly seen
+  nearby.
 - **RF Survey** — records GPS-tagged Wi-Fi, BLE and LoRa RSSI, draws an
-  offline heatmap, shows channel occupancy and exports CSV/GeoJSON under
-  `/var/lib/cinder/rfsurvey`.
+  offline heatmap and shows channel occupancy. A local HTTPS page on port 8444
+  adds a live canvas map, a phone GPS page and CSV/GeoJSON downloads, so the
+  map works even when gpsd has no fix.
 The Wi-Fi Attack Lab lives in the Wi-Fi module.
 
 ## Universal IR remote

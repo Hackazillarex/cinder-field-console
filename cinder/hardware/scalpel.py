@@ -24,7 +24,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import wifi
+from . import radio, wifi
 from .capability import run, tool
 
 ACTIVE_TIMEOUT = 120
@@ -283,6 +283,20 @@ def _pump(pipe, job) -> None:
 
 def capture(target: Target, mode: str, out_dir: Path, job,
             timeout: float | None = None, client: str = "") -> Path | None:
+    """Capture a handshake for one target, holding the radio lease."""
+    held = radio.acquire("scalpel")
+    if not held.ok:
+        job.log(f"!radio busy with {held.holder}")
+        return None
+    try:
+        return _capture(target, mode, out_dir, job, timeout=timeout,
+                        client=client)
+    finally:
+        radio.release("scalpel")
+
+
+def _capture(target: Target, mode: str, out_dir: Path, job,
+             timeout: float | None = None, client: str = "") -> Path | None:
     """Capture a handshake for one target.  Returns the raw capture path."""
     ok, why = security_supported(target.security)
     if not ok:
@@ -317,7 +331,8 @@ def capture(target: Target, mode: str, out_dir: Path, job,
     job.log("Authorized testing only. Stop with esc at any time.")
 
     capable_ifaces = monitor_interfaces()
-    iface = capable_ifaces[0] if capable_ifaces else wifi.interfaces()[0]
+    iface = radio.monitor_iface() or (capable_ifaces[0] if capable_ifaces
+                                      else wifi.interfaces()[0])
     mon = start_monitor(iface, target.channel, job)
     if not mon:
         stop_monitor("", iface, job)

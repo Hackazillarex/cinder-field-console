@@ -28,6 +28,8 @@ class SystemScreen(ListScreen):
             MenuItem("Storage", self.app.storage_text(), status="available", icon="logs"),
             MenuItem("Network addresses", "ip addr", status="available", icon="net"),
             MenuItem("Updates", "image-based", status="available", icon="code"),
+            MenuItem("Stop all radio", "panic stop + restore adapters",
+                     status="available", icon="power", meta={"active": True}),
             MenuItem("Reboot", "confirmed", status="available", icon="power"),
             MenuItem("Power off", "confirmed", status="available", icon="power"),
         ]
@@ -63,6 +65,11 @@ class SystemScreen(ListScreen):
                        lambda job: _lines(job, _address_lines()), "System / Network", timeout=6)
         elif item.label == "Updates":
             self.app.push(UpdatesScreen(self.app))
+        elif item.label == "Stop all radio":
+            self.app.require_active(
+                "", "Cancel every radio job, stop scans and attacks, kill the "
+                    "rogue AP, and restore monitor interfaces to managed mode.",
+                self.app.panic_stop, confirm_key="STOP", confirm_label="Stop all")
         elif item.label == "Reboot":
             self.app.system_action("reboot")
         elif item.label == "Power off":

@@ -96,3 +96,26 @@ def test_tracker_screens_construct(tmp_path):
         app.pop()
     finally:
         app.shutdown()
+
+
+def test_history_known_state_and_following(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    row = tracker.TrackerDevice("11:22:33:44:55:66", "Tag", "findmy",
+                                "Apple, Inc.", 76, "Random", -50)
+    monkeypatch.setattr(tracker, "scan", lambda seconds, job=None: [row])
+    paths = SimpleNamespace(data=tmp_path)
+    monitor = tracker.TrackerMonitor(paths=paths)
+    monitor.scan_once()
+    assert (tmp_path / "trackers" / "state.json").exists()
+    assert (tmp_path / "trackers" / "sightings.jsonl").exists()
+    saved = monitor.devices["11:22:33:44:55:66"]
+    saved.first_seen = 0
+    saved.last_seen = 70
+    saved.hits = 3
+    assert saved.following
+    monitor.mark_known(saved.address)
+    assert not saved.following
+    restored = tracker.TrackerMonitor(paths=paths)
+    assert restored.devices[saved.address].known
+    assert saved.address in restored.known

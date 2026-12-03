@@ -23,7 +23,8 @@ class AttackLabScreen(ListScreen):
     def _build(self) -> None:
         status = attacklab.available()
         capable, detail = scalpel.monitor_status()
-        targets = attacklab.sim_targets() if self.app.sim else attacklab.targets()
+        targets = (attacklab.sim_targets() if self.app.sim else
+                   attacklab.targets(getattr(self.app, "recon_scanner", None)))
         items = [
             MenuItem("Choose target", f"{len(targets)} WPA/WPA2 cached",
                      status="available" if capable else "unavailable",
@@ -42,6 +43,8 @@ class AttackLabScreen(ListScreen):
                      enabled=status["beacon"] and capable,
                      reason="scapy or monitor adapter missing",
                      icon="ir", meta={"active": True}),
+            MenuItem("Radio adapters", "monitor / AP picker",
+                     status="available", icon="wifi"),
             MenuItem("WPS scan", "wash survey",
                      status="available" if status["wps_scan"] and capable
                      else "unavailable",
@@ -65,6 +68,9 @@ class AttackLabScreen(ListScreen):
         elif item.label == "Beacon flood":
             self.app.prompt("Beacon flood", "SSID prefix", "CINDER-FLOOD",
                             lambda text: self._flood(text))
+        elif item.label == "Radio adapters":
+            from .radio import RadioScreen
+            self.app.push(RadioScreen(self.app))
         elif item.label == "WPS scan":
             self.app.require_active(
                 "", "Run an active WPS survey with wash. It sends probe "
@@ -132,7 +138,7 @@ class AttackLabScreen(ListScreen):
 
     def _run_flood(self, ssid: str, count: int) -> None:
         def work(job):
-            ok = attacklab.beacon_flood(ssid, count, 6, job)
+            ok = attacklab.beacon_flood(ssid, count, 6, job, self.app.paths.data)
             job.progress(1.0, "done" if ok else "failed")
             return ok
 
@@ -141,7 +147,7 @@ class AttackLabScreen(ListScreen):
 
     def _wps_scan(self) -> None:
         def work(job):
-            ok = attacklab.wps_scan(job, timeout=25)
+            ok = attacklab.wps_scan(job, timeout=25, data_root=self.app.paths.data)
             job.progress(1.0, "done" if ok else "failed")
             return ok
 
@@ -158,7 +164,8 @@ class AttackTargetsScreen(ListScreen):
         self.refresh()
 
     def refresh(self) -> None:
-        rows = attacklab.sim_targets() if self.app.sim else attacklab.targets()
+        rows = (attacklab.sim_targets() if self.app.sim else
+                attacklab.targets(getattr(self.app, "recon_scanner", None)))
         items = []
         for row in rows:
             detail = row.detail
@@ -185,33 +192,30 @@ class AttackTargetScreen(ListScreen):
     def _build(self) -> None:
         supported, reason = scalpel.security_supported(self.target.security)
         capable, detail = (True, "simulator") if self.app.sim else scalpel.monitor_status()
-        enabled = supported and capable
-        if not supported:
-            why = reason
-        elif not capable:
-            why = detail
-        else:
-            why = ""
+        deauth_ok = capable
+        wpa_ok = supported and capable
+        deauth_why = "" if deauth_ok else detail
+        wpa_why = reason if not supported else ("" if capable else detail)
         items = [
             MenuItem("Deauth burst", "client/all, rate-limited",
-                     status="available" if enabled else "unavailable",
-                     enabled=enabled, reason=why, icon="ir",
+                     status="available" if deauth_ok else "unavailable",
+                     enabled=deauth_ok, reason=deauth_why, icon="ir",
                      meta={"active": True}),
             MenuItem("PMKID capture", "hcxdumptool + hcxpcapngtool",
-                     status="available" if enabled else "unavailable",
-                     enabled=enabled, reason=why, icon="wifi",
+                     status="available" if wpa_ok else "unavailable",
+                     enabled=wpa_ok, reason=wpa_why, icon="wifi",
                      meta={"active": True}),
             MenuItem("Passive handshake", f"wait {scalpel.PASSIVE_TIMEOUT}s",
-                     status="available" if enabled else "unavailable",
-                     enabled=enabled, reason=why, icon="wifi",
+                     status="available" if wpa_ok else "unavailable",
+                     enabled=wpa_ok, reason=wpa_why, icon="wifi",
                      meta={"active": True}),
             MenuItem("Active handshake", "deauth + capture",
-                     status="available" if enabled else "unavailable",
-                     enabled=enabled, reason=why, icon="ir",
+                     status="available" if wpa_ok else "unavailable",
+                     enabled=wpa_ok, reason=wpa_why, icon="ir",
                      meta={"active": True}),
             MenuItem("WPS attack", "reaver",
-                     status="available" if enabled else "unavailable",
-                     enabled=enabled, reason=why, icon="net",
+                     status="available" if wpa_ok else "unavailable",
+                     enabled=wpa_ok, reason=wpa_why, icon="net",
                      meta={"active": True}),
             MenuItem("Target details", "BSSID / channel",
                      status="available", icon="net"),
@@ -274,7 +278,7 @@ class AttackTargetScreen(ListScreen):
 
     def _run_deauth(self, client: str, count: int) -> None:
         def work(job):
-            ok = attacklab.deauth(self.target, client, count, job)
+            ok = attacklab.deauth(self.target, client, count, job, self.app.paths.data)
             job.progress(1.0, "done" if ok else "failed")
             return ok
 
@@ -325,7 +329,7 @@ class AttackTargetScreen(ListScreen):
 
     def _run_wps(self, timeout: int) -> None:
         def work(job):
-            ok = attacklab.wps_attack(self.target, timeout, job)
+            ok = attacklab.wps_attack(self.target, timeout, job, self.app.paths.data)
             job.progress(1.0, "done" if ok else "failed")
             return ok
 

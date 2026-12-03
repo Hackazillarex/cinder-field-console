@@ -40,6 +40,8 @@ class WifiScreen(ListScreen):
             MenuItem("Link diagnostics", "iw + NM", status="available", icon="net"),
             MenuItem("Interface details", "phy / link", status="available", icon="net"),
             MenuItem("Monitor capability", "report only", status="unverified", icon="shield"),
+            MenuItem("Radio adapters", "picker + leases", status="available",
+                     icon="wifi"),
             MenuItem("Adapter capability", cap.status, status=cap.status, icon="settings"),
         ]
         if not cap.ok:
@@ -83,6 +85,9 @@ class WifiScreen(ListScreen):
         elif item.label == "Wi-Fi Attack Lab":
             from .attacklab import AttackLabScreen
             self.app.push(AttackLabScreen(self.app))
+        elif item.label == "Radio adapters":
+            from .radio import RadioScreen
+            self.app.push(RadioScreen(self.app))
         elif item.label == "Adapter capability":
             self.app.push(TextScreen(self.app, "Adapter",
                                      [self.app.caps["wifi"].as_text(), ""] + _interfaces_lines(),

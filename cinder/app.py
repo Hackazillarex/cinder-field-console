@@ -63,6 +63,7 @@ class App:
         self.lora_session = None
         self.tracker_monitor = None
         self.rfsurvey_session = None
+        self.jobs: list = []
         self.external_fb_pid: int | None = None
         self._last_fb_check = 0.0
         self._probe_capabilities()
@@ -342,9 +343,49 @@ class App:
 
     def start_job(self, label: str, fn, timeout: float | None = None) -> Job:
         job = Job(label, fn, timeout=timeout)
+        self.jobs = [row for row in self.jobs if not row.done]
+        self.jobs.append(job)
+        if len(self.jobs) > 32:
+            self.jobs = self.jobs[-32:]
         self.log.event("job", "start", label=label)
         job.start()
         return job
+
+    def panic_stop(self) -> None:
+        """Cancel active work and release every radio-owned resource."""
+        self.log.event("radio", "panic_stop")
+        for job in list(self.jobs):
+            if not job.done:
+                try:
+                    job.cancel()
+                except Exception:
+                    pass
+        for attr in ("wardrive_session", "lora_session", "tracker_monitor",
+                     "rfsurvey_session"):
+            obj = getattr(self, attr, None)
+            if obj is not None:
+                try:
+                    obj.stop()
+                except Exception:
+                    pass
+        scanner = getattr(self, "recon_scanner", None)
+        if scanner is not None:
+            try:
+                scanner.stop()
+            except Exception:
+                pass
+        self.wardrive_session = None
+        self.lora_session = None
+        self.tracker_monitor = None
+        self.rfsurvey_session = None
+        self.recon_scanner = None
+        try:
+            from .hardware import radio
+            radio.cleanup(lambda msg: self.log.event("radio", "cleanup",
+                                                     detail=msg))
+        except Exception:
+            pass
+        self.toast("all radio operations stopped")
 
     # ------------------------------------------------------------------
     # loops
@@ -387,6 +428,9 @@ class App:
                     if event.ctrl and event.key == "q":  # ctrl+q quits the UI
                         self.running = False
                         break
+                    if event.ctrl and event.key == "x":  # panic stop
+                        self.panic_stop()
+                        continue
                     screen = self.screen
                     if screen is not None:
                         screen.on_key(screen.normalize_key(event))

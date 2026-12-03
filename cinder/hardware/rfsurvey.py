@@ -11,14 +11,20 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import html
 import json
+import secrets
+import socket
+import ssl
 import threading
 import time
+import urllib.parse
 from dataclasses import dataclass, asdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import bluetooth, wifi
-from .capability import tool
+from .capability import run, tool
 
 try:
     from .wardrive import GpsReader
@@ -53,6 +59,286 @@ def _rssi_from_percent(signal: int) -> float:
     return -95.0 + max(0, min(100, signal)) * 0.6
 
 
+class RfSurveyWeb:
+    """Local HTTPS UI for the survey map and phone GPS."""
+
+    def __init__(self, session, paths):
+        self.session = session
+        self.paths = paths
+        self.token = secrets.token_urlsafe(9)
+        self.server: ThreadingHTTPServer | None = None
+        self.thread: threading.Thread | None = None
+        self.port = 0
+        self.scheme = "https"
+        self.error = ""
+        self._cert_dir = survey_dir(paths)
+
+    def start(self) -> bool:
+        handler = _handler_for(self)
+        cert = self._cert()
+        if cert is not None:
+            cert_path, key_path = cert
+            try:
+                self.server = ThreadingHTTPServer(("0.0.0.0", 8444), handler)
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                ctx.load_cert_chain(cert_path, key_path)
+                self.server.socket = ctx.wrap_socket(self.server.socket,
+                                                     server_side=True)
+                self.port, self.scheme = 8444, "https"
+            except OSError as exc:
+                self.error = f"https: {exc}"
+                self.server = None
+        if self.server is None:
+            try:
+                self.server = ThreadingHTTPServer(("0.0.0.0", 8091), handler)
+                self.port, self.scheme = 8091, "http"
+            except OSError as exc:
+                self.error = f"listen: {exc}"
+                return False
+        self.thread = threading.Thread(target=self.server.serve_forever,
+                                       name="cinder-survey-web", daemon=True)
+        self.thread.start()
+        return True
+
+    def stop(self) -> None:
+        if self.server is not None:
+            try:
+                self.server.shutdown()
+                self.server.server_close()
+            except OSError:
+                pass
+            self.server = None
+        if self.thread is not None:
+            self.thread.join(timeout=2)
+            self.thread = None
+
+    def _cert(self) -> tuple[Path, Path] | None:
+        if tool("openssl") is None:
+            return None
+        self._cert_dir.mkdir(parents=True, exist_ok=True)
+        cert = self._cert_dir / "survey-cert.pem"
+        key = self._cert_dir / "survey-key.pem"
+        if cert.exists() and key.exists():
+            return cert, key
+        rc, _, _ = run([
+            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+            "-days", "3650", "-subj", "/CN=cinder-rfsurvey",
+            "-addext", f"subjectAltName=IP:{_local_ip()}",
+            "-keyout", str(key), "-out", str(cert),
+        ], timeout=30)
+        if rc == 0 and cert.exists() and key.exists():
+            return cert, key
+        return None
+
+    def base(self, path: str) -> str:
+        return f"{self.scheme}://{_local_ip()}:{self.port}{path}?token={self.token}"
+
+    def map_url(self) -> str:
+        return self.base("/")
+
+    def gps_url(self) -> str:
+        return self.base("/gps")
+
+    def status(self) -> dict:
+        return {
+            "running": self.server is not None,
+            "scheme": self.scheme,
+            "port": self.port,
+            "error": self.error,
+        }
+
+
+def _local_ip() -> str:
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.connect(("192.0.2.1", 9))
+            return sock.getsockname()[0]
+        finally:
+            sock.close()
+    except OSError:
+        return "127.0.0.1"
+
+
+def _handler_for(web: RfSurveyWeb):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "CinderSurvey/1.0"
+
+        def log_message(self, *_args) -> None:
+            return
+
+        def _token_ok(self) -> bool:
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            return query.get("token", [""])[0] == web.token
+
+        def _send(self, code: int, body: bytes | str, ctype: str = "text/html"):
+            data = body.encode("utf-8") if isinstance(body, str) else body
+            self.send_response(code)
+            self.send_header("Content-Type", ctype + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            if path == "/favicon.ico":
+                self.send_response(204)
+                self.end_headers()
+                return
+            if not self._token_ok():
+                self._send(403, "<h1>token required</h1>")
+                return
+            if path == "/gps":
+                self._send(200, _gps_page(web))
+            elif path == "/samples.json":
+                self._send(200, json.dumps(_samples_json(web)), "application/json")
+            elif path == "/export.csv":
+                self._send_export(".csv", "text/csv")
+            elif path == "/export.geojson":
+                self._send_export(".geojson", "application/geo+json")
+            elif path == "/status":
+                self._send(200, json.dumps(web.session.status()), "application/json")
+            else:
+                self._send(200, _map_page(web))
+
+        def _send_export(self, suffix: str, ctype: str) -> None:
+            web.session.export()
+            if web.session.file is None:
+                self._send(404, "no survey file")
+                return
+            target = web.session.file.with_suffix(suffix)
+            try:
+                data = target.read_bytes()
+            except OSError:
+                self._send(404, "export not ready")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Disposition",
+                             f"attachment; filename={target.name}")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_POST(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            if not self._token_ok():
+                self._send(403, "<h1>token required</h1>")
+                return
+            if parsed.path != "/gps/update":
+                self._send(404, "not found")
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(max(0, min(length, 16384)))
+            try:
+                data = json.loads(body.decode("utf-8"))
+                web.session.gps.phone_update(
+                    float(data["lat"]), float(data["lon"]),
+                    float(data.get("accuracy") or 0),
+                    float(data.get("altitude") or 0))
+                self._send(200, '{"ok":true}', "application/json")
+            except (ValueError, KeyError, TypeError, AttributeError):
+                self._send(400, '{"ok":false}', "application/json")
+
+    return Handler
+
+
+def _samples_json(web: RfSurveyWeb) -> dict:
+    session = web.session
+    with session._lock:
+        rows = [asdict(sample) for sample in session.samples[-5000:]]
+    return {"samples": rows, "status": session.status()}
+
+
+def _page(title: str, body: str) -> str:
+    return ("<!doctype html><html><head><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+            f"<title>{html.escape(title)}</title><style>"
+            "body{background:#0d0f12;color:#eef2ee;font:16px system-ui;"
+            "margin:0;padding:18px}main{max-width:980px;margin:auto}"
+            "h1{color:#3ee0c2}canvas{width:100%;height:auto;background:#07090b;"
+            "border:1px solid #3a444b;border-radius:8px}"
+            "code{color:#3ee0c2;word-break:break-all}"
+            ".row{display:flex;gap:16px;flex-wrap:wrap}.box{background:#15191d;"
+            "padding:10px 14px;border-radius:8px;margin:8px 0}"
+            "a{color:#3ee0c2}input{width:100%;padding:10px;margin:6px 0 12px;"
+            "background:#15191d;color:#eef2ee;border:1px solid #3a444b;"
+            "border-radius:6px}button{padding:10px 16px;background:#3ee0c2;"
+            "color:#07110f;border:0;border-radius:6px;font-weight:700}"
+            "</style></head><body><main>"
+            f"<h1>{html.escape(title)}</h1>{body}</main></body></html>")
+
+
+def _map_page(web: RfSurveyWeb) -> str:
+    token = web.token
+    return _page("CINDER RF Survey", f"""
+<div class='row'><div class='box'>Samples: <code id='samples'>-</code></div>
+<div class='box'>GPS points: <code id='gps'>-</code></div>
+<div class='box'>Sources: <code id='sources'>-</code></div></div>
+<canvas id='map' width='960' height='520'></canvas>
+<p><a href='/gps?token={token}'>Phone GPS</a> ·
+<a href='/export.csv?token={token}'>CSV</a> ·
+<a href='/export.geojson?token={token}'>GeoJSON</a> ·
+<a href='/?token={token}'>Refresh</a></p>
+<script>
+const canvas=document.getElementById('map');const ctx=canvas.getContext('2d');
+const cols={{wifi:'#3ee0c2',bt:'#6cace0',lora:'#b0e25c'}};
+function colour(v){{v=Math.max(0,Math.min(1,v));return `rgb(${{232-100*v}},${{100+140*v}},${{90+100*v}})`;}}
+function draw(rows){{
+ ctx.fillStyle='#07090b';ctx.fillRect(0,0,canvas.width,canvas.height);
+ const pts=rows.filter(r=>r.lat!==null&&r.lon!==null);
+ const s=document.getElementById('samples');s.textContent=rows.length;
+ const g=document.getElementById('gps');g.textContent=pts.length;
+ const src={{}};rows.forEach(r=>src[r.source]=(src[r.source]||0)+1);
+ document.getElementById('sources').textContent=Object.entries(src).map(([k,v])=>k+':'+v).join(' ');
+ if(!pts.length){{ctx.fillStyle='#e8b254';ctx.font='18px system-ui';ctx.fillText('No GPS-tagged samples yet. Open Phone GPS and allow location.',24,48);return;}}
+ let minLat=Math.min(...pts.map(p=>p.lat)),maxLat=Math.max(...pts.map(p=>p.lat));
+ let minLon=Math.min(...pts.map(p=>p.lon)),maxLon=Math.max(...pts.map(p=>p.lon));
+ const pad=24;const w=canvas.width-pad*2,h=canvas.height-pad*2;
+ if(maxLat===minLat)maxLat+=1e-5;if(maxLon===minLon)maxLon+=1e-5;
+ ctx.strokeStyle='#20262b';ctx.lineWidth=1;
+ for(let i=0;i<=5;i++){{ctx.beginPath();ctx.moveTo(pad,pad+h*i/5);ctx.lineTo(pad+w,pad+h*i/5);ctx.stroke();}}
+ for(let i=0;i<=6;i++){{ctx.beginPath();ctx.moveTo(pad+w*i/6,pad);ctx.lineTo(pad+w*i/6,pad+h);ctx.stroke();}}
+ pts.forEach(p=>{{
+  const x=pad+(p.lon-minLon)/(maxLon-minLon)*w;
+  const y=pad+(maxLat-p.lat)/(maxLat-minLat)*h;
+  const t=Math.max(0,Math.min(1,(p.rssi+100)/60));
+  ctx.fillStyle=colour(t);ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();
+ }});
+ ctx.fillStyle='#8a9690';ctx.font='12px monospace';
+ ctx.fillText('N',pad-4,pad-8);ctx.fillText('low',pad,canvas.height-6);
+ ctx.fillText('high',canvas.width/2,canvas.height-6);
+}}
+async function refresh(){{try{{const r=await fetch('/samples.json?token={token}');const d=await r.json();draw(d.samples);}}catch(e){{}}}}
+refresh();setInterval(refresh,2000);
+</script>""")
+
+
+def _gps_page(web: RfSurveyWeb) -> str:
+    return _page("CINDER survey phone GPS", f"""
+<p>Allow location access. This page sends your position to the survey while open.</p>
+<p>Status: <code id='s'>waiting</code></p>
+<script>
+const out=document.getElementById('s');
+function send(lat,lon,acc,alt){{
+ fetch('/gps/update?token={web.token}',{{method:'POST',headers:{{'Content-Type':'application/json'}},
+ body:JSON.stringify({{lat:lat,lon:lon,accuracy:acc||0,altitude:alt||0}})}})
+ .then(r=>r.json()).then(()=>{{out.textContent=lat.toFixed(6)+', '+lon.toFixed(6)+' ±'+Math.round(acc||0)+'m';}})
+ .catch(()=>{{out.textContent='send failed';}});
+}}
+function sendPos(p){{send(p.coords.latitude,p.coords.longitude,p.coords.accuracy,p.coords.altitude||0);}}
+navigator.geolocation.watchPosition(sendPos,e=>out.textContent='GPS: '+e.message,
+ {{enableHighAccuracy:true,maximumAge:1000,timeout:15000}});
+</script>
+<hr><p>If location is blocked over the self-signed certificate, enter it:</p>
+<label>Latitude</label><input id='lat' inputmode='decimal'>
+<label>Longitude</label><input id='lon' inputmode='decimal'>
+<button onclick="send(parseFloat(document.getElementById('lat').value),
+ parseFloat(document.getElementById('lon').value),0,0)">Send</button>""")
+
+
 class RfSurveySession:
     def __init__(self, paths, recon=None, lora=None, gps=None,
                  interval: float = 3.0):
@@ -71,6 +357,7 @@ class RfSurveySession:
         self._lora_seen: set[tuple[float, str, str]] = set()
         self._fix_cache = (0.0, None)
         self._fh = None
+        self.web: RfSurveyWeb | None = None
         self.started = 0.0
 
     @property
@@ -131,8 +418,13 @@ class RfSurveySession:
         except OSError as exc:
             self.error = str(exc)
             return False, self.error
+        if self.gps is None and GpsReader is not None:
+            self.gps = GpsReader()
         self._stop.clear()
         self.started = time.time()
+        self.web = RfSurveyWeb(self, self.paths)
+        if not self.web.start():
+            self.error = self.web.error
         self._threads = [
             threading.Thread(target=self._wifi_loop, name="cinder-survey-wifi",
                              daemon=True),
@@ -147,6 +439,9 @@ class RfSurveySession:
         return True, str(self.file)
 
     def stop(self) -> None:
+        if self.web is not None:
+            self.web.stop()
+            self.web = None
         self._stop.set()
         for thread in self._threads:
             thread.join(timeout=6)
@@ -272,6 +567,7 @@ class RfSurveySession:
             "weakest": weakest,
             "elapsed": elapsed,
             "error": self.error,
+            "web": self.web.status() if self.web is not None else {},
         }
 
     def heatmap(self, width: int = 74, height: int = 38) -> list[tuple[int, int, float]]:
@@ -354,6 +650,9 @@ class RfSurveySession:
         out += ["", "# channels"]
         for channel, count in sorted(self.channel_counts().items()):
             out.append(f"{channel:<10} {count}")
+        if self.web is not None and self.web.status()["running"]:
+            out += ["", "# phone UI", self.web.map_url(),
+                    self.web.gps_url()]
         out += ["", "Wi-Fi/BLE scanning is active and confirmed.",
                 "GPS is optional; samples without a fix are counted",
                 "but are not placed on the heatmap."]

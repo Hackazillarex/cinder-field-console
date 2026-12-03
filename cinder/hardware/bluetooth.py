@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import Paths
-from . import wifi
+from . import radio, wifi
 from .capability import run, tool
 
 ADDR_RE = re.compile(r"^[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}$")
@@ -170,6 +170,7 @@ def _stop_discovery() -> None:
         run(["bluetoothctl", "scan", "off"], timeout=3)
 
 
+@radio.bt_leased("bluetooth")
 def scan(seconds: int = 8, job=None) -> list[BTDevice]:
     """Active BLE/Classic discovery. Caller must confirm first."""
     seconds = max(2, min(30, int(seconds)))

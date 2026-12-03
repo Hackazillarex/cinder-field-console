@@ -20,7 +20,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import scalpel, wifi
+from . import radio, scalpel
 from .capability import run, tool
 
 BSSID_RE = re.compile(r"^[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}$")
@@ -63,6 +63,31 @@ def capability() -> tuple[str, str]:
     return "degraded", "ready: " + ", ".join(ready) + "; missing: " + ", ".join(missing)
 
 
+def _leased(owner: str):
+    """Hold the radio lease for the duration of a hardware action."""
+    def decorate(fn):
+        def wrapper(*args, **kwargs):
+            job = kwargs.get("job")
+            if job is None:
+                for arg in args:
+                    if hasattr(arg, "cancel_event") and hasattr(arg, "log"):
+                        job = arg
+                        break
+            held = radio.acquire(owner)
+            if not held.ok:
+                if job is not None:
+                    job.log(f"!radio busy with {held.holder}")
+                return None
+            try:
+                return fn(*args, **kwargs)
+            finally:
+                radio.release(owner)
+        wrapper.__name__ = fn.__name__
+        wrapper.__doc__ = fn.__doc__
+        return wrapper
+    return decorate
+
+
 def _scapy() -> bool:
     try:
         import scapy.all  # noqa: F401
@@ -71,8 +96,41 @@ def _scapy() -> bool:
         return False
 
 
-def targets() -> list[scalpel.Target]:
-    return scalpel.cached_targets()
+def targets_from_recon(scanner) -> list[scalpel.Target]:
+    if scanner is None or not getattr(scanner, "running", False):
+        return []
+    try:
+        snapshot = scanner.snapshot()
+    except Exception:
+        return []
+    rows = []
+    for ap in snapshot.get("aps", []):
+        bssid = getattr(ap, "bssid", "")
+        if not BSSID_RE.match(bssid or ""):
+            continue
+        dbm = getattr(ap, "dbm", None)
+        signal = max(0, min(100, int((dbm + 100) * 100 / 70))) if dbm is not None else 0
+        rows.append(scalpel.Target(
+            getattr(ap, "ssid", "") or "", bssid,
+            str(getattr(ap, "channel", "")),
+            getattr(ap, "security", "") or "open",
+            signal, len(getattr(ap, "clients", set()) or set())))
+    return rows
+
+
+def targets(scanner=None) -> list[scalpel.Target]:
+    rows = list(scalpel.cached_targets())
+    if scanner is not None:
+        rows += targets_from_recon(scanner)
+    merged: dict[str, scalpel.Target] = {}
+    for row in rows:
+        key = (row.bssid or "").upper()
+        if not key:
+            continue
+        current = merged.get(key)
+        if current is None or (row.signal, row.clients) > (current.signal, current.clients):
+            merged[key] = row
+    return sorted(merged.values(), key=lambda row: (-row.signal, row.ssid.lower()))
 
 
 def sim_targets() -> list[scalpel.Target]:
@@ -144,7 +202,8 @@ def _channel_arg(channel: str) -> str:
     return f"{value}{'b' if value > 14 else 'a'}"
 
 
-def deauth(target: scalpel.Target, client: str, count: int, job) -> bool:
+@_leased("attacklab:deauth")
+def deauth(target: scalpel.Target, client: str, count: int, job, data_root=None) -> bool:
     if not BSSID_RE.match(target.bssid):
         job.log(f"!invalid BSSID {target.bssid!r}")
         return False
@@ -153,8 +212,10 @@ def deauth(target: scalpel.Target, client: str, count: int, job) -> bool:
     if not capable:
         job.log("!" + detail)
         return False
-    ifaces = scalpel.monitor_interfaces()
-    iface = ifaces[0] if ifaces else wifi.interfaces()[0]
+    iface = radio.monitor_iface(data_root)
+    if not iface:
+        job.log("!no monitor-capable interface")
+        return False
     mon = scalpel.start_monitor(iface, target.channel, job)
     if not mon:
         return False
@@ -183,6 +244,7 @@ def deauth(target: scalpel.Target, client: str, count: int, job) -> bool:
         scalpel.stop_monitor(mon, iface, job)
 
 
+@_leased("attacklab:pmkid")
 def pmkid(paths, target: scalpel.Target, timeout: int, job) -> Path | None:
     if not BSSID_RE.match(target.bssid):
         job.log(f"!invalid BSSID {target.bssid!r}")
@@ -194,11 +256,10 @@ def pmkid(paths, target: scalpel.Target, timeout: int, job) -> Path | None:
     if not capable:
         job.log("!" + detail)
         return None
-    ifaces = scalpel.monitor_interfaces()
-    if not ifaces:
+    iface = radio.monitor_iface(paths.data)
+    if not iface:
         job.log("!no monitor-capable physical interface")
         return None
-    iface = ifaces[0]
     channel = _channel_arg(target.channel)
     if not channel:
         job.log(f"!invalid channel {target.channel!r}")
@@ -247,7 +308,8 @@ def handshake(paths, target: scalpel.Target, mode: str, job,
     return scalpel.capture(target, mode, out_dir, job, timeout=timeout)
 
 
-def beacon_flood(base_ssid: str, count: int, channel: int, job) -> bool:
+@_leased("attacklab:beacon")
+def beacon_flood(base_ssid: str, count: int, channel: int, job, data_root=None) -> bool:
     if not _scapy():
         job.log("!scapy is not installed")
         return False
@@ -255,8 +317,10 @@ def beacon_flood(base_ssid: str, count: int, channel: int, job) -> bool:
     if not capable:
         job.log("!" + detail)
         return False
-    ifaces = scalpel.monitor_interfaces()
-    iface = ifaces[0] if ifaces else wifi.interfaces()[0]
+    iface = radio.monitor_iface(data_root)
+    if not iface:
+        job.log("!no monitor-capable interface")
+        return False
     mon = scalpel.start_monitor(iface, str(channel), job)
     if not mon:
         return False
@@ -290,7 +354,8 @@ def beacon_flood(base_ssid: str, count: int, channel: int, job) -> bool:
         scalpel.stop_monitor(mon, iface, job)
 
 
-def wps_scan(job, timeout: int = 25) -> bool:
+@_leased("attacklab:wps-scan")
+def wps_scan(job, timeout: int = 25, data_root=None) -> bool:
     if tool("wash") is None:
         job.log("!wash is not installed")
         return False
@@ -298,8 +363,10 @@ def wps_scan(job, timeout: int = 25) -> bool:
     if not capable:
         job.log("!" + detail)
         return False
-    ifaces = scalpel.monitor_interfaces()
-    iface = ifaces[0] if ifaces else wifi.interfaces()[0]
+    iface = radio.monitor_iface(data_root)
+    if not iface:
+        job.log("!no monitor-capable interface")
+        return False
     mon = scalpel.start_monitor(iface, "1", job)
     if not mon:
         return False
@@ -311,7 +378,8 @@ def wps_scan(job, timeout: int = 25) -> bool:
         scalpel.stop_monitor(mon, iface, job)
 
 
-def wps_attack(target: scalpel.Target, timeout: int, job) -> bool:
+@_leased("attacklab:wps")
+def wps_attack(target: scalpel.Target, timeout: int, job, data_root=None) -> bool:
     if tool("reaver") is None:
         job.log("!reaver is not installed")
         return False
@@ -319,8 +387,10 @@ def wps_attack(target: scalpel.Target, timeout: int, job) -> bool:
     if not capable:
         job.log("!" + detail)
         return False
-    ifaces = scalpel.monitor_interfaces()
-    iface = ifaces[0] if ifaces else wifi.interfaces()[0]
+    iface = radio.monitor_iface(data_root)
+    if not iface:
+        job.log("!no monitor-capable interface")
+        return False
     mon = scalpel.start_monitor(iface, target.channel, job)
     if not mon:
         return False
@@ -369,16 +439,15 @@ class _PortalHandler(BaseHTTPRequestHandler):
         self.do_GET()
 
 
+@_leased("attacklab:rogue")
 def rogue_ap(paths, ssid: str, channel: int, duration: int, job) -> bool:
     if tool("hostapd") is None or tool("dnsmasq") is None:
         job.log("!hostapd / dnsmasq missing")
         return False
-    default_iface = _default_iface()
-    candidates = [iface for iface in wifi.interfaces() if iface != default_iface]
-    if not candidates:
-        job.log("!no spare Wi-Fi interface (the default route interface is refused)")
+    iface = radio.ap_iface(paths.data)
+    if not iface:
+        job.log("!no spare AP-capable interface (default route refused)")
         return False
-    iface = candidates[0]
     root = rogue_dir(paths) / dt.datetime.now().strftime("rogue-%Y%m%d-%H%M%S")
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     hostapd_conf = root / "hostapd.conf"
@@ -471,20 +540,13 @@ def _portal_log(path: Path, line: str) -> None:
         pass
 
 
-def _default_iface() -> str:
-    rc, out, _ = run(["ip", "route", "get", "1.1.1.1"], timeout=4)
-    if rc == 0:
-        match = re.search(r"\bdev\s+(\S+)", out)
-        if match:
-            return match.group(1)
-    return ""
-
-
 def lines(paths) -> list[str]:
     status = available()
     out = ["# Wi-Fi attack lab", ""]
     for key, value in status.items():
         out.append(f"{key:<10} {'ready' if value else 'unavailable'}")
+    out += ["", "# radio"]
+    out += radio.status_lines(paths.data)
     out += ["", "# loot", str(loot_root(paths)), ""]
     out += ["Phase 1  deauth, PMKID, handshake",
             "Phase 2  rogue AP + landing portal",

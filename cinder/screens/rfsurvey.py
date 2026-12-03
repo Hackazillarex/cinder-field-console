@@ -50,6 +50,12 @@ class RfSurveyScreen(ListScreen):
             items.append(MenuItem(
                 "Sources", _source_text(sources), status="available",
                 icon="logs"))
+            items.append(MenuItem("Phone GPS QR", "add location from a phone",
+                                  status="available" if status["web"].get("running")
+                                  else "degraded", icon="ir"))
+            items.append(MenuItem("Map / phone UI", "live survey map",
+                                  status="available" if status["web"].get("running")
+                                  else "degraded", icon="net"))
             items.append(MenuItem("Stop survey", status["file"] or "save + close",
                                   status="available", icon="power"))
         else:
@@ -92,6 +98,24 @@ class RfSurveyScreen(ListScreen):
                     "records RSSI with the current GPS fix, and writes a local "
                     "JSONL/CSV/GeoJSON log. Nothing is uploaded.",
                 lambda: self._start(session))
+        elif item.label == "Phone GPS QR":
+            web = session.web
+            if web is None:
+                self.app.toast("survey web UI is not running")
+                return
+            from .wardrive import WardriveQRCodeScreen
+            self.app.push(WardriveQRCodeScreen(
+                self.app, "Survey phone GPS", web.gps_url(),
+                "Scan with a phone, allow location, and keep the page open."))
+        elif item.label == "Map / phone UI":
+            web = session.web
+            if web is None:
+                self.app.toast("survey web UI is not running")
+                return
+            from .wardrive import WardriveQRCodeScreen
+            self.app.push(WardriveQRCodeScreen(
+                self.app, "Survey map", web.map_url(),
+                "Scan or open this page for the live RF survey map."))
         elif item.label == "Stop survey":
             session.stop()
             self.app.toast(f"survey stopped: {session.status()['samples']} samples")

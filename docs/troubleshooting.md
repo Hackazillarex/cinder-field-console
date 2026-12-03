@@ -200,6 +200,25 @@ appear, check `lsusb` and `dmesg` for `88XXau`; a `USB disconnect` line means
 the adapter or cable needs reseating. Confirm the left USB switch is in HOST
 mode.
 
+## A monitor interface is stuck
+
+Press `Ctrl+X` anywhere, or use **System → Stop all radio**. CINDER cancels
+active jobs, stops scans/attacks, kills the rogue AP, removes the survey/rogue
+IP and iptables redirect, and restores monitor interfaces to managed mode.
+
+The same cleanup runs at service exit:
+
+```sh
+sudo /opt/cinder/bin/panic-stop
+```
+
+## RF survey map or phone GPS does not load
+
+The survey web UI uses HTTPS on port **8444** and falls back to HTTP on
+**8091** if it cannot bind. Open the QR codes on the survey screen. A phone
+may refuse browser geolocation on the self-signed certificate; use the manual
+latitude/longitude fields on the phone GPS page instead.
+
 ## IR receive shows nothing
 
 The CardputerZero has two LIRC nodes. `/dev/lirc0` is the **transmitter**;

@@ -12,15 +12,16 @@ in the clear; no pairing, connection or injection is performed.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import tempfile
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import bluetooth
+from . import bluetooth, radio
 from .capability import run, tool
 
 APPLE = 0x004C
@@ -29,6 +30,18 @@ SAMSUNG = 0x0075
 TRACKER_WORDS = ("airtag", "tile", "smarttag", "smart tag", "chipolo",
                  "tracker", "find my", "findmy", "item finder")
 ADDR_RE = re.compile(r"^[0-9A-F]{2}(?::[0-9A-F]{2}){5}$")
+
+
+def tracker_dir(paths) -> Path:
+    return Path(paths.data) / "trackers"
+
+
+def state_path(paths) -> Path:
+    return tracker_dir(paths) / "state.json"
+
+
+def sightings_path(paths) -> Path:
+    return tracker_dir(paths) / "sightings.jsonl"
 
 
 @dataclass
@@ -46,6 +59,7 @@ class TrackerDevice:
     last_seen: float = 0.0
     hits: int = 0
     rssi_history: list[int] = field(default_factory=list)
+    known: bool = False
 
     @property
     def is_tracker(self) -> bool:
@@ -53,7 +67,7 @@ class TrackerDevice:
 
     @property
     def following(self) -> bool:
-        if not self.is_tracker or self.hits < 3:
+        if self.known or not self.is_tracker or self.hits < 3:
             return False
         return (self.last_seen - self.first_seen >= 60
                 and (self.rssi or -999) >= -85)
@@ -69,7 +83,9 @@ class TrackerDevice:
             bits.append(f"{self.rssi}dBm")
         if self.hits:
             bits.append(f"{self.hits}x")
-        if self.following:
+        if self.known:
+            bits.append("known")
+        elif self.following:
             bits.append("FOLLOWING")
         return "  ".join(bits)
 
@@ -248,6 +264,7 @@ def available() -> tuple[bool, str]:
     return True, "btmon + btmgmt"
 
 
+@radio.bt_leased("tracker")
 def scan(seconds: int = 8, job=None) -> list[TrackerDevice]:
     """Run one BLE scan and return tracker-classified advertisements."""
     seconds = max(3, min(30, int(seconds)))
@@ -309,10 +326,12 @@ def scan(seconds: int = 8, job=None) -> list[TrackerDevice]:
 class TrackerMonitor:
     """Accumulate sightings across scans and flag devices that follow you."""
 
-    def __init__(self, interval: int = 20, seconds: int = 8):
+    def __init__(self, interval: int = 20, seconds: int = 8, paths=None):
         self.interval = max(10, min(120, int(interval)))
         self.seconds = max(3, min(30, int(seconds)))
+        self.paths = paths
         self.devices: dict[str, TrackerDevice] = {}
+        self.known: set[str] = set()
         self.alerts: list[str] = []
         self.last_scan = 0.0
         self.error = ""
@@ -320,6 +339,7 @@ class TrackerMonitor:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._load_state()
 
     @property
     def running(self) -> bool:
@@ -344,8 +364,9 @@ class TrackerMonitor:
                     row.last_seen = now
                     row.hits = 1
                     row.rssi_history = [row.rssi] if row.rssi is not None else []
+                    row.known = row.address in self.known
                     self.devices[row.address] = row
-                    if row.is_tracker:
+                    if row.is_tracker and not row.known:
                         self.alerts.append(f"new {row.kind}: {row.display}")
                     continue
                 current.last_seen = now
@@ -366,6 +387,8 @@ class TrackerMonitor:
             self.last_scan = now
             if rows:
                 self.error = ""
+            self._append_sightings(rows, now)
+            self._save_state()
         return rows
 
     def start(self, job=None) -> None:
@@ -387,6 +410,78 @@ class TrackerMonitor:
         if self._thread is not None:
             self._thread.join(timeout=3)
             self._thread = None
+        self._save_state()
+
+    def _load_state(self) -> None:
+        if self.paths is None:
+            return
+        try:
+            data = json.loads(state_path(self.paths).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        fields = set(TrackerDevice.__dataclass_fields__)
+        for item in data.get("devices", []):
+            if not isinstance(item, dict) or not ADDR_RE.match(
+                    str(item.get("address", "")).upper()):
+                continue
+            values = {key: value for key, value in item.items() if key in fields}
+            try:
+                row = TrackerDevice(**values)
+            except TypeError:
+                continue
+            self.devices[row.address] = row
+        self.known = {value for value in data.get("known", [])
+                      if ADDR_RE.match(str(value).upper())}
+        for row in self.devices.values():
+            row.known = row.address in self.known
+
+    def _save_state(self) -> None:
+        if self.paths is None:
+            return
+        try:
+            target = state_path(self.paths)
+            target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            tmp = target.with_suffix(".tmp")
+            tmp.write_text(json.dumps({
+                "known": sorted(self.known),
+                "devices": [asdict(row) for row in self.devices.values()],
+            }, indent=2) + "\n", encoding="utf-8")
+            tmp.replace(target)
+        except OSError:
+            pass
+
+    def _append_sightings(self, rows: list[TrackerDevice], now: float) -> None:
+        if self.paths is None or not rows:
+            return
+        try:
+            target = sightings_path(self.paths)
+            target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            with target.open("a", encoding="utf-8") as fh:
+                for row in rows:
+                    if not row.is_tracker:
+                        continue
+                    fh.write(json.dumps({
+                        "ts": now, "address": row.address, "kind": row.kind,
+                        "company": row.company, "rssi": row.rssi,
+                        "known": row.address in self.known,
+                    }, separators=(",", ":")) + "\n")
+        except OSError:
+            pass
+
+    def mark_known(self, address: str, known: bool = True) -> None:
+        address = address.upper()
+        if not ADDR_RE.match(address):
+            return
+        row = self.devices.get(address)
+        if known:
+            self.known.add(address)
+            if row is not None:
+                row.known = True
+        else:
+            self.known.discard(address)
+            if row is not None:
+                row.known = False
+        self._save_state()
 
     def take_alerts(self) -> list[str]:
         with self._lock:
@@ -412,17 +507,19 @@ class TrackerMonitor:
             "devices": len(all_rows),
             "trackers": sum(1 for row in all_rows if row.is_tracker),
             "following": sum(1 for row in all_rows if row.following),
+            "known": len(self.known),
             "last_scan": time.strftime("%H:%M:%S", time.localtime(self.last_scan))
             if self.last_scan else "-",
             "error": self.error,
             "available": available()[1],
+            "history": str(state_path(self.paths)) if self.paths else "",
         }
 
     def lines(self) -> list[str]:
         status = self.status()
         out = ["# BLE tracker detector", ""]
         for key in ("running", "scanning", "devices", "trackers", "following",
-                    "last_scan", "available", "error"):
+                    "known", "last_scan", "available", "history", "error"):
             out.append(f"{key:<11} {status[key]}")
         out += ["", "# trackers"]
         rows = self.trackers()

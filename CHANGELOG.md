@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.10.0 — 2026-12-03
+
+Reliability pass for RF Ops and the Attack Lab.
+
+### Added
+
+- **RF survey phone UI**: local HTTPS page on port 8444 with a live
+  canvas heatmap, phone GPS page, CSV/GeoJSON downloads and a QR code in the
+  survey screen. Works when gpsd has no fix.
+- **Panic stop**: `Ctrl+X`, **System → Stop all radio**, and a
+  `panic-stop` service hook cancel jobs, stop sessions, kill the rogue AP,
+  remove `10.0.0.1`/iptables redirects and restore monitor interfaces.
+- **Radio arbiter**: one monitor lease shared by Recon, SCALPEL and the
+  Attack Lab; BLE scans use a separate lease. The default-route interface is
+  refused for monitor/AP work.
+- **Radio adapters** picker in Wi-Fi. It shows USB/driver/monitor/AP/default
+  roles and stores a preferred monitor adapter.
+- **Attack Lab target selection** now merges live Recon APs with the cached
+  scan list, includes client counts, and enables deauth for open targets while
+  keeping PMKID/handshake/WPS to WPA targets.
+- **Persistent BLE tracker history**: state and sightings are saved under
+  `trackers/`; devices can be marked known so they stop raising alerts.
+
+### Verified on the device
+
+- Survey HTTPS map and phone GPS returned 200; a 12-sample survey received 12
+  phone GPS fixes and served `/samples.json`.
+- Radio picker selected USB `wlan0` (`rtl88XXau`) and refused the internal
+  default-route `wlan1`.
+- Panic stop released the survey web server, stopped threads and cleared the
+  radio lease.
+- BLE state and `sightings.jsonl` survived a monitor restart; a known Find My
+  device stopped being flagged.
+
 ## 0.9.1 — 2026-12-03
 
 Wi-Fi module placement.

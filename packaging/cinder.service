@@ -15,6 +15,7 @@ Environment=CINDER_INSTALLED=1
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/usr/bin/python3 -m cinder
+ExecStopPost=/opt/cinder/bin/panic-stop
 Restart=on-failure
 RestartSec=2
 KillMode=control-group

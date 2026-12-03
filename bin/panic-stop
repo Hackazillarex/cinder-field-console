@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Emergency radio cleanup for service shutdown and crash recovery."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from cinder.hardware import radio  # noqa: E402
+
+
+def main() -> int:
+    radio.cleanup(lambda message: print(f"panic-stop: {message}", file=sys.stderr))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

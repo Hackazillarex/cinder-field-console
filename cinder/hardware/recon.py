@@ -18,7 +18,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import wifi
+from . import radio, wifi
 from .capability import run
 
 # ---------------------------------------------------------------------------
@@ -463,6 +463,16 @@ class ReconScanner:
     def start(self) -> None:
         if self._capture is not None and self._capture.is_alive():
             return
+        held = radio.acquire("recon")
+        if not held.ok:
+            raise RuntimeError(f"radio busy with {held.holder}")
+        try:
+            self._start_locked()
+        except Exception:
+            radio.release("recon")
+            raise
+
+    def _start_locked(self) -> None:
         try:
             import socket
             sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW,
@@ -505,6 +515,7 @@ class ReconScanner:
             except Exception:  # noqa: BLE001 - best effort restore
                 pass
             self.created_from = ""
+        radio.release("recon")
 
     @property
     def running(self) -> bool:
