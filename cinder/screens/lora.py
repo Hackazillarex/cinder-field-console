@@ -76,8 +76,11 @@ class LoraScreen(ListScreen):
                 probe = session.radio.probe()
                 reason = probe["reason"]
                 self._probe_reason = reason
+            detail = reason or "receive-only"
+            if "0x43" in detail or "antenna" in detail.lower():
+                detail = "cap missing"
             items.append(MenuItem(
-                "Start radio", reason or "receive-only",
+                "Start radio", detail,
                 status="available" if not reason or "ok" in reason else "degraded",
                 icon="power"))
             items.append(MenuItem(

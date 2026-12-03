@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.1 — 2026-12-03
+
+LoRa status polish.
+
+### Changed
+
+- The LoRa start row now says `cap missing` instead of truncating the full
+  I2C `0x43` diagnostic; the full reason remains on the hardware-check and
+  diagnostics screens.
+
 ## 0.8.0 — 2026-12-03
 
 LoRa / APRS and the universal IR remote.
