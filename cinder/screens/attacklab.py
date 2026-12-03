@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..hardware import attacklab, scalpel
+from ..hardware import attacklab, evilportal, scalpel
 from ..ui.widgets import MenuItem
 from .base import ListScreen, TextScreen
 from .run import run_output
@@ -23,6 +23,10 @@ class AttackLabScreen(ListScreen):
     def _build(self) -> None:
         status = attacklab.available()
         capable, detail = scalpel.monitor_status()
+        portal_status, portal_detail = evilportal.readiness(sim=self.app.sim)
+        portal_summary = "captive portal + credential capture"
+        if portal_status == "degraded":
+            portal_summary = portal_detail
         targets = (attacklab.sim_targets() if self.app.sim else
                    attacklab.targets(getattr(self.app, "recon_scanner", None)))
         items = [
@@ -37,6 +41,11 @@ class AttackLabScreen(ListScreen):
                      enabled=status["rogue"] and capable,
                      reason="hostapd/dnsmasq or monitor adapter missing",
                      icon="net", meta={"active": True}),
+            MenuItem("Evil Portal", portal_summary,
+                     status=portal_status,
+                     enabled=portal_status != "unavailable",
+                     reason=portal_detail, icon="net",
+                     meta={"active": True}),
             MenuItem("Beacon flood", "SSID noise",
                      status="available" if status["beacon"] and capable
                      else "unavailable",
@@ -65,6 +74,9 @@ class AttackLabScreen(ListScreen):
         elif item.label == "Rogue AP":
             self.app.prompt("Rogue AP", "SSID", "CINDER-TEST",
                             lambda ssid: self._rogue_ssid(ssid))
+        elif item.label == "Evil Portal":
+            from .evilportal import EvilPortalScreen
+            self.app.push(EvilPortalScreen(self.app))
         elif item.label == "Beacon flood":
             self.app.prompt("Beacon flood", "SSID prefix", "CINDER-FLOOD",
                             lambda text: self._flood(text))
@@ -374,7 +386,8 @@ def _safety_lines() -> list[str]:
         "  - target-specific BSSID/channel only",
         "  - deauth/beacon counts are rate-limited",
         "  - captures and logs stay local",
-        "  - no credential collection in the rogue portal",
+        "  - the rogue AP landing page logs visits only",
+        "  - Evil Portal capture needs a typed PORTAL",
         "",
         "Do not use these tools on networks you do not own",
         "or have written permission to test.",

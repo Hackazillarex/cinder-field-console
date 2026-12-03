@@ -139,7 +139,7 @@ hardware or a policy model that CINDER does not currently expose:
 | Upstream payload | Reason |
 |---|---|
 | SCALPEL | Already implemented natively in CINDER's Wi-Fi target menu |
-| VENUS, EVILPORTAL | Require an AP/hostapd/captive-portal stack and credential capture |
+| VENUS, EVILPORTAL | Require an AP/hostapd/captive-portal stack and credential capture. CINDER now has a separate, native **Evil Portal** under Wi-Fi; it is a clean-room clone of Bruce's workflow, not this upstream payload |
 | KEYSMITH | GPLv3 engine; CINDER is MIT, so it needs a deliberate licensing decision. It can be added as a separate GPL payload like SHARD |
 | NULLGATE | Unauthenticated RCE exploit against UniFi OS; outside CINDER's current safety policy |
 | ELRSJACK | Requires the Glytch Mesh Mod SX1262 hardware, which the CardputerZero does not have |

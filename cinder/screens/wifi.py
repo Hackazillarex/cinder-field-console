@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .. import theme
-from ..hardware import wifi
+from ..hardware import evilportal, wifi
 from ..ui.canvas import Canvas
 from ..ui.widgets import MenuItem
 from .base import ListScreen, Screen, TextScreen
@@ -13,7 +13,7 @@ from .run import run_output
 class WifiScreen(ListScreen):
     title = "Wi-Fi Recon"
     breadcrumb = "Wi-Fi"
-    subtitle = "Live scan, target payloads, SCALPEL and the authorized Attack Lab."
+    subtitle = "Live scan, target payloads, SCALPEL, Attack Lab and Evil Portal."
 
     def on_enter(self) -> None:
         self._build()
@@ -25,6 +25,10 @@ class WifiScreen(ListScreen):
             cached = len(wifi.cached_networks())
         except Exception:
             cached = 0
+        portal_status, portal_detail = evilportal.readiness(sim=self.app.sim)
+        portal_summary = "captive portal + creds"
+        if portal_status == "degraded":
+            portal_summary = portal_detail
         items = [
             MenuItem("Live scan", "scan until you stop", status="available", icon="wifi",
                      meta={"active": True}),
@@ -37,6 +41,9 @@ class WifiScreen(ListScreen):
                      enabled=_attack_ready(self.app),
                      reason=_attack_reason(self.app), icon="ir",
                      meta={"active": True}),
+            MenuItem("Evil Portal", portal_summary,
+                     status=portal_status, enabled=portal_status != "unavailable",
+                     reason=portal_detail, icon="net", meta={"active": True}),
             MenuItem("Link diagnostics", "iw + NM", status="available", icon="net"),
             MenuItem("Interface details", "phy / link", status="available", icon="net"),
             MenuItem("Monitor capability", "report only", status="unverified", icon="shield"),
@@ -85,6 +92,9 @@ class WifiScreen(ListScreen):
         elif item.label == "Wi-Fi Attack Lab":
             from .attacklab import AttackLabScreen
             self.app.push(AttackLabScreen(self.app))
+        elif item.label == "Evil Portal":
+            from .evilportal import EvilPortalScreen
+            self.app.push(EvilPortalScreen(self.app))
         elif item.label == "Radio adapters":
             from .radio import RadioScreen
             self.app.push(RadioScreen(self.app))

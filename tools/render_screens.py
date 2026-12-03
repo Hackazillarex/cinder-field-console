@@ -94,6 +94,12 @@ def main(argv: list[str] | None = None) -> int:
         render("19-wifi-live-scan")
         app.pop()
 
+        from cinder.screens.evilportal import EvilPortalScreen
+        app.replace_root(HomeScreen(app))
+        app.push(EvilPortalScreen(app))
+        render("20-evil-portal")
+        app.pop()
+
         from cinder.screens.system_screen import UpdatesScreen
         app.push(UpdatesScreen(app))
         render("18-updates")

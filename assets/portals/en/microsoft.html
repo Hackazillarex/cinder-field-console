@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in to your account</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center;
+      justify-content: center; padding: 24px; background: #f2f2f2;
+      font-family: "Segoe UI", system-ui, Arial, sans-serif; color: #1b1b1b;
+    }
+    .card { width: 100%; max-width: 440px; padding: 44px 44px 32px; background: #fff; }
+    .mark { display: grid; grid-template-columns: 12px 12px; gap: 2px; margin-bottom: 22px; }
+    .mark i { width: 12px; height: 12px; display: block; }
+    .m1 { background: #f25022; } .m2 { background: #7fba00; }
+    .m3 { background: #00a4ef; } .m4 { background: #ffb900; }
+    h1 { font-size: 24px; font-weight: 600; margin: 0 0 10px; }
+    .sub { margin: 0 0 26px; font-size: 15px; color: #444; }
+    input {
+      width: 100%; padding: 10px 10px 11px; margin-bottom: 16px; font-size: 15px;
+      border: 0; border-bottom: 1px solid #666; background: #fff;
+    }
+    input:focus { outline: none; border-bottom: 2px solid #0067b8; margin-bottom: 15px; }
+    a { color: #0067b8; font-size: 14px; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .actions { display: flex; justify-content: flex-end; margin-top: 26px; }
+    button {
+      min-width: 108px; padding: 9px 22px; border: 0; background: #0067b8;
+      color: #fff; font-size: 15px; cursor: pointer;
+    }
+    button:hover { background: #005da6; }
+    .fine { margin-top: 34px; font-size: 12px; line-height: 1.5; color: #666; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="mark" aria-hidden="true"><i class="m1"></i><i class="m2"></i><i class="m3"></i><i class="m4"></i></div>
+    <h1>Sign in</h1>
+    <p class="sub">Use your Microsoft account</p>
+    <form action="/post" method="post" autocomplete="off">
+      <input name="email" type="text" placeholder="Email, phone, or Skype" aria-label="Email, phone, or Skype" required>
+      <input name="password" type="password" placeholder="Password" aria-label="Password" required>
+      <a href="#">Forgot password?</a>
+      <div class="actions"><button type="submit">Next</button></div>
+    </form>
+    <p class="fine">No account? <a href="#">Create one!</a><br>Terms of use &nbsp; Privacy &amp; cookies</p>
+  </main>
+</body>
+</html>

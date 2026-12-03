@@ -244,18 +244,20 @@ def _delete_iptables_redirect(log=None) -> None:
             log("removed rogue-AP iptables redirect")
 
 
-def _remove_ip(address: str = "10.0.0.1/24", log=None) -> None:
+def _remove_ip(addresses: tuple[str, ...] = ("10.0.0.1/24", "172.0.0.1/24",
+                                             "192.168.4.1/24"), log=None) -> None:
     rc, out, _ = run(["ip", "-o", "addr", "show"], timeout=6)
     if rc != 0:
         return
     for line in out.splitlines():
-        match = re.match(r"\d+:\s+(\S+)\s+inet\s+10\.0\.0\.1/24", line)
-        if not match:
-            continue
-        iface = match.group(1).split("@", 1)[0]
-        run(["ip", "addr", "del", "10.0.0.1/24", "dev", iface], timeout=6)
-        if log:
-            log(f"removed 10.0.0.1/24 from {iface}")
+        for address in addresses:
+            match = re.match(r"\d+:\s+(\S+)\s+inet\s+" + re.escape(address), line)
+            if not match:
+                continue
+            iface = match.group(1).split("@", 1)[0]
+            run(["ip", "addr", "del", address, "dev", iface], timeout=6)
+            if log:
+                log(f"removed {address} from {iface}")
 
 
 def _restore_monitor_interfaces(log=None) -> None:

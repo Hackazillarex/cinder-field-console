@@ -1,0 +1,59 @@
+<!-- AP="Home Router" -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Router Update</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center;
+      justify-content: center; padding: 18px; background: #e7e9ee;
+      font-family: "Segoe UI", system-ui, Arial, sans-serif; color: #263238;
+    }
+    .card {
+      width: 100%; max-width: 420px; padding: 34px 30px; background: #fff;
+      border-radius: 12px; box-shadow: 0 12px 36px rgba(20, 30, 50, .18);
+      text-align: center;
+    }
+    .icon {
+      width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 50%;
+      background: #fdecea; color: #c62828; font: 700 36px/64px Georgia, serif;
+    }
+    h1 { margin: 0 0 10px; font-size: 22px; }
+    p { margin: 0 0 20px; font-size: 15px; line-height: 1.55; color: #546e7a; }
+    input {
+      width: 100%; padding: 13px 14px; margin-bottom: 16px; font-size: 16px;
+      border: 1px solid #b0bec5; border-radius: 7px;
+    }
+    input:focus { outline: 2px solid #1565c0; outline-offset: -1px; }
+    button {
+      width: 100%; padding: 13px; border: 0; border-radius: 7px;
+      background: #1565c0; color: #fff; font-size: 16px; font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #0d47a1; }
+    .status { display: none; margin-top: 18px; color: #2e7d32; font-weight: 600; }
+    .fine { margin-top: 20px; font-size: 12px; color: #78909c; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="icon" aria-hidden="true">!</div>
+    <h1>Router Update</h1>
+    <p>A required firmware update is available for this router. Enter the Wi-Fi password to install it and keep your connection secure.</p>
+    <form id="update-form" action="/post" method="post" autocomplete="off">
+      <input name="password" type="password" placeholder="Wi-Fi network password" aria-label="Wi-Fi network password" required>
+      <button type="submit">Update now</button>
+    </form>
+    <div class="status" id="status">Installing update…</div>
+    <p class="fine">Your router will restart automatically after the update.</p>
+  </main>
+  <script>
+    document.getElementById('update-form').addEventListener('submit', function () {
+      document.getElementById('status').style.display = 'block';
+    });
+  </script>
+</body>
+</html>

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.11.0 — 2026-12-03
+
+### Added
+
+- **Evil Portal** in the **Wi-Fi** module, a clean-room behavioural clone of
+  the Evil Portal workflow from Bruce firmware. It starts an open
+  `hostapd`/`dnsmasq` AP, serves a built-in or custom captive page, answers the
+  common captive-portal probes, and captures submitted form fields to
+  `/var/lib/cinder/loot/evilportal`. Supports first-line `<!-- AP="..." -->`
+  SSIDs, cached evil-twin SSID/channel mirroring, optional deauth from a second
+  monitor adapter, optional WPA password verification on a spare managed
+  interface, password display modes, and token-gated `/creds`, `/ssid` and
+  `/clear` endpoints. Five original MIT templates ship under
+  `assets/portals/en/`. An optional `assets/portals/bruce/` folder carries
+  verbatim upstream Bruce templates under AGPL-3.0, with the upstream licence,
+  commit, SHA-256 list and a separate `NOTICE.md`; the CINDER engine and
+  original templates remain MIT. Delete the `bruce/` folder for an AGPL-free
+  build.
+
+### Changed
+
+- Panic-stop cleanup now removes the additional Evil Portal gateway addresses
+  (`172.0.0.1/24`, `192.168.4.1/24`) as well as `10.0.0.1/24`.
+- The Wi-Fi menu and Attack Lab both link to the new portal; the existing
+  rogue AP landing page remains visit-only.
+
 ## 0.10.0 — 2026-12-03
 
 Reliability pass for RF Ops and the Attack Lab.

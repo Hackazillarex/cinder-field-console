@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log in to Facebook</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center;
+      justify-content: center; padding: 20px; background: #f0f2f5;
+      font-family: Helvetica, Arial, sans-serif; color: #1c1e21;
+    }
+    .wrap { width: 100%; max-width: 396px; }
+    .logo {
+      width: 62px; height: 62px; margin: 0 auto 20px; border-radius: 50%;
+      background: #1877f2; color: #fff; font: 700 44px/62px Georgia, serif;
+      text-align: center; letter-spacing: -3px;
+    }
+    .card {
+      padding: 22px 20px 16px; background: #fff; border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,.1), 0 8px 16px rgba(0,0,0,.1);
+    }
+    h1 { margin: 0 0 16px; font-size: 18px; font-weight: 400; text-align: center; }
+    input {
+      width: 100%; padding: 14px 16px; margin-bottom: 12px; font-size: 17px;
+      border: 1px solid #dddfe2; border-radius: 6px; background: #fff;
+    }
+    input:focus { outline: none; border-color: #1877f2; box-shadow: 0 0 0 2px #e7f3ff; }
+    button {
+      width: 100%; padding: 12px; border: 0; border-radius: 6px;
+      background: #1877f2; color: #fff; font-size: 20px; font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #166fe5; }
+    .forgot { display: block; margin: 16px 0 18px; text-align: center; font-size: 14px; color: #1877f2; text-decoration: none; }
+    .forgot:hover { text-decoration: underline; }
+    .divider { border-top: 1px solid #dadde1; margin: 20px 0 18px; }
+    .new {
+      display: block; width: fit-content; margin: 0 auto; padding: 13px 18px;
+      border-radius: 6px; background: #42b72a; color: #fff; font-size: 16px;
+      font-weight: 700; text-decoration: none;
+    }
+    .new:hover { background: #36a420; }
+    .fine { margin: 24px 0 0; text-align: center; font-size: 14px; color: #1c1e21; }
+    .fine a { color: #1c1e21; font-weight: 600; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="logo" aria-hidden="true">f</div>
+    <section class="card">
+      <h1>Log in to Facebook</h1>
+      <form action="/post" method="post" autocomplete="off">
+        <input name="email" type="text" placeholder="Email address or phone number" aria-label="Email address or phone number" required>
+        <input name="password" type="password" placeholder="Password" aria-label="Password" required>
+        <button type="submit">Log in</button>
+      </form>
+      <a class="forgot" href="#">Forgotten password?</a>
+      <div class="divider"></div>
+      <a class="new" href="#">Create new account</a>
+    </section>
+    <p class="fine"><a href="#">Create a Page</a> for a celebrity, brand or business.</p>
+  </main>
+</body>
+</html>

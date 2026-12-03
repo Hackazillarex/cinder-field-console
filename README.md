@@ -164,7 +164,25 @@ target-specific deauth, PMKID and handshake capture, a rogue AP with a
 visit-only landing portal, Scapy beacon flood, and WPS scan/attack. Targets
 come from live Recon plus the cached scan list, including client counts. Every
 action is confirmed, rate limited and stored locally under
-`/var/lib/cinder/loot`. The rogue portal does not collect credentials.
+`/var/lib/cinder/loot`. The Attack Lab's rogue portal still does not collect
+credentials; use **Evil Portal** for that.
+
+**Wi-Fi → Evil Portal** is a clean-room, behaviour-compatible clone of the Evil
+Portal workflow from [Bruce firmware](https://github.com/pr3y/Bruce). The
+engine and the templates in `assets/portals/en/` are original and MIT-licensed.
+An optional `assets/portals/bruce/` folder also carries verbatim upstream Bruce
+templates under **AGPL-3.0** with their own `NOTICE.md` and `LICENSE`; delete
+that folder for an AGPL-free build. The portal starts an open `hostapd` AP plus
+`dnsmasq`, serves a built-in or custom captive page, answers the common
+captive-portal probe URLs, and captures submitted form fields to
+`/var/lib/cinder/loot/evilportal/<template>_creds.csv`. A first-line
+`<!-- AP="Name" -->` tag sets the default SSID. The screen can mirror a cached
+target SSID/channel, deauth the real BSSID from a second monitor adapter, and
+verify captured WPA passwords on a spare managed interface. Starting it needs
+the typed token `PORTAL`; a random per-run token gates the remote
+`/creds`, `/ssid` and `/clear` pages so clients on the captive network cannot
+read or clear the loot. Drop custom HTML into `/var/lib/cinder/portals/` or use
+the in-app custom path.
 
 **Wi-Fi → Radio adapters** shows USB/driver/monitor/AP/default roles and stores
 a preferred monitor adapter. The default-route interface is refused for
@@ -303,22 +321,33 @@ test, preview a transcript and manually send one. Run transcripts are saved to
 
 ## Safety policy
 
-CINDER is a diagnostic field console, not an attack platform. It does not
-implement credential theft, stealth persistence, unauthorized access, traffic
-exfiltration, jamming or automatic disruptive traffic. Active actions are
-limited to operator-confirmed probes inside the operator's configured scope.
+CINDER is a field console with diagnostic tools and explicitly scoped,
+authorized offensive-testing tools. It does not implement stealth
+persistence, automatic traffic exfiltration, jamming or unattended disruptive
+traffic. Active actions are operator-confirmed and, where a network target is
+selected, pass the configured scope check.
 
-SCALPEL is the sole deauthentication path: scoped to one selected BSSID,
-requiring a monitor-capable adapter and the typed `SCALPEL` confirmation in
-active mode, and intended only for networks you own or have written permission
-to test. BadUSB live injection requires the typed `BADUSB` confirmation and is
-intended only for systems you own or have written permission to test.
-Target-aware payloads inherit the same active, scope and dry-run rules. See
-[docs/payload-api.md](docs/payload-api.md).
+SCALPEL and the Wi-Fi Attack Lab cover scoped deauthentication, PMKID and
+handshake capture, WPS testing, and a visit-only rogue AP. They require a
+monitor-capable adapter and typed confirmations where applicable, and are
+intended only for networks you own or have written permission to test.
+BadUSB live injection requires the typed `BADUSB` confirmation and is intended
+only for systems you own or have written permission to test.
+
+**Evil Portal** intentionally captures submitted form fields. It requires a
+separate typed `PORTAL` confirmation, writes loot only under
+`/var/lib/cinder/loot`, gates the remote admin pages behind a random per-run
+token, and should be used only for authorized phishing-awareness or wireless
+security testing with written consent from the network owner and the people
+involved. Target-aware payloads inherit the same active, scope and dry-run
+rules. See [docs/payload-api.md](docs/payload-api.md).
 
 ## Licensing
 
 Application code is MIT licensed (see `LICENSE`). Bundled DejaVu Sans and
 DejaVu Sans Mono fonts are covered by the DejaVu licence in
-`assets/fonts/DejaVu-LICENSE.txt`. CardputerZero and M5Stack are trademarks of
-their owners; CINDER is not affiliated with them or with Hak5.
+`assets/fonts/DejaVu-LICENSE.txt`. The optional portal templates in
+`assets/portals/bruce/` are verbatim AGPL-3.0 work from Bruce firmware and keep
+their own `LICENSE` and `NOTICE.md`; they are not relicensed as MIT. Delete
+that folder for an AGPL-free distribution. CardputerZero and M5Stack are
+trademarks of their owners; CINDER is not affiliated with them or with Hak5.

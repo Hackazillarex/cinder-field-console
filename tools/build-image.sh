@@ -119,6 +119,11 @@ mount /dev/sda2 /
 stat /opt/cinder/cinder/__main__.py
 stat /opt/cinder/payloads/payload-selftest/manifest.json
 stat /opt/cinder/assets/fonts/DejaVuSansMono.ttf
+stat /opt/cinder/assets/portals/en/google.html
+stat /opt/cinder/assets/portals/README.md
+stat /opt/cinder/assets/portals/bruce/en/google.html
+stat /opt/cinder/assets/portals/bruce/NOTICE.md
+stat /opt/cinder/assets/portals/bruce/LICENSE
 stat /etc/systemd/system/cinder.service
 stat /etc/systemd/system/cinder-zerodesk-install.service
 stat /etc/systemd/system/cinder-clean.service

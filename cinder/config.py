@@ -70,7 +70,10 @@ class Paths:
         loot = self.data / "loot" / "handshakes"
         ducky = self.data / "loot" / "ducky"
         scripts = self.data / "badusb" / "scripts"
-        for path in (self.data, self.payloads_user, self.logs, self.cache, loot, ducky, scripts):
+        portals = self.data / "portals"
+        portal_templates = self.data / "loot" / "evilportal" / "templates"
+        for path in (self.data, self.payloads_user, self.logs, self.cache, loot, ducky,
+                     scripts, portals, portal_templates):
             path.mkdir(parents=True, exist_ok=True)
 
 

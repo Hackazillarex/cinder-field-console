@@ -199,7 +199,7 @@ Environment for the recorded host run:
 
 | Item | Value |
 |---|---|
-| Date | 2026-12-01 |
+| Date | 2026-12-03 |
 | Host | x86_64 Linux workstation |
 | Python | 3.13.5 |
 | pytest | 9.2.0 |
@@ -207,7 +207,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **180 passed, 0 failed**.
+Result: **185 passed, 0 failed**.
 
 Static check:
 
@@ -216,7 +216,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 180 tests cover
+### What the 185 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -231,6 +231,7 @@ Static check:
 | `tests/test_tracker.py` | 4 | btmon advertisement parsing, Find My/Tile/SmartTag classification, sighting history/following, tracker screens |
 | `tests/test_rfsurvey.py` | 4 | sample sources, GPS heatmap, CSV/GeoJSON export, channel counts, survey screens |
 | `tests/test_attacklab.py` | 5 | channel mapping, tool gates, invalid-target rejection, live-Recon target merge, attack screens and Wi-Fi-module routing |
+| `tests/test_evilportal.py` | 5 | AP-tag parsing, SSID/password modes, template discovery (including the AGPL Bruce source label and CSV prefix) and custom paths, options round trip, CSV capture, token-gated admin/CSV endpoints, captive-probe redirect, screen construction and start gating |
 | `tests/test_radio.py` | 3 | monitor/BLE leases, busy exclusion, adapter status lines |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
 | `tests/test_recon.py` | 8 | Radiotap/802.11 parsing, AP/client/probe tables, cached AP mode, channel plans, JSON export, recon screens and graph |
@@ -275,7 +276,7 @@ on the device, at 3× scale (960×510):
 /tmp/cinder-venv/bin/python tools/render_screens.py
 ```
 
-The output is 19 PNGs in `docs/screenshots/`:
+The output is 20 PNGs in `docs/screenshots/`:
 
 | File | Screen |
 |---|---|
@@ -298,6 +299,7 @@ The output is 19 PNGs in `docs/screenshots/`:
 | `17-active-confirm.png` | Active-action confirmation |
 | `18-updates.png` | Update policy and image marker |
 | `19-wifi-live-scan.png` | Continuous Wi-Fi live scan |
+| `20-evil-portal.png` | Evil Portal settings and start screen |
 
 Screenshots are rendered from simulator fixtures. They show layout; the
 physical dashboard was confirmed separately.
@@ -338,6 +340,9 @@ What the builder verifies with a read-only `guestfish` mount:
 - `/opt/cinder` exists and contains the application, payloads, docs and tools;
 - `/opt/cinder/cinder/__main__.py` and the built-in self-test manifest exist;
 - `/opt/cinder/assets/fonts/DejaVuSansMono.ttf` exists (the panel font);
+- `/opt/cinder/assets/portals/en/google.html` and the portal README exist;
+- the optional AGPL `assets/portals/bruce/` set, its `NOTICE.md` and `LICENSE`
+  exist;
 - `/etc/systemd/system/cinder.service` exists;
 - `/var/lib/cinder` and `/var/log/cinder` exist;
 - `cinder.service` is linked into `multi-user.target.wants`;

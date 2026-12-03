@@ -243,6 +243,8 @@ class App:
             return
         if "type monitor" in out:
             self.rf_state = "RF MON"
+        elif "type AP" in out:
+            self.rf_state = "RF AP"
         elif "type managed" in out:
             self.rf_state = "RF STA"
         else:
