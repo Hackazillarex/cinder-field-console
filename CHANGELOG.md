@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.41 — 2026-12-03
+
+RaspyJack framebuffer fix.
+
+### Fixed
+
+- RaspyJack launched from ZeroDesk Apps dropped ZeroDesk's `LD_PRELOAD` and
+  `ZD_VFB` when its launcher called `sudo`, so two RaspyJack windows drew
+  directly on `/dev/fb0` over CINDER and made the screen blink between the two.
+- CINDER now patches the RaspyJack launcher to pass the virtual framebuffer,
+  keyboard and pointer variables through `sudo`. **Store → Stop app screen
+  flicker** kills any stray RaspyJack window; the RaspyJack device/WebUI/Caddy
+  services are left running.
+- Verified `/dev/fb0` is held only by CINDER after closing the app windows.
+
 ## 0.6.40 — 2026-12-03
 
 Store install lock handling.

@@ -198,6 +198,52 @@ def ensure_permissions() -> tuple[bool, str]:
     return True, "cache permissions repaired" if changed else "cache permissions ok"
 
 
+RASPYJACK_SCRIPT = Path("/usr/share/APPLaunch/apps/raspyjack/run-raspyjack.sh")
+
+
+def ensure_raspyjack_vfb() -> tuple[bool, str]:
+    """Keep RaspyJack in ZeroDesk's virtual framebuffer when launched there.
+
+    The upstream launcher calls sudo, which drops ZeroDesk's LD_PRELOAD and
+    ZD_VFB variables; the app then draws directly on /dev/fb0 over CINDER.
+    """
+    if not RASPYJACK_SCRIPT.exists():
+        return True, "RaspyJack not installed"
+    text = RASPYJACK_SCRIPT.read_text(encoding="utf-8")
+    if "sudo env LD_PRELOAD=" in text:
+        return True, "RaspyJack launcher already fixed"
+    old = '''  exec sudo RJ_GPIO_BACKEND="$RJ_GPIO_BACKEND" PYTHONUNBUFFERED=1 \\
+       PYTHONPATH="$APP_DIR" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \\
+       PULSE_SERVER="$PULSE_SERVER" SDL_AUDIODRIVER="$SDL_AUDIODRIVER" \\
+       python3 "$APP_DIR/raspyjack.py"'''
+    new = '''  exec sudo env LD_PRELOAD="${LD_PRELOAD:-}" ZD_VFB="${ZD_VFB:-}" \\
+       ZD_VKBD="${ZD_VKBD:-}" LV_LINUX_MOUSE_DEVICE="${LV_LINUX_MOUSE_DEVICE:-}" \\
+       ZD_W="${ZD_W:-}" ZD_H="${ZD_H:-}" ZD_STRIDE="${ZD_STRIDE:-}" \\
+       RJ_GPIO_BACKEND="$RJ_GPIO_BACKEND" PYTHONUNBUFFERED=1 \\
+       PYTHONPATH="$APP_DIR" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \\
+       PULSE_SERVER="$PULSE_SERVER" SDL_AUDIODRIVER="$SDL_AUDIODRIVER" \\
+       python3 "$APP_DIR/raspyjack.py"'''
+    if old not in text:
+        return False, "RaspyJack launcher pattern changed"
+    RASPYJACK_SCRIPT.write_text(text.replace(old, new), encoding="utf-8")
+    return True, "RaspyJack launcher patched for ZeroDesk"
+
+
+def raspyjack_window_active() -> bool:
+    rc, _, _ = run(["pgrep", "-f", "/usr/share/APPLaunch/apps/raspyjack/raspyjack.py"],
+                   timeout=3)
+    return rc == 0
+
+
+def stop_raspyjack_windows() -> tuple[bool, str]:
+    if not raspyjack_window_active():
+        return True, "no RaspyJack window running"
+    run(["pkill", "-f", "/usr/share/APPLaunch/apps/raspyjack/raspyjack.py"],
+        timeout=5)
+    run(["pkill", "-f", "run-raspyjack.sh"], timeout=5)
+    return True, "RaspyJack window stopped"
+
+
 def background_install_active() -> bool:
     rc, out, _ = run(["systemctl", "is-active", "raspyjack-provision.service"],
                      timeout=5)

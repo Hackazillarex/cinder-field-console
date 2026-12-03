@@ -95,6 +95,7 @@ class StoreScreen(ListScreen):
     def on_enter(self) -> None:
         if not self.app.sim:
             zerodesk.ensure_permissions()
+            zerodesk.ensure_raspyjack_vfb()
         self._build()
 
     def _build(self) -> None:
@@ -118,6 +119,9 @@ class StoreScreen(ListScreen):
             MenuItem("Background installs",
                      "stop provisioning" if zerodesk.background_install_active()
                      else "idle", status="available", icon="power"),
+            MenuItem("Stop app screen flicker",
+                     "RaspyJack window running" if zerodesk.raspyjack_window_active()
+                     else "clear", status="available", icon="shield"),
             MenuItem("ZeroDesk service", "active" if active else "stopped",
                      status="available" if installed else "unavailable", icon="power"),
             MenuItem("How installs work", "browser + apt", status="available",
@@ -165,6 +169,10 @@ class StoreScreen(ListScreen):
                 "Run dpkg --configure -a and apt-get -f install? This waits for "
                 "any background install to finish first.", "Repair", self._repair,
                 danger=True)
+        elif item.label == "Stop app screen flicker":
+            ok, message = zerodesk.stop_raspyjack_windows()
+            self.app.toast(message)
+            self.refresh()
         elif item.label == "Background installs":
             if zerodesk.background_install_active():
                 self.app.confirm(
