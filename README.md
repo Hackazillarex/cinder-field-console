@@ -45,7 +45,8 @@ WiFi Pineapple Pager or with any prior DarkCard build.
   **Launch on device** for native apps (CINDER pauses while the app owns the
   panel) and an Open in ZeroDesk action. **Store** module: Store address,
   one-time sign-in QR, installed apps, cache-permission repair and ZeroDesk
-  service state. A **Planes** tile opens Planes Overhead directly.
+  service state. A **Planes** tile opens Planes Overhead directly; CINDER
+  pauses its own drawing while the native app owns `/dev/fb0`.
 - Ported Pager tools: **GITGREP**, **PHONEPHREAK**, **IoTJACK Recon**,
   **MIRRORCAST**, the token-gated **PWRLVL9000** web console, **FTKRACK** and
   **SHARD** (both need a monitor adapter), with loot kept in the payload's

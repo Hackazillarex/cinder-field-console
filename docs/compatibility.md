@@ -47,6 +47,7 @@ hardware evidence behind each **VERIFIED** row is in
 | ZeroDesk | `zerodesk-cp0` service | VERIFIED | Installed 0.4.3 on the device, serves HTTP on ports 80 and 8686, and CINDER reports/controls the unit |
 | ZeroDesk Store install | browser Store → apt/dpkg | VERIFIED | Cache ownership repaired; installed the `2048` Store package end to end on the device |
 | Apps / Store modules | `.desktop` inventory + ZeroDesk URLs | VERIFIED | Installed launcher apps parsed on the device; Store address/QR/permission actions wired |
+| Planes Overhead | static APPLaunch app + adsb.lol | VERIFIED | Installed 0.1.1; CINDER hands `/dev/fb0` to it and resumes on exit; live feed reachable |
 | IR receive | `mode2 -H default` + RX `/dev/lirc*` | VERIFIED | RX is `/dev/lirc1`; 746 raw pulse/space lines captured from a remote |
 | IR send | `irsend` + lircd remotes | UNAVAILABLE | `/dev/lirc0` is the transmitter; lircd inactive and no remotes loaded |
 | USB inventory | `lsusb`, `lsblk` | VERIFIED | Root hub, Genesys hub and USB Ethernet adapter enumerated |
