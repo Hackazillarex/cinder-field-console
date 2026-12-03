@@ -1,7 +1,8 @@
-"""Virtual Cardputer web UI: key mapping, frame mirror, HTTP and settings."""
+"""Virtual Cardputer web UI: key mapping, mirror, password auth and settings."""
 
 from __future__ import annotations
 
+import http.cookiejar
 import json
 import urllib.error
 import urllib.request
@@ -9,7 +10,13 @@ import urllib.request
 import pytest
 from PIL import Image
 
-from cinder.webui import FrameMirror, VirtualWebUI, parse_key
+from cinder.webui import (
+    FrameMirror,
+    VirtualWebUI,
+    hash_password,
+    parse_key,
+    verify_password,
+)
 
 
 def test_parse_key_letters_and_modifiers():
@@ -69,17 +76,38 @@ def test_frame_mirror_encodes_and_caches():
     assert second != first
 
 
-def _post(base: str, path: str, payload: dict, token: str = "tok"):
+def test_password_hash_and_default():
+    stored = hash_password("hunter2")
+    assert stored.startswith("pbkdf2_sha256$")
+    assert verify_password("hunter2", stored)
+    assert not verify_password("wrong", stored)
+    assert verify_password("admin", "")
+    assert not verify_password("hunter2", "")
+    assert not verify_password("admin", "not-a-hash")
+
+
+def _opener():
+    jar = http.cookiejar.CookieJar()
+    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+
+def _post_json(opener, base: str, path: str, payload: dict):
     request = urllib.request.Request(
-        base + path + "?token=" + token,
+        base + path,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    return urllib.request.urlopen(request, timeout=5)
+    return opener.open(request, timeout=5)
 
 
-def test_webui_http_token_frame_and_keys(tmp_path):
+def _login(base: str, password: str = "admin"):
+    opener = _opener()
+    with _post_json(opener, base, "/api/login", {"password": password}) as reply:
+        return opener, json.loads(reply.read())
+
+
+def test_webui_login_frame_and_keys(tmp_path):
     from cinder.app import App
 
     app = App(sim=True, data_dir=tmp_path / "data")
@@ -87,51 +115,130 @@ def test_webui_http_token_frame_and_keys(tmp_path):
     try:
         app.push_initial()
         app.draw()
-        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1", token="tok")
+        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1")
         ui.start()
         assert ui.running and ui.port > 0
         app.draw()
         base = f"http://127.0.0.1:{ui.port}"
 
-        with urllib.request.urlopen(base + "/api/status?token=tok", timeout=5) as reply:
+        with urllib.request.urlopen(base + "/", timeout=5) as reply:
+            page = reply.read().decode("utf-8")
+        assert "VIRTUAL CARDPUTER" in page
+        assert "Cinder sign in" in page
+        assert "Default password: admin" in page
+        assert "__PASSWORD_HINT__" not in page
+
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            urllib.request.urlopen(base + "/api/status", timeout=5)
+        assert excinfo.value.code == 401
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            urllib.request.urlopen(base + "/frame.png", timeout=5)
+        assert excinfo.value.code == 401
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            _login(base, "wrong")
+        assert excinfo.value.code == 401
+
+        opener, login = _login(base)
+        assert login["ok"] and login["password_default"] is True
+
+        with opener.open(base + "/api/status", timeout=5) as reply:
             status = json.loads(reply.read())
         assert status["ok"]
         assert status["width"] == 320 and status["height"] == 170
         assert status["screen"] >= 1
         assert status["screen_title"]
+        assert status["password_default"] is True
 
-        with urllib.request.urlopen(base + "/frame.png?token=tok", timeout=5) as reply:
+        with opener.open(base + "/frame.png", timeout=5) as reply:
             frame = reply.read()
         assert frame.startswith(b"\x89PNG")
 
-        with urllib.request.urlopen(base + "/?token=tok", timeout=5) as reply:
-            page = reply.read().decode("utf-8")
-        assert "VIRTUAL CARDPUTER" in page
-        assert "__TOKEN_JSON__" not in page
-        assert '"tok"' in page
-
-        with pytest.raises(urllib.error.HTTPError) as excinfo:
-            urllib.request.urlopen(base + "/api/status?token=nope", timeout=5)
-        assert excinfo.value.code == 401
-        with pytest.raises(urllib.error.HTTPError) as excinfo:
-            urllib.request.urlopen(base + "/frame.png", timeout=5)
-        assert excinfo.value.code == 401
-
-        with _post(base, "/api/key", {"key": "down", "mods": []}) as reply:
+        with _post_json(opener, base, "/api/key", {"key": "down", "mods": []}) as reply:
             assert json.loads(reply.read())["ok"]
-        with _post(base, "/api/key", {"key": "A", "mods": ["shift"]}) as reply:
+        with _post_json(opener, base, "/api/key", {"key": "A", "mods": ["shift"]}) as reply:
             assert json.loads(reply.read())["ok"]
         events = app.input.poll(0)
         assert [event.key for event in events] == ["down", "a"]
         assert events[1].ch == "A" and events[1].shift
 
         with pytest.raises(urllib.error.HTTPError) as excinfo:
-            _post(base, "/api/key", {"key": "q", "mods": ["ctrl"]})
+            _post_json(opener, base, "/api/key", {"key": "q", "mods": ["ctrl"]})
         assert excinfo.value.code == 400
         with pytest.raises(urllib.error.HTTPError) as excinfo:
-            _post(base, "/api/key", {"key": "bogus"})
+            _post_json(opener, base, "/api/key", {"key": "bogus"})
         assert excinfo.value.code == 400
         assert app.input.poll(0) == []
+
+        with opener.open(
+            urllib.request.Request(base + "/api/logout", data=b"{}",
+                                   method="POST",
+                                   headers={"Content-Type": "application/json"}),
+            timeout=5,
+        ) as reply:
+            assert json.loads(reply.read())["ok"]
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            opener.open(base + "/api/status", timeout=5)
+        assert excinfo.value.code == 401
+    finally:
+        if ui is not None:
+            ui.stop()
+        app.shutdown()
+
+
+def test_webui_custom_password(tmp_path):
+    from cinder.app import App
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    app.settings.webui_password_hash = hash_password("hunter2")
+    ui = None
+    try:
+        app.push_initial()
+        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1")
+        ui.start()
+        base = f"http://127.0.0.1:{ui.port}"
+
+        with urllib.request.urlopen(base + "/", timeout=5) as reply:
+            page = reply.read().decode("utf-8")
+        assert "Use the password set on the card." in page
+        assert "Default password: admin" not in page
+
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            _login(base, "admin")
+        assert excinfo.value.code == 401
+
+        opener, login = _login(base, "hunter2")
+        assert login["ok"] and login["password_default"] is False
+        with opener.open(base + "/api/status", timeout=5) as reply:
+            status = json.loads(reply.read())
+        assert status["password_default"] is False
+    finally:
+        if ui is not None:
+            ui.stop()
+        app.shutdown()
+
+
+def test_webui_login_rate_limit(tmp_path):
+    from cinder.app import App
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    ui = None
+    try:
+        app.push_initial()
+        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1")
+        ui.start()
+        base = f"http://127.0.0.1:{ui.port}"
+        codes = []
+        for _ in range(8):
+            try:
+                _login(base, "wrong")
+                codes.append(200)
+            except urllib.error.HTTPError as exc:
+                codes.append(exc.code)
+        assert codes[:7] == [401] * 7
+        assert codes[7] == 429
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            _login(base, "admin")
+        assert excinfo.value.code == 429
     finally:
         if ui is not None:
             ui.stop()
@@ -149,6 +256,7 @@ def test_app_webui_lifecycle_and_settings_entry(tmp_path):
         assert app.webui is ui and ui.running
         assert ui.primary_url.startswith("http://")
         assert ui.mirror.version >= 0
+        assert ui.password_is_default
 
         screen = SettingsScreen(app)
         app.push(screen)
@@ -158,7 +266,16 @@ def test_app_webui_lifecycle_and_settings_entry(tmp_path):
         assert "Web UI address" in labels
         assert "Web UI port" in labels
         assert "Web UI autostart" in labels
+        assert "Web UI password" in labels
         app.draw()
+
+        screen._set_webui_password("hunter2")
+        assert app.settings.webui_password_hash
+        assert verify_password("hunter2", app.settings.webui_password_hash)
+        assert not ui.password_is_default
+        screen._set_webui_password("default")
+        assert app.settings.webui_password_hash == ""
+        assert ui.password_is_default
 
         app.stop_webui()
         assert app.webui is None and not ui.running
@@ -173,16 +290,22 @@ def test_webui_panic_and_unknown_route(tmp_path):
     ui = None
     try:
         app.push_initial()
-        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1", token="tok")
+        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1")
         ui.start()
         base = f"http://127.0.0.1:{ui.port}"
-        with _post(base, "/api/panic", {}) as reply:
+
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            _post_json(_opener(), base, "/api/panic", {})
+        assert excinfo.value.code == 401
+
+        opener, _ = _login(base)
+        with _post_json(opener, base, "/api/panic", {}) as reply:
             assert json.loads(reply.read())["action"] == "panic"
         events = app.input.poll(0)
         assert len(events) == 1
         assert events[0].key == "x" and events[0].ctrl
         with pytest.raises(urllib.error.HTTPError) as excinfo:
-            urllib.request.urlopen(base + "/nope?token=tok", timeout=5)
+            opener.open(base + "/nope", timeout=5)
         assert excinfo.value.code == 404
     finally:
         if ui is not None:
@@ -202,22 +325,23 @@ def test_local_address_filters_loopback_and_link_local():
     assert found == ["10.0.0.5"]
 
 
-def test_tokenless_page_still_shows_the_cardputer(tmp_path):
+def test_public_page_shows_password_prompt(tmp_path):
     from cinder.app import App
 
     app = App(sim=True, data_dir=tmp_path / "data")
     ui = None
     try:
         app.push_initial()
-        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1", token="tok")
+        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1")
         ui.start()
         base = f"http://127.0.0.1:{ui.port}"
         with urllib.request.urlopen(base + "/", timeout=5) as reply:
             page = reply.read().decode("utf-8")
             assert reply.status == 200
         assert "VIRTUAL CARDPUTER" in page
-        assert 'let TOKEN = "";' in page
-        assert "Cinder access token" in page
+        assert "Cinder sign in" in page
+        assert "passwordInput" in page
+        assert "access token" not in page.lower()
     finally:
         if ui is not None:
             ui.stop()
@@ -237,8 +361,7 @@ def test_webui_falls_back_when_the_requested_port_is_busy(tmp_path):
     ui = None
     try:
         app.push_initial()
-        ui = VirtualWebUI(app.paths, app, port=blocked, host="127.0.0.1",
-                          token="tok")
+        ui = VirtualWebUI(app.paths, app, port=blocked, host="127.0.0.1")
         ui.start()
         assert ui.port != blocked
         assert ui.fallback_from == blocked
@@ -247,6 +370,7 @@ def test_webui_falls_back_when_the_requested_port_is_busy(tmp_path):
         assert status["mirror_attached"] is True
         assert status["addresses"] == ["127.0.0.1"]
         assert status["lan_ready"] is False
+        assert status["password_default"] is True
     finally:
         if ui is not None:
             ui.stop()

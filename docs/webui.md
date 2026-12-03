@@ -14,10 +14,10 @@ button in the browser acts on the device session. Nothing is launched twice.
 
 On the device:
 
-1. Open **Settings → Virtual web UI**.
-2. Select **Virtual web UI** to start it.
-3. Select **Web UI address** to show the exact URL and token.
-4. Open that URL on a phone or laptop on the same network.
+1. Open **Settings → Virtual Web UI**.
+2. Select **Virtual Web UI** to start it.
+3. Select **Web UI address** to show the URL and password status.
+4. Open that URL on a phone or laptop on the same network and sign in.
 
 From a checkout or a headless simulator:
 
@@ -29,17 +29,23 @@ python3 -m cinder --webui --webui-port 8081
 The CLI prints the URL:
 
 ```text
-CINDER virtual web UI: http://192.168.1.50:8081/?token=...
+CINDER virtual web UI: http://192.168.1.50:8081/
 ```
 
 Settings:
 
 | Setting | Meaning |
 |---|---|
-| **Virtual web UI** | Starts or stops the service for this session. |
-| **Web UI address** | Shows the URL, token and status. |
+| **Virtual Web UI** | Starts or stops the service for this session. |
+| **Web UI address** | Shows the URL, password status, frame health and warnings. |
 | **Web UI port** | Preferred TCP port (1024–65535). The service falls back to the next three ports if it is busy. |
 | **Web UI autostart** | Starts the service when Cinder boots. |
+| **Web UI password** | Sets a custom password. **`default`** resets it to `admin`. |
+
+The first sign-in uses the default password **`admin`**. Change it under
+**Settings → Web UI password**. Passwords are stored as a PBKDF2-SHA256 hash,
+not plaintext. Setting a new password signs out every existing browser
+session.
 
 The default port is `8081`. The separate DarkCard package runs
 `darkcard-web.service` on `8080`, so Cinder deliberately uses the next port;
@@ -48,23 +54,24 @@ and the Settings screen shows the actual port.
 
 ## Security model
 
-The service binds `0.0.0.0` so a phone can reach it. Every route except the
-favicon requires a random per-run token:
+The service binds `0.0.0.0` so a phone can reach it. The page and
+`/api/login` are public; every other route requires a signed-in session:
 
 ```text
-http://<device-ip>:8081/?token=<token>
+http://<device-ip>:8081/
 ```
 
-The token is generated with `secrets.token_urlsafe` when the service starts and
-is printed in the Cinder job log. It is required for:
+Sign-in creates an `HttpOnly`, `SameSite=Strict` session cookie valid for 12
+hours. The cookie is stored in memory, so restarting Cinder signs everyone out.
+Eight failed logins from one address in 60 seconds lock that address out for
+30 seconds.
 
-- `/` — the virtual Cardputer page
-- `/frame.png` — the live screen
-- `/api/status` — status JSON
-- `/api/key` — key injection
-- `/api/panic` — stop all jobs and release the radio
+The default password is **`admin`**. **Change it** under
+**Settings → Web UI password**. A custom password is stored as a salted
+PBKDF2-SHA256 hash; the URL does not contain the password. If the password
+is changed, all existing sessions are invalidated.
 
-**The token is equivalent to physical access.** Anyone with the URL can press
+**The password is equivalent to physical access.** Anyone signed in can press
 keys, including confirmation dialogs for active radio actions. Use it only on
 a trusted network. The page sets `Referrer-Policy: no-referrer`, a restrictive
 Content-Security-Policy and `Cache-Control: no-store`.
@@ -74,9 +81,9 @@ the Cinder console. Stop the service from Settings or stop Cinder on the
 device. The **Panic stop** button sends `Ctrl+X`, which is the same panic stop
 as the physical keyboard.
 
-The page is served over plain HTTP, so the token is not encrypted in transit.
-Put it behind an SSH tunnel or a TLS reverse proxy if the network is not
-trusted.
+The page is served over plain HTTP, so the password is not encrypted in
+transit. Put it behind an SSH tunnel or a TLS reverse proxy if the network is
+not trusted. Do not reuse a sensitive password here.
 
 ## Keypad
 
@@ -118,14 +125,17 @@ behaviour as the physical panel.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/` | Virtual Cardputer page |
-| GET | `/frame.png` | Latest screen as PNG |
+| GET | `/` | Virtual Cardputer page (public shell) |
+| POST | `/api/login` | `{"password": "..."}`; sets the session cookie |
+| POST | `/api/logout` | Clears the current session |
+| GET | `/frame.png` | Latest screen as PNG (session required) |
 | GET | `/api/status` | Version, port, screen sequence, title, frame age, uptime |
 | POST | `/api/key` | `{"key": "enter", "mods": ["shift"]}` |
 | POST | `/api/panic` | `Ctrl+X` panic stop |
 
 POST bodies are limited to 4 KiB. Unknown keys, unknown modifiers and
-`Ctrl+Q` return HTTP 400. A missing or wrong token returns HTTP 401.
+`Ctrl+Q` return HTTP 400. A missing or expired session returns HTTP 401; a
+locked-out login address returns HTTP 429.
 
 ## Port conflicts
 
@@ -161,9 +171,9 @@ back. The screen overlay reports `waiting for the first Cinder frame` or
 to `8081`. Open the exact URL from **Settings → Web UI address**; the Cinder
 page header says **CINDER // VIRTUAL CARDPUTER**.
 
-**The page says token required.** Open the exact URL from **Settings → Web UI
-address**. The token changes every time the service starts. A bare URL also
-shows the Cardputer shell with a token prompt; paste the token there.
+**The page asks for a password.** The default is **`admin`**. Change it under
+**Settings → Web UI password**. A bare URL also shows the Cardputer shell with
+the password prompt.
 
 **Connection refused.** Confirm the service shows `on` in Settings and that the
 phone is on the same network. Check the port with:
@@ -173,8 +183,8 @@ ss -ltnp | grep -E "8080|8081"
 ```
 
 **The screen does not move.** The device may be showing a native full-screen
-app, or the service was restarted and the browser still has the old token.
-Reload the page.
+app, or Cinder was restarted and signed everyone out. Sign in again and reload
+the page.
 
 **The URL shows `127.0.0.1`.** The host has no non-loopback IPv4 address;
 connect from the device itself or use a reachable interface address manually.
@@ -182,7 +192,8 @@ connect from the device itself or use a reachable interface address manually.
 ## Tests
 
 `tests/test_webui.py` covers key parsing and modifiers, PNG frame encoding and
-caching, token-gated status/frame routes, key injection into `InputManager`,
-the panic endpoint, unknown routes, the Settings screen entry, the public
-token-prompt shell, LAN-address filtering and busy-port fallback. The live page
-is also checked with a headless browser during release verification.
+caching, password hashing/defaults, login/logout and session-gated routes, key
+injection into `InputManager`, the panic endpoint, login rate limiting,
+unknown routes, the Settings password entry, the public sign-in shell,
+LAN-address filtering and busy-port fallback. The live page is also checked
+with a headless browser during release verification.

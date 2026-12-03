@@ -39,11 +39,15 @@ class SettingsScreen(ListScreen):
                      status="available" if ui is not None else "degraded",
                      icon="net", meta={"active": ui is not None}),
             MenuItem("Web UI address",
-                     ui.primary_url.split("/?token=")[0] if ui is not None
-                     else "not running", status="available", icon="net"),
+                     ui.primary_url if ui is not None else "not running",
+                     status="available", icon="net"),
             MenuItem("Web UI port", str(s.webui_port), status="available", icon="settings"),
             MenuItem("Web UI autostart", _onoff(s.webui_autostart),
                      status="available", icon="power"),
+            MenuItem("Web UI password",
+                     "default (admin)" if not s.webui_password_hash else "set",
+                     status="available" if s.webui_password_hash else "degraded",
+                     icon="shield"),
             MenuItem("Update URL", s.update_url or "not set", status="available", icon="net"),
             MenuItem("Scope enforcement", _onoff(s.scope_enabled), status="available", icon="shield"),
             MenuItem("Scope allowlist", f"{len(s.scope_allow)} entries", status="available", icon="shield"),
@@ -91,6 +95,11 @@ class SettingsScreen(ListScreen):
             s.webui_autostart = not s.webui_autostart
             self._persist()
             self.app.toast("web UI autostart " + _onoff(s.webui_autostart))
+        elif item.label == "Web UI password":
+            self.app.prompt(
+                "Web UI password",
+                "New password (min 4; 'default' resets to admin)",
+                "", self._set_webui_password, secret=True, max_len=64)
         elif item.label == "Update URL":
             self.app.prompt("Update URL", "HTTPS base URL of the release feed",
                             s.update_url, self._set_update_url, max_len=200)
@@ -138,18 +147,27 @@ class SettingsScreen(ListScreen):
 
     def _webui_info(self) -> None:
         ui = getattr(self.app, "webui", None)
+        default_pw = not self.app.settings.webui_password_hash
+        password_line = "default (admin)" if default_pw else "set"
         if ui is None:
             lines = [
                 "# Virtual web UI",
                 "status   stopped",
-                "",
-                "Select 'Virtual web UI' to start it.",
                 f"port     {self.app.settings.webui_port}",
+                f"password {password_line}",
+                "",
+                "Select 'Virtual Web UI' to start it.",
+            ]
+            if default_pw:
+                lines.append("!default password is admin; change it")
+            lines += [
                 "",
                 "The page mirrors this screen and sends",
                 "keys into this same session. It is",
                 "reachable from a phone or laptop on the",
                 "same network using the printed URL.",
+                "",
+                "Sign in with the web UI password.",
             ]
         else:
             age = ui.mirror.age()
@@ -160,6 +178,7 @@ class SettingsScreen(ListScreen):
                 f"frame    {ui.mirror.version} ({age:.1f}s ago)",
                 f"mirror   {'attached' if ui.mirror_attached else 'NOT ATTACHED'}",
                 f"keys     {ui.keys_sent} sent",
+                f"password {password_line}",
             ]
             if ui.fallback_from:
                 lines.append(
@@ -174,6 +193,8 @@ class SettingsScreen(ListScreen):
                 lines.append("!no frame yet; Cinder has not drawn")
             elif age > 3:
                 lines.append("!frame stalled; a native app may own fb0")
+            if default_pw:
+                lines.append("!default password is admin; change it")
             lines += [
                 "",
                 "# open this exact URL",
@@ -181,23 +202,45 @@ class SettingsScreen(ListScreen):
             lines += list(ui.urls)
             lines += [
                 "",
-                f"token    {ui.token}",
-                "",
                 "The page header must say",
                 "CINDER // VIRTUAL CARDPUTER.",
                 "If it says DARKCARD or shows",
                 "RaspyJack, you opened the old",
                 "port 8080 service instead.",
                 "",
-                "The token is required for the screen,",
-                "keys and the panic endpoint. Anyone",
-                "with the URL can press keys, including",
-                "confirmation dialogs, so keep it private.",
+                "The password is required for the",
+                "screen, keys and panic endpoint.",
+                "Anyone signed in can press keys,",
+                "including confirmation dialogs,",
+                "so keep the password private.",
                 "",
                 "Ctrl+Q cannot quit Cinder from the web.",
             ]
         self.app.push(TextScreen(self.app, "Web UI address", lines,
                                  "Settings / Web UI"))
+
+    def _set_webui_password(self, text: str) -> None:
+        value = text.strip()
+        if not value:
+            self.app.toast("password unchanged")
+            return
+        if value.lower() == "default":
+            self.app.settings.webui_password_hash = ""
+            self._persist()
+            if getattr(self.app, "webui", None) is not None:
+                self.app.webui.clear_sessions()
+            self.app.toast("web UI password reset to admin")
+            return
+        if len(value) < 4:
+            self.app.toast("password must be at least 4 characters")
+            return
+        from ..webui import hash_password
+
+        self.app.settings.webui_password_hash = hash_password(value)
+        self._persist()
+        if getattr(self.app, "webui", None) is not None:
+            self.app.webui.clear_sessions()
+        self.app.toast("web UI password set")
 
     def _set_webui_port(self, text: str) -> None:
         try:

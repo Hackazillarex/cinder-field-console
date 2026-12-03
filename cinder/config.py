@@ -89,6 +89,9 @@ class Settings:
     start_screen: str = "home"  # "home" | "wifi"
     webui_autostart: bool = False
     webui_port: int = 8081
+    # Empty means the default password ("admin").  A custom password is stored
+    # as a PBKDF2 hash, never in plaintext.
+    webui_password_hash: str = ""
     update_url: str = "https://sinXne0.github.io/cinder-field-console"  # OTA feed
     payload_timeout_default: int = 60
     payload_memory_mb: int = 256
@@ -117,4 +120,8 @@ def save_settings(paths: Paths, settings: Settings) -> None:
     paths.ensure()
     tmp = paths.settings.with_suffix(".tmp")
     tmp.write_text(json.dumps(asdict(settings), indent=2) + "\n", encoding="utf-8")
+    try:
+        tmp.chmod(0o600)
+    except OSError:
+        pass
     tmp.replace(paths.settings)

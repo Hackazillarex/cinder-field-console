@@ -5,13 +5,17 @@ events into the *same* application input loop.  It does not start a second
 Cinder and it never touches the framebuffer or evdev directly, so menus, jobs,
 confirmations, scope checks and radio state stay shared with the device.
 
-Access is token-gated.  The token is equivalent to physical access: anyone who
-has the URL can press keys, including confirmation dialogs.  Ctrl+Q is
-deliberately refused so a browser cannot terminate the console.
+Access uses a web UI password and an HttpOnly session cookie.  The default
+password is ``admin`` until changed on the device; a custom password is stored
+as a PBKDF2 hash, never in plaintext.  The password is equivalent to physical
+access: anyone signed in can press keys, including confirmation dialogs.
+Ctrl+Q is deliberately refused so a browser cannot terminate the console.
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import hmac
 import html
 import io
@@ -24,7 +28,7 @@ import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -37,6 +41,46 @@ MODIFIERS = ("shift", "ctrl", "alt")
 # The separate DarkCard package installs darkcard-web.service on 8080.  Cinder
 # uses 8081 by default so both can run and the two pages are not confused.
 DEFAULT_PORT = 8081
+DEFAULT_PASSWORD = "admin"
+SESSION_COOKIE = "cinder_web"
+SESSION_TTL = 12 * 3600
+PASSWORD_ITERATIONS = 210_000
+LOGIN_WINDOW = 60.0
+LOGIN_MAX_FAILURES = 8
+LOGIN_LOCK_SECONDS = 30.0
+
+
+def hash_password(password: str) -> str:
+    """Return a PBKDF2 hash suitable for ``Settings.webui_password_hash``."""
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"),
+                                 salt, PASSWORD_ITERATIONS)
+    return "pbkdf2_sha256$%d$%s$%s" % (
+        PASSWORD_ITERATIONS,
+        base64.b64encode(salt).decode("ascii"),
+        base64.b64encode(digest).decode("ascii"),
+    )
+
+
+def verify_password(password: str, stored: str) -> bool:
+    """Verify a password against the stored hash, or the default."""
+    if not (stored or "").strip():
+        return hmac.compare_digest(str(password), DEFAULT_PASSWORD)
+    try:
+        algo, iterations, salt_b64, digest_b64 = stored.split("$", 3)
+        if algo != "pbkdf2_sha256":
+            return False
+        salt = base64.b64decode(salt_b64.encode("ascii"))
+        expected = base64.b64decode(digest_b64.encode("ascii"))
+        actual = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"),
+                                     salt, int(iterations))
+    except (TypeError, ValueError):
+        return False
+    return hmac.compare_digest(actual, expected)
+
+
+def password_is_default(stored: str) -> bool:
+    return not (stored or "").strip()
 
 _ALIASES = {
     "ok": "enter",
@@ -283,13 +327,30 @@ class WebHandler(BaseHTTPRequestHandler):
         return
 
     # -- helpers ---------------------------------------------------------
-    def _token(self) -> str:
-        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
-        return ((query.get("token") or [""])[0]
-                or self.headers.get("X-Cinder-Token", ""))
+    def _session_token(self) -> str:
+        raw = self.headers.get("Cookie", "")
+        for part in raw.split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == SESSION_COOKIE:
+                return value.strip().strip('"')
+        return self.headers.get("X-Cinder-Session", "")
 
     def _allowed(self) -> bool:
-        return hmac.compare_digest(self._token(), self.server.ui.token)
+        return self.server.ui.valid_session(self._session_token())
+
+    def _login_cookie(self, token: str) -> str:
+        return (f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; "
+                f"SameSite=Strict; Max-Age={SESSION_TTL}")
+
+    def _expire_cookie(self) -> str:
+        return (f"{SESSION_COOKIE}=; Path=/; HttpOnly; "
+                "SameSite=Strict; Max-Age=0")
+
+    def _client(self) -> str:
+        try:
+            return str(self.client_address[0])
+        except (IndexError, TypeError):
+            return "unknown"
 
     def _send(self, status: int, body, content_type="text/html; charset=utf-8",
               headers: dict | None = None) -> None:
@@ -313,9 +374,9 @@ class WebHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
 
-    def _json(self, status: int, payload) -> None:
+    def _json(self, status: int, payload, headers: dict | None = None) -> None:
         self._send(status, json.dumps(payload) + "\n",
-                   "application/json; charset=utf-8")
+                   "application/json; charset=utf-8", headers)
 
     # -- routes ----------------------------------------------------------
     def do_GET(self):  # noqa: N802
@@ -324,11 +385,9 @@ class WebHandler(BaseHTTPRequestHandler):
             return self._send(204, b"", "image/x-icon")
         ui = self.server.ui
         if path in ("/", "/index.html"):
-            # The shell is public; frames, status and keys are not.  This lets
-            # a bare LAN URL show the Cardputer with a token prompt instead of
-            # a plain "not found" page.
-            token = ui.token if self._allowed() else ""
-            return self._send(200, _dashboard_html(ui, token))
+            # The shell is public. Frames, status and keys need a session, so
+            # a bare LAN URL shows the Cardputer with a password prompt.
+            return self._send(200, _dashboard_html(ui))
         if not self._allowed():
             return self._send(401, "unauthorized\n", "text/plain; charset=utf-8")
         if path in ("/frame.png", "/screen.png"):
@@ -340,12 +399,28 @@ class WebHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         path = urlparse(self.path).path or "/"
-        if not self._allowed():
-            return self._json(401, {"ok": False, "error": "unauthorized"})
         try:
             length = int(self.headers.get("Content-Length", "0") or 0)
         except ValueError:
             return self._json(400, {"ok": False, "error": "bad length"})
+        if path == "/api/login":
+            return self._login(length)
+        if path == "/api/logout":
+            if 0 < length <= MAX_BODY:
+                try:
+                    self.rfile.read(length)
+                except OSError:
+                    pass
+            self.server.ui.drop_session(self._session_token())
+            return self._json(200, {"ok": True},
+                              {"Set-Cookie": self._expire_cookie()})
+        if not self._allowed():
+            if 0 < length <= MAX_BODY:
+                try:
+                    self.rfile.read(length)
+                except OSError:
+                    pass
+            return self._json(401, {"ok": False, "error": "unauthorized"})
         # Drain the body on routes that do not consume it so the HTTP/1.1
         # connection stays in sync.
         if path != "/api/key" and 0 < length <= MAX_BODY:
@@ -375,12 +450,51 @@ class WebHandler(BaseHTTPRequestHandler):
         return self._json(200, {"ok": True, "key": event.key,
                                 "mods": [m for m in MODIFIERS if getattr(event, m)]})
 
+    def _login(self, length: int):
+        if length <= 0 or length > MAX_BODY:
+            return self._json(400, {"ok": False, "error": "bad body"})
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("body must be an object")
+            password = payload.get("password")
+            if not isinstance(password, str) or not password:
+                raise ValueError("password is required")
+            if len(password) > 200:
+                raise ValueError("password is too long")
+        except (ValueError, TypeError, UnicodeDecodeError) as exc:
+            return self._json(400, {"ok": False, "error": str(exc)})
+        ui = self.server.ui
+        client = self._client()
+        allowed, retry = ui.login_allowed(client)
+        if not allowed:
+            return self._json(
+                429, {"ok": False, "error": "too many attempts",
+                      "retry": retry},
+                {"Retry-After": str(retry)},
+            )
+        if not ui.check_password(password):
+            locked = ui.record_login_failure(client)
+            if locked:
+                return self._json(
+                    429, {"ok": False, "error": "too many attempts",
+                          "retry": int(LOGIN_LOCK_SECONDS)},
+                    {"Retry-After": str(int(LOGIN_LOCK_SECONDS))},
+                )
+            return self._json(401, {"ok": False, "error": "wrong password"})
+        ui.clear_login_failures(client)
+        token = ui.new_session()
+        return self._json(
+            200, {"ok": True, "password_default": ui.password_is_default},
+            {"Set-Cookie": self._login_cookie(token)},
+        )
+
 
 class VirtualWebUI:
     """Owns the HTTP server, the frame mirror and the virtual key queue."""
 
     def __init__(self, paths, app, port: int = DEFAULT_PORT,
-                 host: str = "0.0.0.0", token: str | None = None):
+                 host: str = "0.0.0.0"):
         self.paths = paths
         self.app = app
         self.host = host
@@ -388,7 +502,6 @@ class VirtualWebUI:
         self.requested_port = max(0, min(65535, requested))
         self.port = self.requested_port
         self.fallback_from = 0
-        self.token = token or secrets.token_urlsafe(9)
         self.mirror = FrameMirror()
         self.keys = VirtualKeys()
         self._sink = self.mirror.update
@@ -399,6 +512,87 @@ class VirtualWebUI:
         self.started_at = 0.0
         self.hits = 0
         self.keys_sent = 0
+        self._auth_lock = threading.Lock()
+        self.sessions: dict[str, float] = {}
+        self._login_failures: dict[str, list[float]] = {}
+        self._login_locked: dict[str, float] = {}
+
+    # -- authentication --------------------------------------------------
+    @property
+    def password_hash(self) -> str:
+        return getattr(self.app.settings, "webui_password_hash", "") or ""
+
+    @property
+    def password_is_default(self) -> bool:
+        return password_is_default(self.password_hash)
+
+    def check_password(self, password) -> bool:
+        return verify_password(password, self.password_hash)
+
+    def new_session(self) -> str:
+        token = secrets.token_urlsafe(24)
+        now = time.monotonic()
+        with self._auth_lock:
+            for key, expiry in list(self.sessions.items()):
+                if expiry <= now:
+                    self.sessions.pop(key, None)
+            self.sessions[token] = now + SESSION_TTL
+        return token
+
+    def valid_session(self, token: str) -> bool:
+        if not token:
+            return False
+        with self._auth_lock:
+            expiry = self.sessions.get(token)
+            if expiry is None:
+                return False
+            if expiry <= time.monotonic():
+                self.sessions.pop(token, None)
+                return False
+            return True
+
+    def drop_session(self, token: str) -> None:
+        if not token:
+            return
+        with self._auth_lock:
+            self.sessions.pop(token, None)
+
+    def clear_sessions(self) -> None:
+        with self._auth_lock:
+            self.sessions.clear()
+
+    def login_allowed(self, address: str) -> tuple[bool, int]:
+        now = time.monotonic()
+        with self._auth_lock:
+            until = self._login_locked.get(address, 0.0)
+            if until > now:
+                return False, max(1, int(until - now) + 1)
+            self._login_locked.pop(address, None)
+            recent = [stamp for stamp in self._login_failures.get(address, [])
+                      if now - stamp < LOGIN_WINDOW]
+            if recent:
+                self._login_failures[address] = recent
+            else:
+                self._login_failures.pop(address, None)
+            return True, 0
+
+    def record_login_failure(self, address: str) -> bool:
+        now = time.monotonic()
+        with self._auth_lock:
+            recent = [stamp for stamp in self._login_failures.get(address, [])
+                      if now - stamp < LOGIN_WINDOW]
+            recent.append(now)
+            self._login_failures[address] = recent
+            if len(recent) >= LOGIN_MAX_FAILURES:
+                self._login_locked[address] = now + LOGIN_LOCK_SECONDS
+                self._login_failures[address] = []
+                return True
+        return False
+
+    def clear_login_failures(self, address: str) -> None:
+        with self._auth_lock:
+            self._login_failures.pop(address, None)
+            self._login_locked.pop(address, None)
 
     # -- lifecycle -------------------------------------------------------
     def start(self) -> bool:
@@ -495,8 +689,7 @@ class VirtualWebUI:
     @property
     def urls(self) -> list[str]:
         addresses = self.addresses or ["127.0.0.1"]
-        return [f"http://{address}:{self.port}/?token={self.token}"
-                for address in addresses]
+        return [f"http://{address}:{self.port}/" for address in addresses]
 
     @property
     def primary_url(self) -> str:
@@ -523,6 +716,7 @@ class VirtualWebUI:
             "addresses": self.addresses,
             "lan_ready": self.lan_ready,
             "mirror_attached": self.mirror_attached,
+            "password_default": self.password_is_default,
             "screen": self.mirror.version,
             "width": theme.WIDTH,
             "height": theme.HEIGHT,
@@ -539,15 +733,14 @@ class VirtualWebUI:
 # ---------------------------------------------------------------------------
 
 
-def _dashboard_html(ui: VirtualWebUI, token: str = "") -> str:
-    if token:
-        url = ui.primary_url
-    else:
-        addresses = ui.addresses or ["127.0.0.1"]
-        url = f"http://{addresses[0]}:{ui.port}/"
+def _dashboard_html(ui: VirtualWebUI) -> str:
+    hint = ("Default password: admin. Change it on the card under "
+            "Settings \u2192 Web UI password."
+            if ui.password_is_default
+            else "Use the password set on the card.")
     return (_HTML
-            .replace("__TOKEN_JSON__", json.dumps(token))
-            .replace("__URL__", html.escape(url)))
+            .replace("__URL__", html.escape(ui.primary_url))
+            .replace("__PASSWORD_HINT__", html.escape(hint)))
 
 
 _HTML = r"""<!doctype html>
@@ -776,12 +969,13 @@ main{
     <section class="panel">
       <h2>Session</h2>
       <code class="url" id="url">__URL__</code>
-      <p class="note">This URL carries the access token. Keep it private:
-        it grants the same control as the physical keyboard, including
-        confirmation dialogs.</p>
+      <p class="note">Anyone with this URL still needs the web UI password.
+        Sessions last 12 hours. Keep the device on a trusted network.</p>
+      <p class="note" id="pwdWarning"></p>
       <div class="row">
         <button class="act" id="reload">Reload frame</button>
         <button class="act danger" id="panic">Panic stop</button>
+        <button class="act" id="logout">Log out</button>
       </div>
     </section>
     <section class="panel">
@@ -797,23 +991,20 @@ main{
 </main>
 <div class="lock hidden" id="lock">
   <div class="lockcard">
-    <h2>Cinder access token</h2>
-    <p>Enter the token shown on the card under
-      <b>Settings &rarr; Web UI address</b>. It changes each time the service
-      starts.</p>
-    <input id="tokenInput" type="text" autocomplete="off" spellcheck="false"
-           autocapitalize="off" placeholder="paste the access token">
-    <button class="act" id="tokenGo" type="button">CONNECT</button>
+    <h2>Cinder sign in</h2>
+    <p>Enter the web UI password. <span id="passwordHint">__PASSWORD_HINT__</span></p>
+    <input id="passwordInput" type="password" autocomplete="current-password"
+           spellcheck="false" placeholder="web UI password">
+    <button class="act" id="loginGo" type="button">SIGN IN</button>
     <p class="lockerror" id="lockError"></p>
-    <p class="note">The page header must say <b>CINDER // VIRTUAL CARDPUTER</b>.
-      If you see DARKCARD, you are on the old port 8080 service; Cinder uses
-      8081.</p>
+    <p class="note">Change the password on the card under
+      <b>Settings &rarr; Web UI password</b>. The page header must say
+      <b>CINDER // VIRTUAL CARDPUTER</b>; if you see DARKCARD, you are on the
+      old port 8080 service (Cinder uses 8081).</p>
   </div>
 </div>
 <div id="flash"></div>
 <script>
-let TOKEN = __TOKEN_JSON__;
-const q = (path) => path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
 const lock = document.getElementById('lock');
 const lcd = document.getElementById('lcd');
 const offline = document.getElementById('offline');
@@ -915,11 +1106,16 @@ function flash(text, bad){
 
 async function send(key, mods){
   try {
-    const response = await fetch(q('/api/key'), {
+    const response = await fetch('/api/key', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({key: key, mods: mods})
     });
+    if (response.status === 401) {
+      showLock('Session expired. Sign in again.');
+      return false;
+    }
     if (!response.ok) {
       let detail = 'key rejected';
       try { const body = await response.json(); detail = body.error || detail; }
@@ -981,60 +1177,53 @@ window.addEventListener('keydown', (event) => {
   send(key, mods);
 });
 
-function resolveToken(){
-  if (TOKEN) return true;
-  try {
-    TOKEN = new URLSearchParams(location.search).get('token') || '';
-  } catch (_) { TOKEN = ''; }
-  if (!TOKEN) {
-    try { TOKEN = localStorage.getItem('cinder.webui.token') || ''; } catch (_) {}
-  }
-  if (!TOKEN) return false;
-  try { localStorage.setItem('cinder.webui.token', TOKEN); } catch (_) {}
-  try {
-    const url = new URL(location.href);
-    if (!url.searchParams.get('token')) {
-      url.searchParams.set('token', TOKEN);
-      history.replaceState(null, '', url);
-    }
-  } catch (_) {}
-  return true;
-}
-
-function submitToken(){
-  const input = document.getElementById('tokenInput');
-  const value = (input.value || '').trim();
-  if (!value) return;
-  TOKEN = value;
-  try { localStorage.setItem('cinder.webui.token', TOKEN); } catch (_) {}
-  try {
-    const url = new URL(location.href);
-    url.searchParams.set('token', TOKEN);
-    location.replace(url.toString());
-  } catch (_) {
-    boot();
-  }
-}
-
 function showLock(message){
   clearTimeout(pollTimer);
-  TOKEN = '';
-  try { localStorage.removeItem('cinder.webui.token'); } catch (_) {}
   lock.classList.remove('hidden');
   document.getElementById('lockError').textContent = message || '';
-  state.textContent = 'locked';
+  state.textContent = 'sign in';
   state.className = 'pill bad';
-  const input = document.getElementById('tokenInput');
+  const input = document.getElementById('passwordInput');
   if (input) { input.focus(); input.select(); }
+}
+
+async function submitPassword(){
+  const input = document.getElementById('passwordInput');
+  const value = (input.value || '');
+  if (!value) { input.focus(); return; }
+  try {
+    const response = await fetch('/api/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({password: value})
+    });
+    if (!response.ok) {
+      let body = {};
+      try { body = await response.json(); } catch (_) {}
+      showLock(response.status === 429
+        ? 'Too many attempts. Wait a moment and try again.'
+        : 'Wrong password. Try again.');
+      return;
+    }
+    input.value = '';
+    lock.classList.add('hidden');
+    seq = -1;
+    boot();
+  } catch (_) {
+    showLock('Cannot reach the device.');
+  }
 }
 
 async function poll(){
   clearTimeout(pollTimer);
   try {
-    const response = await fetch(q('/api/status'), {cache: 'no-store'});
+    const response = await fetch('/api/status', {
+      cache: 'no-store', credentials: 'same-origin'
+    });
     if (response.status === 401) {
-      showLock('That token was rejected. Use the exact URL from ' +
-               'Settings \u2192 Web UI address.');
+      offline.classList.add('hidden');
+      showLock('Sign in to the web UI.');
       return;
     }
     if (!response.ok) throw new Error('http ' + response.status);
@@ -1048,6 +1237,12 @@ async function poll(){
       : 'port ' + status.port;
     meta.textContent = [status.version, title, portNote,
                         'seq ' + status.screen].filter(Boolean).join(' \u00b7 ');
+    const warning = document.getElementById('pwdWarning');
+    if (warning) {
+      warning.textContent = status.password_default
+        ? 'Default password is admin \u2014 change it in Settings \u2192 Web UI password.'
+        : '';
+    }
     const age = Number(status.frame_age || 0);
     if (!status.mirror_attached) {
       offline.classList.remove('hidden');
@@ -1064,7 +1259,7 @@ async function poll(){
     }
     if (status.screen !== seq) {
       seq = status.screen;
-      lcd.src = q('/frame.png') + '&seq=' + seq;
+      lcd.src = '/frame.png?seq=' + seq;
     }
   } catch (err) {
     online = false;
@@ -1079,13 +1274,6 @@ async function poll(){
 
 function boot(){
   renderKeys();
-  if (!resolveToken()) {
-    showLock('');
-    offline.classList.add('hidden');
-    return;
-  }
-  lock.classList.add('hidden');
-  lcd.src = q('/frame.png');
   poll();
 }
 
@@ -1097,22 +1285,36 @@ document.getElementById('base').addEventListener('click', () => setLayer('base')
 document.getElementById('sym').addEventListener('click', () => setLayer('sym'));
 document.getElementById('fn').addEventListener('click', () => setLayer('fn'));
 document.getElementById('reload').addEventListener('click', () => {
-  lcd.src = q('/frame.png') + '&t=' + Date.now();
+  lcd.src = '/frame.png?t=' + Date.now();
 });
 document.getElementById('panic').addEventListener('click', async () => {
   if (!confirm('Stop all running jobs and release the radio?')) return;
   try {
-    const response = await fetch(q('/api/panic'), {method: 'POST'});
+    const response = await fetch('/api/panic', {
+      method: 'POST', credentials: 'same-origin'
+    });
+    if (response.status === 401) {
+      showLock('Session expired. Sign in again.');
+      return;
+    }
     flash(response.ok ? 'panic stop sent' : 'panic failed', !response.ok);
   } catch (_) { flash('link down', true); }
 });
+document.getElementById('logout').addEventListener('click', async () => {
+  try {
+    await fetch('/api/logout', {method: 'POST', credentials: 'same-origin'});
+  } catch (_) {}
+  seq = -1;
+  showLock('Signed out.');
+});
 lcd.addEventListener('error', () => {
+  if (!lock.classList.contains('hidden')) return;
   offline.classList.remove('hidden');
   offline.textContent = 'frame unavailable';
 });
-document.getElementById('tokenGo').addEventListener('click', submitToken);
-document.getElementById('tokenInput').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') { event.preventDefault(); submitToken(); }
+document.getElementById('loginGo').addEventListener('click', submitPassword);
+document.getElementById('passwordInput').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); submitPassword(); }
 });
 boot();
 </script>

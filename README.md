@@ -113,17 +113,17 @@ The page is a virtual Cardputer Zero — same framebuffer, same menus, jobs,
 confirmations and radio state — not a second console.
 
 On the device, open **Settings → Virtual web UI** to start it, then
-**Web UI address** to read the token URL. Or start it from the CLI:
+**Web UI address** to read the URL and password status. Or start it from the CLI:
 
 ```sh
 python3 -m cinder --webui --webui-port 8081
 ```
 
-The URL looks like `http://<device-ip>:8081/?token=...`. The token is
-regenerated each run and is equivalent to physical access, so keep it private.
-The page has the full keypad, symbol and function layers, modifier latching
-and a computer-keyboard path. `Ctrl+Q` cannot quit Cinder from the browser.
-See [docs/webui.md](docs/webui.md).
+The URL is `http://<device-ip>:8081/`. Sign in with the web UI password
+(default **`admin`**; change it in **Settings → Web UI password**). The page
+has the full keypad, symbol and function layers, modifier latching and a
+computer-keyboard path. `Ctrl+Q` cannot quit Cinder from the browser. See
+[docs/webui.md](docs/webui.md).
 
 Port `8080` belongs to the separate DarkCard `darkcard-web.service`; Cinder
 defaults to `8081`. The Cinder page header says **CINDER // VIRTUAL
@@ -185,7 +185,7 @@ payloads and logs survive an update.
 - [docs/compatibility.md](docs/compatibility.md) — what is ready, unverified,
   unavailable or deliberately disabled.
 - [docs/themes.md](docs/themes.md) — Pager-style theme folders, palette, components and templates.
-- [docs/webui.md](docs/webui.md) — virtual Cardputer screen mirror, browser keypad and token model.
+- [docs/webui.md](docs/webui.md) — virtual Cardputer screen mirror, browser keypad and password login.
 - [docs/wifiops.md](docs/wifiops.md) — PineAP pool, cracking, WPS, EAP, chain, PCAP, dashboard and Kismet.
 - [docs/payload-api.md](docs/payload-api.md) — payload manifest and SDK.
 - [docs/install.md](docs/install.md) — host install, controls and first run.

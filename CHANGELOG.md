@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.18.0 — 2026-12-03
+
+### Changed
+
+- The virtual web UI no longer uses a random token in the URL. It now has a
+  normal **password sign-in** with an `HttpOnly`, `SameSite=Strict` session
+  cookie valid for 12 hours.
+- The default password is **`admin`**. Change it under
+  **Settings → Web UI password**; a custom password is stored as a salted
+  PBKDF2-SHA256 hash, never plaintext. Entering `default` resets it to `admin`.
+- Changing the password signs out every existing browser session.
+- Login attempts are rate-limited: eight failures from one address in 60
+  seconds lock that address out for 30 seconds.
+- **Settings → Web UI address** now shows the password status and warns when
+  the default password is still in use.
+- The page URL is now just `http://<device-ip>:8081/`; no credential appears in
+  the URL, history or referrer.
+- `docs/webui.md`, README, install docs, tests and the screenshot now describe
+  the password flow.
+
+### Security
+
+- The password is never logged or written to settings in plaintext.
+- Sessions are held in memory and disappear when Cinder or the service
+  restarts.
+- Unauthenticated API and frame requests still return HTTP 401; locked-out
+  login attempts return HTTP 429.
+
 ## 0.17.1 — 2026-12-03
 
 ### Fixed
