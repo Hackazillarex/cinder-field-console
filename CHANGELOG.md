@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.17.1 — 2026-12-03
+
+### Fixed
+
+- Cinder's virtual web UI now defaults to **8081**. The separate DarkCard
+  package installs `darkcard-web.service` on **8080**, and opening that page
+  showed the DarkCard launcher (including RaspyJack) instead of Cinder.
+- LAN address discovery now asks `hostname -I` and `ip -4 addr` before a
+  hostname lookup, so the URL shown for a phone is reachable even when the
+  hostname only resolves to `127.0.1.1`.
+- A bare LAN URL now serves the Cardputer shell with an access-token prompt
+  instead of a plain error page; the token can be pasted and is remembered by
+  that browser.
+- The page reports the actual/fallback port, mirror attachment, frame sequence
+  and frame age. It shows `waiting for the first Cinder frame` or `mirror
+  stalled` instead of a silent black screen.
+- **Settings → Web UI address** now warns about the 8080/DarkCard conflict, a
+  missing LAN address, a detached mirror, no frames yet or a stalled frame.
+- Added a "Port conflicts" section to `docs/webui.md`.
+
 ## 0.17.0 — 2026-12-03
 
 ### Added

@@ -188,3 +188,67 @@ def test_webui_panic_and_unknown_route(tmp_path):
         if ui is not None:
             ui.stop()
         app.shutdown()
+
+
+def test_local_address_filters_loopback_and_link_local():
+    from cinder.webui import _add_address
+
+    found = []
+    _add_address(found, "127.0.0.1")
+    _add_address(found, "169.254.10.20")
+    _add_address(found, "10.0.0.5")
+    _add_address(found, "10.0.0.5")
+    _add_address(found, "not-an-address")
+    assert found == ["10.0.0.5"]
+
+
+def test_tokenless_page_still_shows_the_cardputer(tmp_path):
+    from cinder.app import App
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    ui = None
+    try:
+        app.push_initial()
+        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1", token="tok")
+        ui.start()
+        base = f"http://127.0.0.1:{ui.port}"
+        with urllib.request.urlopen(base + "/", timeout=5) as reply:
+            page = reply.read().decode("utf-8")
+            assert reply.status == 200
+        assert "VIRTUAL CARDPUTER" in page
+        assert 'let TOKEN = "";' in page
+        assert "Cinder access token" in page
+    finally:
+        if ui is not None:
+            ui.stop()
+        app.shutdown()
+
+
+def test_webui_falls_back_when_the_requested_port_is_busy(tmp_path):
+    import socket
+
+    from cinder.app import App
+
+    blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    blocker.bind(("127.0.0.1", 0))
+    blocker.listen(1)
+    blocked = blocker.getsockname()[1]
+    app = App(sim=True, data_dir=tmp_path / "data")
+    ui = None
+    try:
+        app.push_initial()
+        ui = VirtualWebUI(app.paths, app, port=blocked, host="127.0.0.1",
+                          token="tok")
+        ui.start()
+        assert ui.port != blocked
+        assert ui.fallback_from == blocked
+        status = ui.status()
+        assert status["fallback_from"] == blocked
+        assert status["mirror_attached"] is True
+        assert status["addresses"] == ["127.0.0.1"]
+        assert status["lan_ready"] is False
+    finally:
+        if ui is not None:
+            ui.stop()
+        blocker.close()
+        app.shutdown()

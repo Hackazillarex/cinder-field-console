@@ -88,7 +88,7 @@ class Settings:
     show_clock: bool = True
     start_screen: str = "home"  # "home" | "wifi"
     webui_autostart: bool = False
-    webui_port: int = 8080
+    webui_port: int = 8081
     update_url: str = "https://sinXne0.github.io/cinder-field-console"  # OTA feed
     payload_timeout_default: int = 60
     payload_memory_mb: int = 256

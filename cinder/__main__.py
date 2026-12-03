@@ -26,7 +26,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--webui", action="store_true",
                         help="start the virtual Cardputer web UI")
     parser.add_argument("--webui-port", type=int, default=None,
-                        help="web UI TCP port (default: settings, 8080)")
+                        help="web UI TCP port (default: settings, 8081)")
     parser.add_argument("--webui-host", default="0.0.0.0",
                         help="web UI bind address (default: 0.0.0.0)")
     parser.add_argument("--version", action="version", version=f"CINDER {__version__}")

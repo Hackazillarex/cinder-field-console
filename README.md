@@ -116,14 +116,19 @@ On the device, open **Settings → Virtual web UI** to start it, then
 **Web UI address** to read the token URL. Or start it from the CLI:
 
 ```sh
-python3 -m cinder --webui --webui-port 8080
+python3 -m cinder --webui --webui-port 8081
 ```
 
-The URL looks like `http://<device-ip>:8080/?token=...`. The token is
+The URL looks like `http://<device-ip>:8081/?token=...`. The token is
 regenerated each run and is equivalent to physical access, so keep it private.
 The page has the full keypad, symbol and function layers, modifier latching
 and a computer-keyboard path. `Ctrl+Q` cannot quit Cinder from the browser.
 See [docs/webui.md](docs/webui.md).
+
+Port `8080` belongs to the separate DarkCard `darkcard-web.service`; Cinder
+defaults to `8081`. The Cinder page header says **CINDER // VIRTUAL
+CARDPUTER**. If you see **DARKCARD** or **RaspyJack**, you opened the old 8080
+service; use the exact URL from **Settings → Web UI address**.
 
 ## Build an SD image
 

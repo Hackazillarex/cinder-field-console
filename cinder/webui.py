@@ -20,12 +20,13 @@ import queue
 import re
 import secrets
 import socket
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from . import theme
 from .input.keys import BASE_CHAR, SHIFT_CHAR, KeyEvent, char_for
@@ -33,7 +34,9 @@ from .version import __version__
 
 MAX_BODY = 4096
 MODIFIERS = ("shift", "ctrl", "alt")
-DEFAULT_PORT = 8080
+# The separate DarkCard package installs darkcard-web.service on 8080.  Cinder
+# uses 8081 by default so both can run and the two pages are not confused.
+DEFAULT_PORT = 8081
 
 _ALIASES = {
     "ok": "enter",
@@ -105,27 +108,88 @@ def parse_key(raw, mods=None) -> KeyEvent:
     raise ValueError("unknown key")
 
 
+def _add_address(found: list[str], address: str) -> None:
+    address = str(address or "").strip()
+    if not address or ":" in address or address in found:
+        return
+    if address.startswith(("127.", "169.254.", "0.")):
+        return
+    if not re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", address):
+        return
+    found.append(address)
+
+
 def local_addresses() -> list[str]:
-    """Best-effort LAN addresses for the printed URL."""
+    """All non-loopback IPv4 addresses, without needing a default route.
+
+    A hostname lookup often only returns 127.0.1.1 on these images, so ask the
+    interfaces first.  This is the address shown in Settings and printed by the
+    CLI; getting it wrong makes the phone URL unreachable.
+    """
     found: list[str] = []
     try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            address = info[4][0]
-            if address not in found and not address.startswith("127."):
-                found.append(address)
-    except OSError:
-        found = []
+        text = subprocess.run(
+            ["hostname", "-I"], capture_output=True, text=True, timeout=3,
+            check=False,
+        ).stdout
+        for token in text.split():
+            _add_address(found, token)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if not found:
+        try:
+            text = subprocess.run(
+                ["ip", "-4", "-o", "addr", "show", "scope", "global"],
+                capture_output=True, text=True, timeout=3, check=False,
+            ).stdout
+            for match in re.finditer(r"inet\s+(\d+\.\d+\.\d+\.\d+)", text):
+                _add_address(found, match.group(1))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if not found:
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None,
+                                           socket.AF_INET):
+                _add_address(found, info[4][0])
+        except OSError:
+            pass
     if not found:
         try:
             probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             try:
                 probe.connect(("192.0.2.1", 9))  # reserved, no packet is sent
-                found.append(probe.getsockname()[0])
+                _add_address(found, probe.getsockname()[0])
             finally:
                 probe.close()
         except OSError:
             pass
-    return found or ["127.0.0.1"]
+    return found
+
+
+def _placeholder_frame() -> Image.Image:
+    """Shown until the first real canvas arrives (or if the mirror stalls)."""
+    image = Image.new("RGB", (theme.WIDTH, theme.HEIGHT), (7, 10, 11))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, theme.WIDTH - 1, theme.HEIGHT - 1),
+                   outline=(31, 110, 100))
+    draw.rectangle((0, 0, theme.WIDTH - 1, 3), fill=(54, 201, 178))
+    try:
+        big = ImageFont.load_default(size=22)
+        small = ImageFont.load_default(size=11)
+    except TypeError:  # older Pillow
+        big = small = ImageFont.load_default()
+    draw.text((16, 18), "CINDER", font=big, fill=(54, 201, 178))
+    draw.text((16, 50), "waiting for the device frame", font=small,
+              fill=(219, 230, 223))
+    draw.text((16, 68), "the service is running; Cinder has not drawn yet",
+              font=small, fill=(125, 147, 138))
+    draw.text((16, theme.HEIGHT - 30),
+              "Settings > Virtual Web UI > Web UI address", font=small,
+              fill=(78, 96, 88))
+    draw.text((16, theme.HEIGHT - 16),
+              "this is the Cinder page, not DarkCard/ZeroDesk", font=small,
+              fill=(78, 96, 88))
+    return image
 
 
 class FrameMirror:
@@ -133,7 +197,7 @@ class FrameMirror:
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
-        self.image = Image.new("RGB", (theme.WIDTH, theme.HEIGHT), theme.BG)
+        self.image = _placeholder_frame()
         self.version = 0
         self.updated = time.monotonic()
         self._cache = b""
@@ -258,13 +322,15 @@ class WebHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path or "/"
         if path == "/favicon.ico":
             return self._send(204, b"", "image/x-icon")
-        if not self._allowed():
-            if path in ("/", "/index.html"):
-                return self._send(401, _unauthorized_html())
-            return self._send(401, "unauthorized\n", "text/plain; charset=utf-8")
         ui = self.server.ui
         if path in ("/", "/index.html"):
-            return self._send(200, _dashboard_html(ui))
+            # The shell is public; frames, status and keys are not.  This lets
+            # a bare LAN URL show the Cardputer with a token prompt instead of
+            # a plain "not found" page.
+            token = ui.token if self._allowed() else ""
+            return self._send(200, _dashboard_html(ui, token))
+        if not self._allowed():
+            return self._send(401, "unauthorized\n", "text/plain; charset=utf-8")
         if path in ("/frame.png", "/screen.png"):
             data, seq = ui.mirror.png()
             return self._send(200, data, "image/png", {"X-Cinder-Seq": str(seq)})
@@ -321,6 +387,7 @@ class VirtualWebUI:
         requested = DEFAULT_PORT if port is None else int(port)
         self.requested_port = max(0, min(65535, requested))
         self.port = self.requested_port
+        self.fallback_from = 0
         self.token = token or secrets.token_urlsafe(9)
         self.mirror = FrameMirror()
         self.keys = VirtualKeys()
@@ -361,6 +428,8 @@ class VirtualWebUI:
             self._detach()
             self.error = last_error or "no free port"
             raise OSError(f"virtual web UI could not bind: {self.error}")
+        if self.requested_port and self.port != self.requested_port:
+            self.fallback_from = self.requested_port
 
         self.server = server
         self.thread = threading.Thread(target=server.serve_forever,
@@ -368,7 +437,9 @@ class VirtualWebUI:
         self.thread.start()
         self.running = True
         self.started_at = time.monotonic()
-        self._log("start", port=self.port, host=self.host)
+        self._log("start", port=self.port, host=self.host,
+                  requested=self.requested_port,
+                  fallback_from=self.fallback_from)
         return True
 
     def stop(self) -> None:
@@ -405,11 +476,27 @@ class VirtualWebUI:
 
     # -- info ------------------------------------------------------------
     @property
-    def urls(self) -> list[str]:
+    def addresses(self) -> list[str]:
         if self.host not in ("", "0.0.0.0", "::"):
-            return [f"http://{self.host}:{self.port}/?token={self.token}"]
+            return [self.host]
+        return local_addresses()
+
+    @property
+    def lan_ready(self) -> bool:
+        return any(not address.startswith("127.") for address in self.addresses)
+
+    @property
+    def mirror_attached(self) -> bool:
+        try:
+            return self._sink in self.app.display.mirrors
+        except Exception:
+            return False
+
+    @property
+    def urls(self) -> list[str]:
+        addresses = self.addresses or ["127.0.0.1"]
         return [f"http://{address}:{self.port}/?token={self.token}"
-                for address in local_addresses()]
+                for address in addresses]
 
     @property
     def primary_url(self) -> str:
@@ -431,6 +518,11 @@ class VirtualWebUI:
             "running": self.running,
             "host": self.host,
             "port": self.port,
+            "requested_port": self.requested_port,
+            "fallback_from": self.fallback_from,
+            "addresses": self.addresses,
+            "lan_ready": self.lan_ready,
+            "mirror_attached": self.mirror_attached,
             "screen": self.mirror.version,
             "width": theme.WIDTH,
             "height": theme.HEIGHT,
@@ -447,15 +539,15 @@ class VirtualWebUI:
 # ---------------------------------------------------------------------------
 
 
-def _dashboard_html(ui: VirtualWebUI) -> str:
-    url = html.escape(ui.primary_url)
+def _dashboard_html(ui: VirtualWebUI, token: str = "") -> str:
+    if token:
+        url = ui.primary_url
+    else:
+        addresses = ui.addresses or ["127.0.0.1"]
+        url = f"http://{addresses[0]}:{ui.port}/"
     return (_HTML
-            .replace("__TOKEN_JSON__", json.dumps(ui.token))
-            .replace("__URL__", url))
-
-
-def _unauthorized_html() -> str:
-    return _UNAUTHORIZED
+            .replace("__TOKEN_JSON__", json.dumps(token))
+            .replace("__URL__", html.escape(url)))
 
 
 _HTML = r"""<!doctype html>
@@ -605,10 +697,36 @@ main{
   position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(10px);
   background:#0d1719;border:1px solid var(--accent-dim);color:var(--accent);
   padding:8px 14px;border-radius:999px;font-size:11px;opacity:0;pointer-events:none;
-  transition:opacity .16s ease, transform .16s ease;z-index:20;
+  transition:opacity .16s ease, transform .16s ease;z-index:40;
 }
 #flash.show{opacity:1;transform:translateX(-50%) translateY(0)}
 #flash.bad{border-color:#5c2b25;color:var(--red)}
+.lock{
+  position:fixed;inset:0;z-index:30;display:flex;align-items:center;
+  justify-content:center;padding:20px;background:rgba(3,6,7,.86);
+  backdrop-filter:blur(2px);
+}
+.lock.hidden{display:none}
+.lockcard{
+  width:min(430px,100%);border:1px solid var(--line);border-radius:12px;
+  background:linear-gradient(#101619,#0b1012);padding:22px;
+  box-shadow:0 24px 60px rgba(0,0,0,.6);
+}
+.lockcard h2{
+  margin:0 0 10px;color:var(--accent);font-size:11px;letter-spacing:2px;
+  text-transform:uppercase;
+}
+.lockcard p{color:var(--dim);font-size:11.5px;line-height:1.55;margin:0 0 12px}
+.lockcard p b{color:var(--text)}
+.lockcard input{
+  width:100%;min-height:40px;border-radius:6px;border:1px solid var(--line);
+  background:#070c0e;color:var(--text);padding:0 11px;font:13px ui-monospace,monospace;
+  letter-spacing:.04em;outline:none;
+}
+.lockcard input:focus{border-color:var(--accent)}
+.lockcard button{width:100%;margin-top:10px}
+.lockerror{color:var(--red);font-size:11px;min-height:16px;margin:8px 0 0}
+.lockcard .note{margin:12px 0 0}
 @media(max-width:520px){
   main{padding:10px;gap:12px}
   .top{padding:9px 12px}
@@ -677,10 +795,26 @@ main{
     </section>
   </aside>
 </main>
+<div class="lock hidden" id="lock">
+  <div class="lockcard">
+    <h2>Cinder access token</h2>
+    <p>Enter the token shown on the card under
+      <b>Settings &rarr; Web UI address</b>. It changes each time the service
+      starts.</p>
+    <input id="tokenInput" type="text" autocomplete="off" spellcheck="false"
+           autocapitalize="off" placeholder="paste the access token">
+    <button class="act" id="tokenGo" type="button">CONNECT</button>
+    <p class="lockerror" id="lockError"></p>
+    <p class="note">The page header must say <b>CINDER // VIRTUAL CARDPUTER</b>.
+      If you see DARKCARD, you are on the old port 8080 service; Cinder uses
+      8081.</p>
+  </div>
+</div>
 <div id="flash"></div>
 <script>
-const TOKEN = __TOKEN_JSON__;
+let TOKEN = __TOKEN_JSON__;
 const q = (path) => path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
+const lock = document.getElementById('lock');
 const lcd = document.getElementById('lcd');
 const offline = document.getElementById('offline');
 const state = document.getElementById('state');
@@ -847,19 +981,87 @@ window.addEventListener('keydown', (event) => {
   send(key, mods);
 });
 
+function resolveToken(){
+  if (TOKEN) return true;
+  try {
+    TOKEN = new URLSearchParams(location.search).get('token') || '';
+  } catch (_) { TOKEN = ''; }
+  if (!TOKEN) {
+    try { TOKEN = localStorage.getItem('cinder.webui.token') || ''; } catch (_) {}
+  }
+  if (!TOKEN) return false;
+  try { localStorage.setItem('cinder.webui.token', TOKEN); } catch (_) {}
+  try {
+    const url = new URL(location.href);
+    if (!url.searchParams.get('token')) {
+      url.searchParams.set('token', TOKEN);
+      history.replaceState(null, '', url);
+    }
+  } catch (_) {}
+  return true;
+}
+
+function submitToken(){
+  const input = document.getElementById('tokenInput');
+  const value = (input.value || '').trim();
+  if (!value) return;
+  TOKEN = value;
+  try { localStorage.setItem('cinder.webui.token', TOKEN); } catch (_) {}
+  try {
+    const url = new URL(location.href);
+    url.searchParams.set('token', TOKEN);
+    location.replace(url.toString());
+  } catch (_) {
+    boot();
+  }
+}
+
+function showLock(message){
+  clearTimeout(pollTimer);
+  TOKEN = '';
+  try { localStorage.removeItem('cinder.webui.token'); } catch (_) {}
+  lock.classList.remove('hidden');
+  document.getElementById('lockError').textContent = message || '';
+  state.textContent = 'locked';
+  state.className = 'pill bad';
+  const input = document.getElementById('tokenInput');
+  if (input) { input.focus(); input.select(); }
+}
+
 async function poll(){
   clearTimeout(pollTimer);
   try {
     const response = await fetch(q('/api/status'), {cache: 'no-store'});
+    if (response.status === 401) {
+      showLock('That token was rejected. Use the exact URL from ' +
+               'Settings \u2192 Web UI address.');
+      return;
+    }
     if (!response.ok) throw new Error('http ' + response.status);
     const status = await response.json();
     online = true;
-    state.textContent = 'linked';
-    state.className = 'pill ok';
+    state.textContent = status.mirror_attached ? 'linked' : 'no mirror';
+    state.className = status.mirror_attached ? 'pill ok' : 'pill bad';
     const title = status.screen_title || 'screen';
-    meta.textContent = [status.version, title, 'seq ' + status.screen,
-                        status.frame_age + 's'].filter(Boolean).join(' \u00b7 ');
-    offline.classList.add('hidden');
+    const portNote = status.fallback_from
+      ? 'port ' + status.port + ' (' + status.fallback_from + ' busy)'
+      : 'port ' + status.port;
+    meta.textContent = [status.version, title, portNote,
+                        'seq ' + status.screen].filter(Boolean).join(' \u00b7 ');
+    const age = Number(status.frame_age || 0);
+    if (!status.mirror_attached) {
+      offline.classList.remove('hidden');
+      offline.textContent = 'screen mirror not attached \u2014 restart the web UI';
+    } else if (!status.screen) {
+      offline.classList.remove('hidden');
+      offline.textContent = 'waiting for the first Cinder frame\u2026';
+    } else if (age > 3) {
+      offline.classList.remove('hidden');
+      offline.textContent = 'mirror stalled (' + age.toFixed(0) +
+        's) \u2014 the device may be in a native full-screen app';
+    } else {
+      offline.classList.add('hidden');
+    }
     if (status.screen !== seq) {
       seq = status.screen;
       lcd.src = q('/frame.png') + '&seq=' + seq;
@@ -873,6 +1075,18 @@ async function poll(){
     offline.textContent = 'device link lost \u2014 check that Cinder is still running';
   }
   pollTimer = setTimeout(poll, online ? 300 : 1600);
+}
+
+function boot(){
+  renderKeys();
+  if (!resolveToken()) {
+    showLock('');
+    offline.classList.add('hidden');
+    return;
+  }
+  lock.classList.add('hidden');
+  lcd.src = q('/frame.png');
+  poll();
 }
 
 function setLayer(name){
@@ -896,34 +1110,12 @@ lcd.addEventListener('error', () => {
   offline.classList.remove('hidden');
   offline.textContent = 'frame unavailable';
 });
-lcd.src = q('/frame.png');
-renderKeys();
-poll();
+document.getElementById('tokenGo').addEventListener('click', submitToken);
+document.getElementById('tokenInput').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); submitToken(); }
+});
+boot();
 </script>
 </body>
 </html>
-"""
-
-
-_UNAUTHORIZED = """<!doctype html>
-<html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cinder // Token required</title>
-<style>
-body{margin:0;min-height:100vh;display:grid;place-items:center;
-background:#07090a;color:#dbe6df;font:14px ui-monospace,monospace;padding:24px}
-main{max-width:520px;border:1px solid #26333a;background:#101518;
-border-radius:10px;padding:24px}
-h1{margin:0 0 10px;color:#36c9b2;font-size:16px;letter-spacing:2px}
-p{color:#7d938a;line-height:1.6}
-code{color:#36c9b2;word-break:break-all}
-</style></head><body><main>
-<h1>CINDER // VIRTUAL CARDPUTER</h1>
-<p>This page is token-gated.</p>
-<p>Open the exact URL shown on the device under
-<strong>Settings &rarr; Virtual web UI</strong>. It looks like:</p>
-<p><code>http://&lt;device-ip&gt;:8080/?token=&lt;token&gt;</code></p>
-<p>The access token is generated when the service starts and is printed in
-the Cinder job log.</p>
-</main></body></html>
 """

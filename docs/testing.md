@@ -207,7 +207,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **210 passed, 0 failed**.
+Result: **213 passed, 0 failed**.
 
 Static check:
 
@@ -216,7 +216,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 210 tests cover
+### What the 213 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -235,7 +235,7 @@ Static check:
 | `tests/test_evilportal.py` | 6 | AP-tag parsing, SSID/password modes, template discovery (including the AGPL Bruce source label and CSV prefix) and custom paths, options round trip, CSV capture, token-gated admin/CSV endpoints, captive-probe redirect, screen construction, start gating, NAT and MAC-filter config |
 | `tests/test_radio.py` | 3 | monitor/BLE leases, busy exclusion, adapter status lines |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
-| `tests/test_webui.py` | 6 | Browser key mapping/modifiers, PNG frame encoding/caching, token-gated page/status/frame HTTP, key injection into the input loop, panic endpoint, unknown routes and the Settings entry |
+| `tests/test_webui.py` | 9 | Browser key mapping/modifiers, PNG frame encoding/caching, token-gated status/frame HTTP, key injection into the input loop, panic endpoint, unknown routes, the Settings entry, tokenless page shell, address filtering and busy-port fallback |
 | `tests/test_wifiops.py` | 7 | PineAP pool/config, NAT/filter rules, capture discovery/cracking parsers, WPS commands/parsers, EAP config, dashboard HTTP/token/download, Wi-Fi Ops screen construction |
 | `tests/test_recon.py` | 14 | Radiotap/802.11 parsing, AP/client/probe tables, managed `iw scan` fallback, NetworkManager fallback/merge, managed interface pick, monitor detection via `iw`, Prepare monitor item, managed start fallback, cached AP mode, channel plans, JSON export, recon screens and graph |
 | `tests/test_payloads.py` | 8 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import, ported-payload manifests, workflow grouping |

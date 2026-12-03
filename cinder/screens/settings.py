@@ -152,17 +152,42 @@ class SettingsScreen(ListScreen):
                 "same network using the printed URL.",
             ]
         else:
+            age = ui.mirror.age()
             lines = [
                 "# Virtual web UI",
                 f"status   running · port {ui.port}",
                 f"uptime   {int(time.monotonic() - ui.started_at)}s",
+                f"frame    {ui.mirror.version} ({age:.1f}s ago)",
+                f"mirror   {'attached' if ui.mirror_attached else 'NOT ATTACHED'}",
+                f"keys     {ui.keys_sent} sent",
+            ]
+            if ui.fallback_from:
+                lines.append(
+                    f"!port {ui.fallback_from} busy; using {ui.port}")
+                if ui.fallback_from == 8080:
+                    lines.append("!8080 is darkcard-web, not Cinder")
+            if not ui.lan_ready:
+                lines.append("!no LAN address; connect Wi-Fi first")
+            if not ui.mirror_attached:
+                lines.append("!mirror hook missing; restart Cinder")
+            elif ui.mirror.version == 0:
+                lines.append("!no frame yet; Cinder has not drawn")
+            elif age > 3:
+                lines.append("!frame stalled; a native app may own fb0")
+            lines += [
                 "",
-                "# open one of these",
+                "# open this exact URL",
             ]
             lines += list(ui.urls)
             lines += [
                 "",
                 f"token    {ui.token}",
+                "",
+                "The page header must say",
+                "CINDER // VIRTUAL CARDPUTER.",
+                "If it says DARKCARD or shows",
+                "RaspyJack, you opened the old",
+                "port 8080 service instead.",
                 "",
                 "The token is required for the screen,",
                 "keys and the panic endpoint. Anyone",
@@ -190,8 +215,8 @@ class SettingsScreen(ListScreen):
         self._persist()
         if was_running:
             try:
-                self.app.start_webui(port=value)
-                self.app.toast("web UI on port " + str(value))
+                ui = self.app.start_webui(port=value)
+                self.app.toast("web UI on port " + str(ui.port))
             except OSError as exc:
                 self.app.toast("web UI failed: " + str(exc)[:38])
 

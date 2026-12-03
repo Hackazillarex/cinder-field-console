@@ -23,13 +23,13 @@ From a checkout or a headless simulator:
 
 ```sh
 python3 -m cinder --sim --webui
-python3 -m cinder --webui --webui-port 8080
+python3 -m cinder --webui --webui-port 8081
 ```
 
 The CLI prints the URL:
 
 ```text
-CINDER virtual web UI: http://192.168.1.50:8080/?token=...
+CINDER virtual web UI: http://192.168.1.50:8081/?token=...
 ```
 
 Settings:
@@ -41,8 +41,10 @@ Settings:
 | **Web UI port** | Preferred TCP port (1024–65535). The service falls back to the next three ports if it is busy. |
 | **Web UI autostart** | Starts the service when Cinder boots. |
 
-The default port is `8080`. The Wi-Fi Ops dashboard uses `8090`, so the two
-can run together.
+The default port is `8081`. The separate DarkCard package runs
+`darkcard-web.service` on `8080`, so Cinder deliberately uses the next port;
+the Wi-Fi Ops dashboard uses `8090`. If 8081 is busy, Cinder tries 8082-8084
+and the Settings screen shows the actual port.
 
 ## Security model
 
@@ -50,7 +52,7 @@ The service binds `0.0.0.0` so a phone can reach it. Every route except the
 favicon requires a random per-run token:
 
 ```text
-http://<device-ip>:8080/?token=<token>
+http://<device-ip>:8081/?token=<token>
 ```
 
 The token is generated with `secrets.token_urlsafe` when the service starts and
@@ -125,16 +127,49 @@ behaviour as the physical panel.
 POST bodies are limited to 4 KiB. Unknown keys, unknown modifiers and
 `Ctrl+Q` return HTTP 400. A missing or wrong token returns HTTP 401.
 
+## Port conflicts
+
+`8080` is not the Cinder port on a device that also has the DarkCard package.
+That package installs a user service:
+
+```text
+darkcard-web.service  -> 0.0.0.0:8080
+```
+
+It serves the DarkCard launcher and may show RaspyJack in its app list. Cinder
+uses **8081** by default to keep the two pages separate. The Settings address
+screen shows a red warning when the requested port was busy and lists every
+LAN URL.
+
+If you intentionally want Cinder on 8080, stop the other service first:
+
+```sh
+systemctl --user stop darkcard-web.service
+systemctl --user disable darkcard-web.service
+```
+
+Then set **Settings → Web UI port** to `8080`.
+
+The page also shows the actual port and a `PORT 8080 BUSY` note when it fell
+back. The screen overlay reports `waiting for the first Cinder frame` or
+`mirror stalled` instead of leaving a silent black rectangle.
+
 ## Troubleshooting
 
+**I see DARKCARD or RaspyJack instead of a Cardputer.** You opened port
+`8080`, which is the separate DarkCard `darkcard-web.service`. Cinder defaults
+to `8081`. Open the exact URL from **Settings → Web UI address**; the Cinder
+page header says **CINDER // VIRTUAL CARDPUTER**.
+
 **The page says token required.** Open the exact URL from **Settings → Web UI
-address**. The token changes every time the service starts.
+address**. The token changes every time the service starts. A bare URL also
+shows the Cardputer shell with a token prompt; paste the token there.
 
 **Connection refused.** Confirm the service shows `on` in Settings and that the
 phone is on the same network. Check the port with:
 
 ```sh
-ss -ltnp | grep 8080
+ss -ltnp | grep -E "8080|8081"
 ```
 
 **The screen does not move.** The device may be showing a native full-screen
@@ -147,7 +182,7 @@ connect from the device itself or use a reachable interface address manually.
 ## Tests
 
 `tests/test_webui.py` covers key parsing and modifiers, PNG frame encoding and
-caching, token-gated HTTP status/frame/page routes, key injection into
-`InputManager`, the panic endpoint, unknown routes and the Settings screen
-entry. The live page is also checked with a headless browser during release
-verification.
+caching, token-gated status/frame routes, key injection into `InputManager`,
+the panic endpoint, unknown routes, the Settings screen entry, the public
+token-prompt shell, LAN-address filtering and busy-port fallback. The live page
+is also checked with a headless browser during release verification.
