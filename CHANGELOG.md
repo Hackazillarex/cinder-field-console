@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.47 — 2026-12-03
+
+Recon monitor fallback.
+
+### Fixed
+
+- If `airmon-ng` does not create a monitor interface, Recon now tries
+  `iw dev <usb> interface add <name> type monitor` directly. This avoids
+  NetworkManager/wpa_supplicant management interference.
+- Monitor teardown tries `iw dev <mon> del` before `airmon-ng stop`, so a
+  directly-created VIF is removed and the base USB interface is brought back
+  up.
+
 ## 0.6.46 — 2026-12-03
 
 Recon adapter detection fix.

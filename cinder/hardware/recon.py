@@ -390,6 +390,19 @@ def monitor_status() -> tuple[bool, str]:
                    "reseat the AWUS036ACS")
 
 
+def _create_monitor(base: str) -> str:
+    """Create a monitor VIF without relying on airmon-ng."""
+    for name in (base + "mon", "mon0", "mon1"):
+        rc, _, _ = run(["iw", "dev", base, "interface", "add", name,
+                        "type", "monitor"], timeout=8)
+        if rc != 0:
+            continue
+        run(["ip", "link", "set", name, "up"], timeout=5)
+        if _monitor_from_sysfs() == name:
+            return name
+    return ""
+
+
 def ensure_monitor() -> tuple[str, str, str]:
     """Return (monitor interface, created_from, error)."""
     found = _monitor_from_sysfs()
@@ -398,9 +411,12 @@ def ensure_monitor() -> tuple[str, str, str]:
     for base in _usb_candidates():
         try:
             proc = run(["airmon-ng", "start", base], timeout=30)
-        except Exception as exc:  # noqa: BLE001 - report any hardware failure
-            return "", "", str(exc)
+        except Exception:  # noqa: BLE001 - still try the direct VIF below
+            proc = (1, "", "")
         found = _monitor_from_sysfs()
+        if found:
+            return found, base, ""
+        found = _create_monitor(base)
         if found:
             return found, base, ""
         if proc[0] != 0:
@@ -482,6 +498,8 @@ class ReconScanner:
             self._sock = None
         if self.created_from:
             try:
+                if self.iface.endswith("mon"):
+                    run(["iw", "dev", self.iface, "del"], timeout=8)
                 run(["airmon-ng", "stop", self.iface], timeout=25)
                 run(["ip", "link", "set", self.created_from, "up"], timeout=8)
             except Exception:  # noqa: BLE001 - best effort restore
