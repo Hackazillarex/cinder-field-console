@@ -359,12 +359,22 @@ def _monitor_from_sysfs() -> str:
 
 
 def _usb_candidates() -> list[str]:
+    """Wireless interfaces backed by USB, regardless of wlanN numbering."""
     try:
         names = sorted(p.name for p in Path("/sys/class/net").iterdir())
     except OSError:
         return []
-    return [n for n in names
-            if n.startswith("wlan") and n != "wlan0" and not n.endswith("mon")]
+    out = []
+    for name in names:
+        if not name.startswith("wlan") or name.endswith("mon"):
+            continue
+        try:
+            device = (Path("/sys/class/net") / name / "device").resolve()
+        except OSError:
+            continue
+        if "usb" in str(device).lower():
+            out.append(name)
+    return out
 
 
 def monitor_status() -> tuple[bool, str]:
@@ -375,8 +385,9 @@ def monitor_status() -> tuple[bool, str]:
     if candidates:
         return False, (f"adapter {', '.join(candidates)} is not in monitor mode; "
                        "start recon will run airmon-ng")
-    return False, ("internal wlan0 only; attach a monitor-capable USB adapter "
-                   "(AWUS036ACS supported)")
+    internal = ", ".join(wifi.interfaces()) or "none"
+    return False, (f"no USB monitor adapter detected (interfaces: {internal}); "
+                   "reseat the AWUS036ACS")
 
 
 def ensure_monitor() -> tuple[str, str, str]:
@@ -395,8 +406,8 @@ def ensure_monitor() -> tuple[str, str, str]:
         if proc[0] != 0:
             return "", "", ((proc[2] or proc[1]).strip()
                             or f"airmon-ng exited {proc[0]}")
-    return "", "", ("no monitor adapter found. Plug in a monitor-capable USB "
-                    "adapter; the internal wlan0 cannot monitor")
+    return "", "", ("no USB monitor adapter found. Reseat the AWUS036ACS; "
+                    "the internal brcmfmac interface cannot monitor")
 
 
 # ---------------------------------------------------------------------------

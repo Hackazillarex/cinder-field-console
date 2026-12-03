@@ -191,11 +191,14 @@ iw phy
 sudo airmon-ng
 ```
 
-Use the adapter's own interface (for example `wlan1`) in SCALPEL or FTKRACK;
-do not put `wlan0` into monitor mode. FTKRACK's `iface=auto` will try to create
-a monitor interface with `airmon-ng` and restore it afterwards. If the adapter
-does not appear, check `dmesg` for `88XXau` and confirm the left USB switch is
-in HOST mode.
+Use the adapter's own interface in SCALPEL, Recon, FTKRACK or SHARD; do not
+put the internal brcmfmac interface into monitor mode. CINDER now finds the
+USB-backed `wlanN` from sysfs, because the USB adapter and the internal radio
+can swap names between boots. Recon's **Start live recon** creates the monitor
+interface with `airmon-ng` and restores it afterwards. If the adapter does not
+appear, check `lsusb` and `dmesg` for `88XXau`; a `USB disconnect` line means
+the adapter or cable needs reseating. Confirm the left USB switch is in HOST
+mode.
 
 ## IR receive shows nothing
 

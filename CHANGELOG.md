@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.46 — 2026-12-03
+
+Recon adapter detection fix.
+
+### Fixed
+
+- Recon no longer assumes the internal radio is `wlan0`. The USB adapter and
+  the brcmfmac radio can swap names across boots. Monitor creation now finds
+  USB-backed `wlanN` interfaces from sysfs and uses the correct one for
+  `airmon-ng`.
+- The no-adapter message now names the detected interfaces and asks to reseat
+  the AWUS036ACS instead of blaming a hardcoded `wlan0`.
+
 ## 0.6.45 — 2026-12-03
 
 Framebuffer ownership guard.
