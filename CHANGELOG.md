@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.15.2 — 2026-12-03
+
+### Fixed
+
+- **Adapter not recognised as present**: monitor candidates now use `iw`/phy
+  capability as well as sysfs, so USB adapters with non-`wlan` names are
+  recognised. The status note now lists each adapter with driver and whether
+  it advertises monitor mode.
+- `monitor False` is now clearly reported as “adapter present but monitor
+  off” when a usable adapter is detected, rather than “no adapter”.
+
+### Added
+
+- **Recon → Settings → Prepare monitor** explicitly enables monitor mode,
+  holds the radio lease while doing it, and logs the exact `airmon-ng` result.
+- Adapter / status now lists every wireless interface with
+  driver/USB/monitor/AP/default flags and the `lsusb` inventory.
+
 ## 0.15.1 — 2026-12-03
 
 ### Fixed

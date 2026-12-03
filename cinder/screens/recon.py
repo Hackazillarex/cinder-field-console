@@ -441,10 +441,14 @@ class ReconSettingsScreen(ListScreen):
     def _build(self) -> None:
         snap = _snapshot(self.app)
         running = bool(snap and snap["running"])
+        monitor_ok, monitor_note = (True, "simulator") if self.app.sim else recon.monitor_status()
         items = [
             MenuItem("Stop recon" if running else "Start recon",
                      "passive" if running else "monitor / managed",
                      status="available", icon="wifi", meta={"active": True}),
+            MenuItem("Prepare monitor", "ready" if monitor_ok else "enable adapter",
+                     status="available" if monitor_ok else "degraded",
+                     reason=monitor_note, icon="wifi", meta={"active": True}),
             MenuItem("Bands", _bands_label(self.app), status="available", icon="settings"),
             MenuItem("Cached AP snapshot", "no monitor",
                      status="available", icon="logs"),
@@ -477,6 +481,8 @@ class ReconSettingsScreen(ListScreen):
                         "passive AP/client/probe capture; without one it uses a "
                         "managed AP scan on the built-in chip.",
                     self._start)
+        elif item.label == "Prepare monitor":
+            self._prepare_monitor()
         elif item.label == "Bands":
             snap = _snapshot(self.app)
             if snap and snap["running"]:
@@ -522,6 +528,45 @@ class ReconSettingsScreen(ListScreen):
                 pass
         self.app.recon_scanner = scanner
         self.app.toast("recon running")
+        self._build()
+
+    def _prepare_monitor(self) -> None:
+        self.app.require_active(
+            "", "Enable monitor mode on the Wi-Fi adapter. This changes the "
+                "adapter state and may briefly interrupt its connection.",
+            self._start_prepare)
+
+    def _start_prepare(self) -> None:
+        self.start("Prepare monitor", self._prepare_work,
+                   on_done=self._prepared, timeout=45)
+
+    @staticmethod
+    def _prepare_work(job):
+        held = recon.radio.acquire("recon:prepare")
+        if not held.ok:
+            job.log(f"!radio busy with {held.holder}")
+            job.progress(1.0, "failed")
+            return None
+        try:
+            mon, created, error = recon.ensure_monitor()
+            if not mon:
+                job.log("!" + (error or "monitor mode failed"))
+                job.progress(1.0, "failed")
+                return None
+            job.log(f"+ monitor interface {mon}")
+            if created:
+                job.log(f"+ base interface {created}")
+            job.log("+ monitor mode ready; start recon to receive frames")
+            job.progress(1.0, "ready")
+            return mon
+        finally:
+            recon.radio.release("recon:prepare")
+
+    def _prepared(self, mon) -> None:
+        if mon:
+            self.app.toast("monitor ready")
+        else:
+            self.app.toast("monitor failed; see output/status")
         self._build()
 
     def _cached(self) -> None:
@@ -977,7 +1022,30 @@ def _status_lines(app) -> list[str]:
         f"monitor    {mon_ok}  {mon_note}",
         f"managed    {recon.managed_iface() or '-'}",
         f"bands      {_bands_label(app)}",
+        "",
+        "# adapters",
     ]
+    try:
+        rows = recon.radio.interface_rows()
+    except Exception:
+        rows = []
+    if not rows:
+        lines.append("  none reported by iw")
+    for row in rows:
+        flags = []
+        if row.get("default"):
+            flags.append("default")
+        if row.get("usb"):
+            flags.append("usb")
+        if row.get("monitor"):
+            flags.append("monitor")
+        if row.get("ap"):
+            flags.append("ap")
+        lines.append(f"  {row.get('name', '?'):<7} {row.get('driver', '?'):<12} "
+                     f"{', '.join(flags) or '-'}")
+    rc, usb, _ = recon.run(["lsusb"], timeout=4)
+    if rc == 0 and usb.strip():
+        lines += ["", "# usb"] + usb.splitlines()
     if snap:
         lines += [
             f"mode       {snap['mode']}",

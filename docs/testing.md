@@ -235,7 +235,7 @@ Static check:
 | `tests/test_evilportal.py` | 5 | AP-tag parsing, SSID/password modes, template discovery (including the AGPL Bruce source label and CSV prefix) and custom paths, options round trip, CSV capture, token-gated admin/CSV endpoints, captive-probe redirect, screen construction and start gating |
 | `tests/test_radio.py` | 3 | monitor/BLE leases, busy exclusion, adapter status lines |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
-| `tests/test_recon.py` | 13 | Radiotap/802.11 parsing, AP/client/probe tables, managed `iw scan` fallback, NetworkManager fallback, managed interface pick, monitor detection via `iw`, managed start fallback, cached AP mode, channel plans, JSON export, recon screens and graph |
+| `tests/test_recon.py` | 13 | Radiotap/802.11 parsing, AP/client/probe tables, managed `iw scan` fallback, NetworkManager fallback, managed interface pick, monitor detection via `iw`, Prepare monitor item, managed start fallback, cached AP mode, channel plans, JSON export, recon screens and graph |
 | `tests/test_payloads.py` | 8 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import, ported-payload manifests, workflow grouping |
 | `tests/test_runner.py` | 6 | Dry-run self-test, active denial in dry-run, unconfirmed active payload refusal, missing entry reporting, target context propagation, stdlib import isolation |
 | `tests/test_interaction.py` | 5 | One-shot search prompt, active confirmation, out-of-scope block, active payload confirmation before starting, prompt max-length regression |

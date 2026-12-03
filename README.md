@@ -222,7 +222,9 @@ NetworkManager scan. **Start live recon** creates a monitor interface with
 `airmon-ng` when possible, otherwise it starts the managed fallback and reports
 the mode on screen. If a monitor interface starts but produces no usable
 802.11 frames, Recon logs the reason and automatically falls back to the
-managed AP scan instead of sitting empty.
+managed AP scan instead of sitting empty. **Recon → Settings → Prepare
+monitor** explicitly enables monitor mode on a connected adapter and logs the
+result, which is useful when Adapter / status says `monitor False`.
 
 **Recon → WiGLE wardrive** records AP observations as WiGLE CSV v1.6 with GPS.
 GPS comes from gpsd (Cap LoRa-1262 on `/dev/serial0`) or from a phone browser

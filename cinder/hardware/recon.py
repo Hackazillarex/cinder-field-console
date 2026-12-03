@@ -380,20 +380,20 @@ def _find_monitor() -> str:
 
 
 def _usb_candidates() -> list[str]:
-    """Wireless interfaces backed by USB, regardless of wlanN numbering."""
+    """USB-backed or monitor-capable wireless interfaces, any naming scheme."""
     try:
-        names = sorted(p.name for p in Path("/sys/class/net").iterdir())
-    except OSError:
+        rows = radio.interface_rows()
+    except Exception:
         return []
     out = []
-    for name in names:
-        if not name.startswith("wlan") or name.endswith("mon"):
+    for row in rows:
+        name = row.get("name") or ""
+        if not name or row.get("type") == "monitor":
             continue
-        try:
-            device = (Path("/sys/class/net") / name / "device").resolve()
-        except OSError:
-            continue
-        if "usb" in str(device).lower():
+        # A USB path is the strongest signal, but some adapters expose their
+        # monitor capability without a conventional "usb" sysfs path.  Include
+        # either, and let ensure_monitor try airmon-ng / direct VIF creation.
+        if row.get("usb") or row.get("monitor"):
             out.append(name)
     return out
 
@@ -402,12 +402,22 @@ def monitor_status() -> tuple[bool, str]:
     found = _find_monitor()
     if found:
         return True, f"monitor interface {found}"
-    candidates = _usb_candidates()
+    try:
+        rows = radio.interface_rows()
+    except Exception:
+        rows = []
+    candidates = [row for row in rows if row.get("usb") or row.get("monitor")]
     if candidates:
-        return False, (f"adapter {', '.join(candidates)} is not in monitor mode; "
-                       "start recon will run airmon-ng")
+        detail = ", ".join(
+            f"{row.get('name')}"
+            f" ({row.get('driver') or '?'}"
+            f"{', monitor-capable' if row.get('monitor') else ', no monitor mode'})"
+            for row in candidates
+        )
+        return False, (f"adapter present but monitor off: {detail}; "
+                       "Start recon or Prepare monitor enables it")
     internal = ", ".join(wifi.interfaces()) or "none"
-    return False, (f"no USB monitor adapter detected (interfaces: {internal}); "
+    return False, (f"no monitor adapter detected (interfaces: {internal}); "
                    "recon will use the internal managed scan")
 
 

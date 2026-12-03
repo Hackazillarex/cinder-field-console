@@ -125,6 +125,7 @@ def test_recon_screens_construct_and_draw(tmp_path):
         ReconGraphScreen,
         ReconSSIDScreen,
         ReconScreen,
+        ReconSettingsScreen,
     )
 
     app = App(sim=True, data_dir=tmp_path / "data")
@@ -144,6 +145,12 @@ def test_recon_screens_construct_and_draw(tmp_path):
             app.push(child)
             app.draw()
             app.pop()
+        settings_screen = ReconSettingsScreen(app)
+        app.push(settings_screen)
+        app.draw()
+        assert any(item.label == "Prepare monitor" for item in settings_screen.all_items)
+        assert any(item.label == "Start recon" for item in settings_screen.all_items)
+        app.pop()
         ap = app.recon_scanner.snapshot()["aps"][0]
         detail = ReconAPDetailScreen(app, ap)
         app.push(detail)
