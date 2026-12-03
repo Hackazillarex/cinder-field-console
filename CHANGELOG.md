@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.45 — 2026-12-03
+
+Framebuffer ownership guard.
+
+### Fixed
+
+- CINDER now checks `/proc` once a second for a native app (Planes Overhead,
+  RaspyJack or another APPLaunch binary) that owns `/dev/fb0`. While such an
+  app runs, CINDER stops drawing and reading input, so the app gets a stable
+  panel; CINDER resumes when the app exits. This also covers apps launched
+  from ZeroDesk, including static binaries that ignore `LD_PRELOAD`.
+
 ## 0.6.44 — 2026-12-03
 
 Planes Overhead and native app launch.

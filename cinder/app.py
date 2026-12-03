@@ -59,6 +59,8 @@ class App:
         self.recon_scanner = None
         self.recon_bands = {"2.4", "5"}
         self.suspended_app = None
+        self.external_fb_pid: int | None = None
+        self._last_fb_check = 0.0
         self._probe_capabilities()
         self._apply_accent()
 
@@ -305,6 +307,17 @@ class App:
                     self.log.event("app", "exit", code=proc.returncode)
                     self.update_rf_state(force=True)
                     self.dirty = True
+                now = time.monotonic()
+                if now - self._last_fb_check >= 1.0:
+                    self._last_fb_check = now
+                    external = self._external_fb_pid()
+                    if external != self.external_fb_pid:
+                        self.external_fb_pid = external
+                        self.log.event("app", "fb_owner", pid=external or 0)
+                        self.dirty = True
+                if self.external_fb_pid is not None:
+                    time.sleep(0.05)
+                    continue
                 for event in self.input.poll(0.06):
                     if event.ctrl and event.key == "q":  # ctrl+q quits the UI
                         self.running = False
@@ -336,6 +349,39 @@ class App:
         finally:
             self.shutdown()
         return 0
+
+    def _external_fb_pid(self) -> int | None:
+        """A native app (not CINDER or ZeroDesk) currently owns /dev/fb0."""
+        me = os.getpid()
+        try:
+            entries = os.listdir("/proc")
+        except OSError:
+            return None
+        for entry in entries:
+            if not entry.isdigit():
+                continue
+            pid = int(entry)
+            if pid == me:
+                continue
+            try:
+                cmd = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(
+                    "utf-8", "replace")
+            except OSError:
+                continue
+            if not cmd or "zerodesk-cp0" in cmd:
+                continue
+            try:
+                fds = os.listdir(f"/proc/{pid}/fd")
+            except OSError:
+                continue
+            for fd in fds:
+                try:
+                    target = os.readlink(f"/proc/{pid}/fd/{fd}")
+                except OSError:
+                    continue
+                if target == "/dev/fb0":
+                    return pid
+        return None
 
     def launch_fullscreen(self, argv: list[str], name: str = "") -> bool:
         """Stop drawing and hand the panel to a native full-screen app."""
