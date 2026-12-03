@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.15.3 — 2026-12-03
+
+### Fixed
+
+- **Managed Recon could use the weaker internal radio even with a USB adapter
+  plugged in**: managed interface selection now prefers a spare USB /
+  monitor-capable adapter, then a monitor-capable managed interface, then the
+  default route.
+- Managed scans now merge `iw` results with NetworkManager results when `iw`
+  returns fewer than eight APs, improving coverage on adapters/drivers with
+  small scan result sets.
+- A failed monitor start or self-test now restores the monitor adapter to
+  managed mode before the fallback scan, so the same adapter can be used
+  instead of dropping to the internal radio.
+- Managed scan interval is five seconds instead of seven.
+
+### Changed
+
+- Adapter / status shows managed scan count and the number of APs returned by
+  the last scan.
+
 ## 0.15.2 — 2026-12-03
 
 ### Fixed

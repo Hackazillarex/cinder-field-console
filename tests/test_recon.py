@@ -193,6 +193,7 @@ def test_managed_scanner_uses_iw_scan(monkeypatch):
         return 0, "", ""
 
     monkeypatch.setattr(recon, "run", fake_run)
+    monkeypatch.setattr(recon.wifi, "scan_networks", lambda iface=None: [])
     assert scanner.scan_once() == 2
     snap = scanner.snapshot()
     assert snap["mode"] == "managed"
@@ -223,15 +224,22 @@ def test_managed_scanner_nmcli_fallback(monkeypatch):
     assert ap.channel == "11"
 
 
-def test_managed_iface_prefers_default_and_managed(monkeypatch):
-    monkeypatch.setattr(recon.wifi, "interfaces", lambda: ["wlan0", "wlan1"])
-    monkeypatch.setattr(recon.radio, "default_iface", lambda: "wlan1")
+def test_managed_iface_prefers_spare_usb(monkeypatch):
+    rows = [
+        {"name": "wlan0", "type": "managed", "usb": True, "monitor": True,
+         "default": False, "driver": "rtl88XXau"},
+        {"name": "wlan1", "type": "managed", "usb": False, "monitor": False,
+         "default": True, "driver": "brcmfmac"},
+    ]
+    monkeypatch.setattr(recon.radio, "interface_rows", lambda: rows)
+    assert recon.managed_iface() == "wlan0"
+
+    monkeypatch.setattr(recon.radio, "interface_rows", lambda: [rows[1]])
     assert recon.managed_iface() == "wlan1"
 
+    monkeypatch.setattr(recon.radio, "interface_rows", lambda: [])
     monkeypatch.setattr(recon.radio, "default_iface", lambda: "wlan9")
-    monkeypatch.setattr(recon, "run",
-                        lambda *args, **kwargs: (0, "type managed", ""))
-    assert recon.managed_iface() == "wlan0"
+    assert recon.managed_iface() == "wlan9"
 
 
 def test_scan_start_falls_back_to_managed(monkeypatch):
@@ -288,3 +296,17 @@ def test_monitor_detection_uses_iw_and_brings_interface_up(monkeypatch):
                         lambda argv, timeout=8: calls.append(list(argv)) or (0, "", ""))
     assert recon.ensure_monitor() == ("wlan0mon", "", "")
     assert ["ip", "link", "set", "wlan0mon", "up"] in calls
+
+
+def test_managed_scanner_merges_nmcli_results(monkeypatch):
+    scanner = recon.ManagedReconScanner("wlan0")
+    monkeypatch.setattr(recon, "run",
+                        lambda argv, timeout=8: (0, SAMPLE_IW_SCAN, "")
+                        if "scan" in argv else (0, "", ""))
+    monkeypatch.setattr(
+        recon.wifi, "scan_networks",
+        lambda iface=None: [wifi.WifiNetwork("Cafe", "02:de:ad:be:ef:01", 80,
+                                             "11", "WPA2")],
+    )
+    assert scanner.scan_once() == 3
+    assert "Cafe" in {ap.ssid for ap in scanner.snapshot()["aps"]}

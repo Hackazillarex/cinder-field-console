@@ -212,9 +212,11 @@ appears as `wlan0`; interface names can swap across boots.
 - **With a monitor-capable USB adapter** it hops 2.4/5 GHz channels and builds
   the full passive view: access points, clients and probe requests, plus a live
   packets-per-second graph and JSON export. It does not transmit.
-- **Without one** it falls back to a managed AP scan on the built-in Wi-Fi chip.
-  This sends scan probes, so it is still behind the active confirmation, and it
-  sees access points only — clients and probe requests need monitor mode.
+- **Without one** it falls back to a managed AP scan. It prefers a spare USB /
+  monitor-capable adapter over the default-route internal radio, merges `iw`
+  and NetworkManager results, and rescans every five seconds. This sends scan
+  probes, so it is still behind the active confirmation, and it sees access
+  points only — clients and probe requests need monitor mode.
 
 Either way it records SSID, BSSID, vendor, channel, signal, security and
 first/last seen. **Cached AP snapshot** remains available and loads the existing

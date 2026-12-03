@@ -460,24 +460,56 @@ def ensure_monitor() -> tuple[str, str, str]:
 
 
 def managed_iface() -> str:
-    """Pick a managed interface for AP-only recon when no monitor exists."""
-    ifaces = wifi.interfaces()
-    if not ifaces:
-        return ""
-    default = radio.default_iface()
-    if default and default in ifaces:
-        return default
-    for name in ifaces:
-        rc, info, _ = run(["iw", "dev", name, "info"], timeout=3)
-        if rc == 0 and "type managed" in info:
-            return name
-    return ifaces[0]
+    """Pick a managed interface for AP-only recon.
+
+    Prefer a spare USB / monitor-capable adapter over the default-route
+    internal radio, because the adapter normally has the better antenna.
+    """
+    try:
+        rows = radio.interface_rows()
+    except Exception:
+        rows = []
+    managed = [row for row in rows if row.get("type") == "managed"]
+    if not managed:
+        default = radio.default_iface()
+        if default:
+            return default
+        ifaces = wifi.interfaces()
+        return ifaces[0] if ifaces else ""
+    preferred = [row for row in managed if row.get("usb") and not row.get("default")]
+    if not preferred:
+        preferred = [row for row in managed if row.get("usb")]
+    if not preferred:
+        preferred = [row for row in managed if row.get("monitor") and not row.get("default")]
+    if not preferred:
+        preferred = [row for row in managed if not row.get("default")]
+    if not preferred:
+        preferred = managed
+    preferred.sort(key=lambda row: (not row.get("usb"), row.get("name")))
+    return preferred[0]["name"]
 
 
 def _dbm_from_percent(percent: int) -> int:
     """Approximate dBm from NetworkManager's 0-100 signal figure."""
     value = max(0, min(100, int(percent or 0)))
     return int(round(-90 + value * 0.6))
+
+
+def restore_monitor_to_managed() -> bool:
+    """Best-effort return any monitor interface to managed mode.
+
+    Used when monitor capture was unusable and Recon wants to scan with the
+    same adapter instead of falling back to the internal radio.
+    """
+    mon = _find_monitor()
+    if not mon:
+        return True
+    run(["airmon-ng", "stop", mon], timeout=25)
+    if Path(f"/sys/class/net/{mon}").exists():
+        run(["ip", "link", "set", mon, "down"], timeout=5)
+        run(["iw", "dev", mon, "set", "type", "managed"], timeout=8)
+        run(["ip", "link", "set", mon, "up"], timeout=5)
+    return not bool(_find_monitor())
 
 
 # ---------------------------------------------------------------------------
@@ -797,9 +829,11 @@ class ReconScanner:
             "pps": pps, "avg_pps": avg_pps, "probe_pps": probe_pps,
             "packets": self.total_packets, "probes": self.total_probes,
             "frames": self.total_frames, "raw_frames": self.raw_frames,
-            "parse_failures": self.parse_failures, "errors": errors,
-            "history": history, "revision": revision, "cpu": round(cpu, 2),
-            "elapsed": elapsed,
+            "parse_failures": self.parse_failures,
+            "scan_count": getattr(self, "scan_count", 0),
+            "last_scan_aps": getattr(self, "last_scan_aps", 0),
+            "errors": errors, "history": history, "revision": revision,
+            "cpu": round(cpu, 2), "elapsed": elapsed,
         }
 
     def export(self, path: Path) -> Path:
@@ -853,11 +887,12 @@ class ManagedReconScanner(ReconScanner):
     """
 
     def __init__(self, iface: str, bands: set[str] | None = None,
-                 interval: float = 7.0):
+                 interval: float = 5.0):
         super().__init__(iface, created_from="", bands=bands)
         self.mode = "managed"
         self.scan_interval = max(3.0, min(30.0, float(interval)))
         self.scan_count = 0
+        self.last_scan_aps = 0
 
     def _start_locked(self) -> None:
         self._stop.clear()
@@ -882,8 +917,13 @@ class ManagedReconScanner(ReconScanner):
                 break
 
     def scan_once(self) -> int:
-        """Run one managed scan and ingest the APs it returns."""
-        entries: list[wifi.ScanEntry] | None = None
+        """Run one managed scan and ingest the APs it returns.
+
+        ``iw scan`` normally gives the best list.  When it returns only a few
+        APs (or fails), also ask NetworkManager and merge by BSSID so cached
+        results can fill gaps.
+        """
+        entries: list[wifi.ScanEntry] = []
         error = ""
         try:
             rc, out, err = run(["iw", "dev", self.iface, "scan"], timeout=15)
@@ -894,21 +934,24 @@ class ManagedReconScanner(ReconScanner):
         except Exception as exc:  # noqa: BLE001 - nmcli fallback below
             error = str(exc)
 
-        if not entries:
+        if len(entries) < 8:
             rows = wifi.scan_networks(self.iface)
-            if rows:
-                entries = [
-                    wifi.ScanEntry(
-                        bssid=row.bssid, ssid=row.ssid,
-                        dbm=_dbm_from_percent(row.signal),
-                        channel=row.channel, security=row.security,
-                        vendor=wifi.vendor_for(row.bssid),
-                    )
-                    for row in rows if row.bssid
-                ]
+            seen = {entry.bssid.lower() for entry in entries}
+            added = 0
+            for row in rows:
+                bssid = (row.bssid or "").lower()
+                if not bssid or bssid in seen:
+                    continue
+                seen.add(bssid)
+                entries.append(wifi.ScanEntry(
+                    bssid=bssid, ssid=row.ssid,
+                    dbm=_dbm_from_percent(row.signal),
+                    channel=row.channel, security=row.security,
+                    vendor=wifi.vendor_for(bssid),
+                ))
+                added += 1
+            if added:
                 error = ""
-            else:
-                entries = []
 
         now = time.time()
         for entry in entries:
@@ -926,6 +969,7 @@ class ManagedReconScanner(ReconScanner):
             })
         with self._lock:
             self.scan_count += 1
+            self.last_scan_aps = len(entries)
             if error:
                 self.errors = (self.errors + [error])[-4:]
             self.revision += 1

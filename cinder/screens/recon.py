@@ -402,7 +402,11 @@ def _scan_start_work(app, job):
                 return None
             job.log("+ monitor produced no usable frames; using managed fallback")
 
-    # No usable monitor: the internal managed radio can still scan for APs.
+    if mon:
+        recon.restore_monitor_to_managed()
+
+    # No usable monitor: a managed adapter (preferred) or the internal
+    # radio can still scan for APs.
     iface = recon.managed_iface()
     if not iface:
         job.log("!" + (error or "no monitor or managed Wi-Fi interface"))
@@ -1058,6 +1062,11 @@ def _status_lines(app) -> list[str]:
             f"probes     {snap['probes']}",
             f"revision   {snap['revision']}",
         ]
+        if snap.get("mode") == "managed":
+            lines += [
+                f"scans      {snap.get('scan_count', 0)}",
+                f"last scan  {snap.get('last_scan_aps', 0)} APs",
+            ]
         if snap["errors"]:
             lines += ["", "# errors"] + snap["errors"]
     else:
