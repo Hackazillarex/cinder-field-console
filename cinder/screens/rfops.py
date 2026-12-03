@@ -1,8 +1,8 @@
-"""RF Ops: BLE trackers, RF survey and the authorized Wi-Fi attack lab."""
+"""RF Ops: BLE trackers and GPS-tagged RF survey."""
 
 from __future__ import annotations
 
-from ..hardware import attacklab, tracker
+from ..hardware import tracker
 from ..ui.widgets import MenuItem
 from .base import ListScreen, TextScreen
 
@@ -10,7 +10,7 @@ from .base import ListScreen, TextScreen
 class RFOpsScreen(ListScreen):
     title = "RF Ops"
     breadcrumb = "RF Ops"
-    subtitle = "BLE trackers, GPS signal survey and authorized Wi-Fi testing."
+    subtitle = "BLE tracker detection and GPS-tagged RF signal survey."
 
     def on_enter(self) -> None:
         self._build()
@@ -26,7 +26,6 @@ class RFOpsScreen(ListScreen):
         survey = getattr(self.app, "rfsurvey_session", None)
         survey_status = survey.status() if survey is not None else {
             "samples": 0, "running": False}
-        attack = attacklab.available()
         items = [
             MenuItem("BLE Trackers",
                      f"{tracker_status['trackers']} seen · "
@@ -37,10 +36,6 @@ class RFOpsScreen(ListScreen):
                      f"{survey_status['samples']} samples"
                      + (" · running" if survey_status["running"] else ""),
                      status="available", icon="net", meta={"active": True}),
-            MenuItem("Wi-Fi Attack Lab",
-                     f"{sum(attack.values())}/{len(attack)} modules",
-                     status="available" if attack["monitor"] else "degraded",
-                     icon="wifi", meta={"active": True}),
             MenuItem("Status", "tools + adapter",
                      status="available", icon="shield"),
             MenuItem("How RF Ops works", "read this first",
@@ -55,9 +50,6 @@ class RFOpsScreen(ListScreen):
         elif item.label == "RF Survey":
             from .rfsurvey import RfSurveyScreen
             self.app.push(RfSurveyScreen(self.app))
-        elif item.label == "Wi-Fi Attack Lab":
-            from .attacklab import AttackLabScreen
-            self.app.push(AttackLabScreen(self.app))
         elif item.label == "Status":
             self.app.push(TextScreen(self.app, "RF Ops status",
                                      _status_lines(self.app),
@@ -75,15 +67,13 @@ def _status_lines(app) -> list[str]:
     lines += ["", "# RF survey"]
     lines += (survey.lines() if survey is not None else
               ["no survey session yet"])
-    lines += ["", "# attack lab"]
-    lines += attacklab.lines(app.paths)
     return lines
 
 
 def _help_lines() -> list[str]:
     return [
         "# RF Ops",
-        "Three field tools share this screen.",
+        "Two field tools share this screen.",
         "",
         "BLE Trackers",
         "  Finds common tracker advertisements and",
@@ -94,11 +84,7 @@ def _help_lines() -> list[str]:
         "  draws an offline heatmap and exports",
         "  CSV/GeoJSON under /var/lib/cinder/rfsurvey.",
         "",
-        "Wi-Fi Attack Lab",
-        "  Authorized testing only. Targeted deauth,",
-        "  PMKID/handshake capture, rogue AP, beacon",
-        "  flood and WPS tools. Every action is",
-        "  target-specific and confirmed.",
+        "The Wi-Fi Attack Lab is in the Wi-Fi module.",
         "",
         "The LoRa survey source only has data when the",
         "Cap LoRa-1262 is detected and the radio is running.",

@@ -10,7 +10,7 @@ from .run import run_output
 
 class AttackLabScreen(ListScreen):
     title = "Wi-Fi Attack Lab"
-    breadcrumb = "RF Ops / Attack Lab"
+    breadcrumb = "Wi-Fi / Attack Lab"
     subtitle = "Authorized testing only. Target-specific, confirmed and logged."
 
     def on_enter(self) -> None:
@@ -73,15 +73,15 @@ class AttackLabScreen(ListScreen):
         elif item.label == "Loot":
             self.app.push(TextScreen(self.app, "Attack loot",
                                      _loot_lines(self.app),
-                                     "RF Ops / Attack Lab / Loot"))
+                                     "Wi-Fi / Attack Lab / Loot"))
         elif item.label == "Capability":
             self.app.push(TextScreen(self.app, "Attack capability",
                                      attacklab.lines(self.app.paths),
-                                     "RF Ops / Attack Lab / Capability"))
+                                     "Wi-Fi / Attack Lab / Capability"))
         elif item.label == "Safety / legal":
             self.app.push(TextScreen(self.app, "Attack Lab / Safety",
                                      _safety_lines(),
-                                     "RF Ops / Attack Lab / Safety"))
+                                     "Wi-Fi / Attack Lab / Safety"))
 
     def _rogue_ssid(self, ssid: str) -> None:
         self.app.prompt("Rogue AP", "Channel 1-14", "6",
@@ -111,7 +111,7 @@ class AttackLabScreen(ListScreen):
             job.progress(1.0, "done" if ok else "failed")
             return ok
 
-        run_output(self.app, "Rogue AP", work, "RF Ops / Attack Lab",
+        run_output(self.app, "Rogue AP", work, "Wi-Fi / Attack Lab",
                    timeout=duration + 60)
 
     def _flood(self, ssid: str) -> None:
@@ -136,7 +136,7 @@ class AttackLabScreen(ListScreen):
             job.progress(1.0, "done" if ok else "failed")
             return ok
 
-        run_output(self.app, "Beacon flood", work, "RF Ops / Attack Lab",
+        run_output(self.app, "Beacon flood", work, "Wi-Fi / Attack Lab",
                    timeout=90)
 
     def _wps_scan(self) -> None:
@@ -145,13 +145,13 @@ class AttackLabScreen(ListScreen):
             job.progress(1.0, "done" if ok else "failed")
             return ok
 
-        run_output(self.app, "WPS scan", work, "RF Ops / Attack Lab",
+        run_output(self.app, "WPS scan", work, "Wi-Fi / Attack Lab",
                    timeout=45)
 
 
 class AttackTargetsScreen(ListScreen):
     title = "Attack targets"
-    breadcrumb = "RF Ops / Attack Lab / Targets"
+    breadcrumb = "Wi-Fi / Attack Lab / Targets"
     empty_text = "No WPA/WPA2 targets in the scan cache."
 
     def on_enter(self) -> None:
@@ -174,7 +174,7 @@ class AttackTargetsScreen(ListScreen):
 
 
 class AttackTargetScreen(ListScreen):
-    breadcrumb = "RF Ops / Attack Lab / Target"
+    breadcrumb = "Wi-Fi / Attack Lab / Target"
 
     def __init__(self, app, target: scalpel.Target):
         super().__init__(app)
@@ -254,7 +254,7 @@ class AttackTargetScreen(ListScreen):
                 "Every action is scoped to this BSSID.",
                 "Deauth is rate-limited and requires confirmation.",
                 "PMKID/handshake captures stay local.",
-            ], "RF Ops / Attack Lab / Target"))
+            ], "Wi-Fi / Attack Lab / Target"))
 
     def _deauth(self, client: str) -> None:
         self.app.prompt("Deauth", "Frame count 1-128", "8",
@@ -278,7 +278,7 @@ class AttackTargetScreen(ListScreen):
             job.progress(1.0, "done" if ok else "failed")
             return ok
 
-        run_output(self.app, "Deauth burst", work, "RF Ops / Attack Lab",
+        run_output(self.app, "Deauth burst", work, "Wi-Fi / Attack Lab",
                    timeout=90)
 
     def _pmkid(self, text: str) -> None:
@@ -299,7 +299,7 @@ class AttackTargetScreen(ListScreen):
             job.progress(1.0, "done" if path else "failed")
             return path
 
-        run_output(self.app, "PMKID capture", work, "RF Ops / Attack Lab",
+        run_output(self.app, "PMKID capture", work, "Wi-Fi / Attack Lab",
                    timeout=timeout + 120)
 
     def _handshake(self, mode: str, key: str) -> None:
@@ -309,7 +309,7 @@ class AttackTargetScreen(ListScreen):
             return path
 
         run_output(self.app, f"{mode.title()} handshake", work,
-                   "RF Ops / Attack Lab", timeout=420)
+                   "Wi-Fi / Attack Lab", timeout=420)
 
     def _wps(self, text: str) -> None:
         try:
@@ -329,7 +329,7 @@ class AttackTargetScreen(ListScreen):
             job.progress(1.0, "done" if ok else "failed")
             return ok
 
-        run_output(self.app, "WPS attack", work, "RF Ops / Attack Lab",
+        run_output(self.app, "WPS attack", work, "Wi-Fi / Attack Lab",
                    timeout=timeout + 60)
 
 

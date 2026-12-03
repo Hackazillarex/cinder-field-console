@@ -13,7 +13,7 @@ from .run import run_output
 class WifiScreen(ListScreen):
     title = "Wi-Fi Recon"
     breadcrumb = "Wi-Fi"
-    subtitle = "Live scan, pick an AP, then choose a target payload or SCALPEL."
+    subtitle = "Live scan, target payloads, SCALPEL and the authorized Attack Lab."
 
     def on_enter(self) -> None:
         self._build()
@@ -31,6 +31,11 @@ class WifiScreen(ListScreen):
             MenuItem("Saved networks", f"{cached} seen", status="available", icon="logs"),
             MenuItem("Cached scan list", "text view", status="available", icon="logs"),
             MenuItem("Quick rescan", "one-shot", status="available", icon="ir",
+                     meta={"active": True}),
+            MenuItem("Wi-Fi Attack Lab", "deauth / PMKID / rogue AP",
+                     status="available" if _attack_ready(self.app) else "degraded",
+                     enabled=_attack_ready(self.app),
+                     reason=_attack_reason(self.app), icon="ir",
                      meta={"active": True}),
             MenuItem("Link diagnostics", "iw + NM", status="available", icon="net"),
             MenuItem("Interface details", "phy / link", status="available", icon="net"),
@@ -75,6 +80,9 @@ class WifiScreen(ListScreen):
                 "CINDER does not enable monitor mode or inject frames.",
                 "This screen only reports what the driver says.",
             ], "Wi-Fi / Monitor"))
+        elif item.label == "Wi-Fi Attack Lab":
+            from .attacklab import AttackLabScreen
+            self.app.push(AttackLabScreen(self.app))
         elif item.label == "Adapter capability":
             self.app.push(TextScreen(self.app, "Adapter",
                                      [self.app.caps["wifi"].as_text(), ""] + _interfaces_lines(),
@@ -141,6 +149,16 @@ class NetworkListScreen(ListScreen):
 
     def hints(self):
         return [("up/down", "Move"), ("enter", "Payloads"), ("r", "Refresh"), ("esc", "Back")]
+
+
+def _attack_ready(app) -> bool:
+    cap = app.caps.get("attacklab")
+    return bool(cap and cap.ok)
+
+
+def _attack_reason(app) -> str:
+    cap = app.caps.get("attacklab")
+    return cap.detail if cap and not cap.ok else ""
 
 
 def _interfaces_lines() -> list[str]:

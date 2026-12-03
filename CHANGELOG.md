@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.1 — 2026-12-03
+
+Wi-Fi module placement.
+
+### Changed
+
+- Moved **Wi-Fi Attack Lab** from RF Ops into the **Wi-Fi** module, next to
+  live scan, target payloads and SCALPEL.
+- RF Ops now contains **BLE Trackers** and **RF Survey** only.
+- Updated breadcrumbs, help text and docs to match.
+
 ## 0.9.0 — 2026-12-03
 
 RF Ops: BLE trackers, GPS RF survey and the Wi-Fi Attack Lab.

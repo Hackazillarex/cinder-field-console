@@ -228,7 +228,7 @@ Static check:
 | `tests/test_ir.py` | 8 | Samsung/LG known NEC codes, Sony/JVC/RC5 framing, irdb brand database, direct raw send, unknown remote handling, universal-remote screens |
 | `tests/test_tracker.py` | 3 | btmon advertisement parsing, Find My/Tile/SmartTag classification, sighting history/following, tracker screens |
 | `tests/test_rfsurvey.py` | 3 | sample sources, GPS heatmap, CSV/GeoJSON export, channel counts, survey screens |
-| `tests/test_attacklab.py` | 4 | channel mapping, tool gates, invalid-target rejection, attack screens and RF Ops routing |
+| `tests/test_attacklab.py` | 4 | channel mapping, tool gates, invalid-target rejection, attack screens and Wi-Fi-module routing |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
 | `tests/test_recon.py` | 8 | Radiotap/802.11 parsing, AP/client/probe tables, cached AP mode, channel plans, JSON export, recon screens and graph |
 | `tests/test_payloads.py` | 8 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import, ported-payload manifests, workflow grouping |

@@ -42,6 +42,7 @@ def test_attack_lab_screens_construct(tmp_path):
                                           AttackTargetsScreen)
     from cinder.screens.home import MODULES
     from cinder.screens.rfops import RFOpsScreen
+    from cinder.screens.wifi import WifiScreen
 
     assert any(row[0] == "rfops" for row in MODULES)
     app = App(sim=True, data_dir=tmp_path / "data")
@@ -60,10 +61,15 @@ def test_attack_lab_screens_construct(tmp_path):
         assert any(item.label == "PMKID capture" for item in target.all_items)
         app.pop()
         app.pop()
+        wifi = WifiScreen(app)
+        app.push(wifi)
+        app.draw()
+        assert any(item.label == "Wi-Fi Attack Lab" for item in wifi.all_items)
+        app.pop()
         ops = RFOpsScreen(app)
         app.push(ops)
         app.draw()
-        assert any(item.label == "Wi-Fi Attack Lab" for item in ops.all_items)
+        assert not any(item.label == "Wi-Fi Attack Lab" for item in ops.all_items)
     finally:
         app.shutdown()
 

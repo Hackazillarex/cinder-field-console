@@ -14,7 +14,7 @@ MODULES = [
     ("bluetooth", "Bluetooth", "bt", "recon"),
     ("recon", "Recon", "net", "APs + clients"),
     ("lora", "LoRa", "net", "APRS"),
-    ("rfops", "RF Ops", "net", "3 field tools"),
+    ("rfops", "RF Ops", "net", "2 field tools"),
     ("zerodesk", "ZeroDesk", "code", "browser"),
     ("apps", "Apps", "code", "installed"),
     ("store", "Store", "net", "install"),
@@ -176,7 +176,7 @@ class HomeScreen(Screen):
                 return "tracking"
             if survey is not None and survey.running:
                 return "surveying"
-            return "3 tools"
+            return "2 tools"
         if key == "zerodesk":
             from ..hardware import zerodesk
             if self.app.sim:
