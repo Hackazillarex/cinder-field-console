@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.16.0 — 2026-12-03
+
+### Added
+
+- **Wi-Fi Ops hub** under **Wi-Fi → Wi-Fi Ops** with Pineapple-style workflows.
+- **PineAP SSID pool/responder**: import probed SSIDs or add them manually,
+  then advertise the pool as an open multi-BSSID AP with optional NAT, MAC
+  allow/deny filters, max clients and client isolation.
+- **Cracking queue**: discover handshake/PMKID/PCAP loot, choose a local
+  wordlist, and run aircrack-ng or hashcat. Recovered keys are saved locally.
+- **WPS tools**: wash survey plus automatic PixieDust → PIN attempts through
+  reaver, with bully fallback, lockout/rate-limit detection and loot.
+- **EAP capture**: hostapd-mana WPA-Enterprise capture on an AP-capable adapter,
+  capability-gated.
+- **Attack chain**: guided target → deauth/PMKID/handshake → Evil Portal
+  workflow with the existing confirmations.
+- **PCAP recording and channel activity** in Recon, including per-channel frame
+  and AP counts and PCAPs under `loot/pcap`.
+- **Token-gated Wi-Fi Ops web dashboard** on port 8090 with live Recon state and
+  local loot downloads.
+- **Kismet capture** wrapper for a separate monitor-mode engine.
+- **Rogue AP NAT and filters** exposed through Evil Portal options and Wi-Fi
+  Ops, backed by a shared IPv4 forwarding/iptables and hostapd filter module.
+- `docs/wifiops.md` and a Wi-Fi Ops screenshot.
+
+### Changed
+
+- Attack Lab WPS now uses the automatic PixieDust/PIN helper.
+- Evil Portal gains NAT, MAC allow/deny, max clients and client isolation.
+- The default wordlist directory is `/var/lib/cinder/wordlists`.
+
 ## 0.15.3 — 2026-12-03
 
 ### Fixed

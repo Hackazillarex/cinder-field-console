@@ -15,6 +15,9 @@ Requirements:
   `gpio-ir-tx` node directly
 - optional for RF Ops: `btmon`, `btmgmt`, `scapy`, `aircrack-ng`,
   `hcxdumptool`, `hcxtools`, `hostapd`, `dnsmasq`, `wash`, `reaver`
+- optional for Wi-Fi Ops: `hashcat`, `bully`, `hostapd-mana`, `kismet`,
+  `tcpdump`, and wordlists under `/usr/share/wordlists` or
+  `/var/lib/cinder/wordlists`
 - a monitor-capable USB Wi-Fi adapter is optional for Recon (the internal chip
   provides AP-only managed scans) and required for full client/probe capture
   and the Wi-Fi Attack Lab

@@ -392,6 +392,8 @@ def _scan_start_work(app, job):
             job.log("+ passive capture running; no frames are transmitted")
             job.log("+ waiting for the first 802.11 frames...")
             if _monitor_alive(scanner, job):
+                if getattr(app, "recon_pcap", False):
+                    scanner.start_pcap(app.paths, job)
                 return scanner
             try:
                 scanner.stop()
@@ -453,6 +455,12 @@ class ReconSettingsScreen(ListScreen):
             MenuItem("Prepare monitor", "ready" if monitor_ok else "enable adapter",
                      status="available" if monitor_ok else "degraded",
                      reason=monitor_note, icon="wifi", meta={"active": True}),
+            MenuItem("PCAP recording",
+                     "on" if getattr(self.app, "recon_pcap", False) else "off",
+                     status="available", icon="logs"),
+            MenuItem("Channels",
+                     f"{len(snap.get('channel_stats', [])) if snap else 0} active",
+                     status="available", icon="net"),
             MenuItem("Bands", _bands_label(self.app), status="available", icon="settings"),
             MenuItem("Cached AP snapshot", "no monitor",
                      status="available", icon="logs"),
@@ -487,6 +495,15 @@ class ReconSettingsScreen(ListScreen):
                     self._start)
         elif item.label == "Prepare monitor":
             self._prepare_monitor()
+        elif item.label == "PCAP recording":
+            self.app.recon_pcap = not getattr(self.app, "recon_pcap", False)
+            self.app.toast("PCAP on next monitor run" if self.app.recon_pcap
+                           else "PCAP off next run")
+            self._build()
+        elif item.label == "Channels":
+            self.app.push(TextScreen(self.app, "Channel activity",
+                                     _channel_lines(self.app),
+                                     "Recon / Channels"))
         elif item.label == "Bands":
             snap = _snapshot(self.app)
             if snap and snap["running"]:
@@ -1018,6 +1035,27 @@ def _target(ap: recon.AP) -> dict:
     }
 
 
+def _channel_lines(app) -> list[str]:
+    snap = _snapshot(app)
+    if not snap:
+        return ["No recon data.", "Start Recon or load cached APs first."]
+    stats = snap.get("channel_stats") or []
+    if not stats:
+        return ["No channel activity yet.",
+                "Managed scan mode has no per-frame channel counts."]
+    total = sum(int(item.get("packets", 0)) for item in stats)
+    lines = ["# channel activity", f"frames {total}", "",
+             "ch    frames    aps"]
+    for item in stats:
+        lines.append(f"{str(item.get('channel', '?')):<5} "
+                     f"{int(item.get('packets', 0)):>8} "
+                     f"{int(item.get('aps', 0)):>5}")
+    lines += ["", "# notes",
+              "Monitor mode counts every parsed frame.",
+              "Managed AP scans only report AP observations."]
+    return lines
+
+
 def _status_lines(app) -> list[str]:
     snap = _snapshot(app)
     mon_ok, mon_note = (True, "simulator") if app.sim else recon.monitor_status()
@@ -1062,6 +1100,8 @@ def _status_lines(app) -> list[str]:
             f"probes     {snap['probes']}",
             f"revision   {snap['revision']}",
         ]
+        if snap.get("pcap"):
+            lines.append(f"pcap       {snap['pcap']}")
         if snap.get("mode") == "managed":
             lines += [
                 f"scans      {snap.get('scan_count', 0)}",

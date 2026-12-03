@@ -47,7 +47,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import radio, scalpel
+from . import apnet, radio, scalpel
 from .capability import run as run_cmd
 from .capability import tool
 
@@ -308,6 +308,12 @@ class PortalOptions:
     password_mode: str = "full"
     extend_on_activity: bool = True
     extended_duration: int = 300
+    nat: bool = False
+    upstream: str = ""
+    allow_macs: list[str] = dataclasses.field(default_factory=list)
+    deny_macs: list[str] = dataclasses.field(default_factory=list)
+    max_clients: int = 0
+    isolate: bool = False
 
 
 def _as_int(value, default: int) -> int:
@@ -371,6 +377,18 @@ def normalise_options(paths, options: PortalOptions | None = None,
                                              _as_int(options.duration, DEFAULT_DURATION)))
     options.extended_duration = max(MIN_DURATION, min(MAX_DURATION,
                                                       _as_int(options.extended_duration, 300)))
+    options.nat = _as_bool(options.nat)
+    options.upstream = str(options.upstream or "")
+    if isinstance(options.allow_macs, str):
+        options.allow_macs = [v.strip() for v in options.allow_macs.split(",") if v.strip()]
+    else:
+        options.allow_macs = [str(value) for value in (options.allow_macs or [])]
+    if isinstance(options.deny_macs, str):
+        options.deny_macs = [v.strip() for v in options.deny_macs.split(",") if v.strip()]
+    else:
+        options.deny_macs = [str(value) for value in (options.deny_macs or [])]
+    options.max_clients = max(0, min(128, _as_int(options.max_clients, 0)))
+    options.isolate = _as_bool(options.isolate)
     try:
         ipaddress.IPv4Address(str(options.gateway))
         options.gateway = str(options.gateway)
@@ -1110,25 +1128,44 @@ def _restore_iface(iface: str, job) -> None:
     job.log(f"+ restored {iface} to managed mode")
 
 
-def _write_hostapd(path: Path, iface: str, ssid: str, channel: int) -> None:
-    path.write_text(
-        "interface=%s\ndriver=nl80211\nssid=%s\nhw_mode=g\nchannel=%d\n"
-        "auth_algs=1\nwmm_enabled=1\nignore_broadcast_ssid=0\n"
-        % (iface, ssid, max(1, min(14, int(channel)))),
-        encoding="utf-8",
-    )
+def _write_hostapd(path: Path, iface: str, ssid: str, channel: int,
+                   options: PortalOptions | None = None,
+                   run_dir: Path | None = None) -> None:
+    lines = [
+        f"interface={iface}",
+        "driver=nl80211",
+        f"ssid={ssid}",
+        "hw_mode=g",
+        f"channel={max(1, min(14, int(channel)))}",
+        "auth_algs=1",
+        "wmm_enabled=1",
+        "ignore_broadcast_ssid=0",
+    ]
+    if options is not None and run_dir is not None:
+        apnet.apply_hostapd_filters(
+            lines, run_dir, options.allow_macs, options.deny_macs,
+            options.max_clients, options.isolate,
+        )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _write_dnsmasq(path: Path, iface: str, gateway: str) -> None:
+def _write_dnsmasq(path: Path, iface: str, gateway: str,
+                   nat: bool = False) -> None:
     prefix = ".".join(gateway.split(".")[:3])
-    path.write_text(
-        "interface=%s\nbind-interfaces\n"
-        "dhcp-range=%s.10,%s.100,12h\ndhcp-option=3,%s\ndhcp-option=6,%s\n"
-        "dhcp-authoritative\naddress=/#/%s\nno-resolv\ndomain-needed\n"
-        "bogus-priv\nlog-queries\nlog-dhcp\n"
-        % (iface, prefix, prefix, gateway, gateway, gateway),
-        encoding="utf-8",
-    )
+    lines = [
+        f"interface={iface}",
+        "bind-interfaces",
+        f"dhcp-range={prefix}.10,{prefix}.100,12h",
+        f"dhcp-option=3,{gateway}",
+        f"dhcp-option=6,{gateway}",
+        "dhcp-authoritative",
+        "domain-needed",
+        "bogus-priv",
+        "log-queries",
+        "log-dhcp",
+    ]
+    lines += apnet.dnsmasq_upstream_conf(nat, gateway)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def ap_interfaces() -> list[dict]:
@@ -1314,8 +1351,8 @@ def _run_locked(paths, options: PortalOptions, template: PortalTemplate,
     job.log("Authorized testing only. Stop with esc.")
     job.log(f"# admin token {token}  /creds?token=...  /ssid?token=...")
 
-    _write_hostapd(hostapd_conf, iface, ap_name, options.channel)
-    _write_dnsmasq(dnsmasq_conf, iface, gateway)
+    _write_hostapd(hostapd_conf, iface, ap_name, options.channel, options, root)
+    _write_dnsmasq(dnsmasq_conf, iface, gateway, options.nat)
 
     hostapd_proc = None
     dnsmasq_proc = None
@@ -1323,6 +1360,7 @@ def _run_locked(paths, options: PortalOptions, template: PortalTemplate,
     redirect = False
     port = 0
     deauth = None
+    nat_state = apnet.NatState()
     try:
         if tool("nmcli") is not None:
             run_cmd(["nmcli", "device", "set", iface, "managed", "no"], timeout=8)
@@ -1342,6 +1380,12 @@ def _run_locked(paths, options: PortalOptions, template: PortalTemplate,
             if proc.poll() is not None:
                 job.log(f"!{name} exited with status {proc.returncode}")
                 return False
+        if options.nat:
+            upstream = options.upstream or radio.default_iface()
+            if upstream and upstream != iface:
+                nat_state = apnet.enable_nat(upstream, iface, job)
+            else:
+                job.log("!NAT skipped: no separate upstream interface")
 
         server, port, redirect, error = _start_portal_server(
             (gateway, 0), template_text, store, options, token, journal, job, iface)
@@ -1377,7 +1421,7 @@ def _run_locked(paths, options: PortalOptions, template: PortalTemplate,
                     hostapd_proc = None
                     ap_name = new_ssid
                     store.ap_name = ap_name
-                    _write_hostapd(hostapd_conf, iface, ap_name, options.channel)
+                    _write_hostapd(hostapd_conf, iface, ap_name, options.channel, options, root)
                     hostapd_proc = _start_process(["hostapd", str(hostapd_conf)], job)
                     if hostapd_proc is None:
                         job.log("!could not restart hostapd")
@@ -1410,6 +1454,7 @@ def _run_locked(paths, options: PortalOptions, template: PortalTemplate,
     finally:
         if deauth is not None:
             deauth.stop()
+        apnet.disable_nat(nat_state, job)
         _stop_portal_server(server, redirect, port, iface, job)
         _stop_process(dnsmasq_proc, "dnsmasq", job)
         _stop_process(hostapd_proc, "hostapd", job)

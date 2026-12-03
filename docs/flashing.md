@@ -1,11 +1,12 @@
 # Flashing the SD card
 
 > **Status:** the 0.1.1 application was booted from an updated card on a
-> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.15.3
-> application adds a managed Recon fallback for the built-in Wi-Fi chip,
-> Pager-style JSON/PNG themes with a live theme picker, the category carousel
-> home screen and the Wi-Fi Evil Portal, plus RF Ops (BLE trackers, GPS RF
-> survey and the Wi-Fi Attack Lab),
+> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.16.0
+> application adds the Wi-Fi Ops suite (PineAP pool, cracking, WPS, EAP,
+> PCAP/channels, dashboard and Kismet), a managed Recon fallback for the
+> built-in Wi-Fi chip, Pager-style JSON/PNG themes with a live theme picker,
+> the category carousel home screen and the Wi-Fi Evil Portal, plus RF Ops
+> (BLE trackers, GPS RF survey and the Wi-Fi Attack Lab),
 > LoRa/APRS and the universal IR remote, the ARASAKA animated boot
 > screen and preview, WiGLE wardriving (GPS, CSV, local keys UI and upload),
 > USB-aware
@@ -51,8 +52,8 @@ Outputs:
 | `build/cinder-cardputerzero.img.sha256` | checksum |
 | `build/cinder-cardputerzero.img.xz` | compressed copy (with `--xz`) |
 | `build/cinder-cardputerzero.img.xz.sha256` | archive checksum |
-| `build/cinder-0.15.3-source.tar.gz` | source, docs, assets and tests |
-| `build/cinder-0.15.3-source.tar.gz.sha256` | source checksum |
+| `build/cinder-0.16.0-source.tar.gz` | source, docs, assets and tests |
+| `build/cinder-0.16.0-source.tar.gz.sha256` | source checksum |
 
 The build needs `qemu-img`, `guestfish`, `tar` and `sha256sum`. It does not
 need root. The base image defaults to `../build/darkcard.img`; override with

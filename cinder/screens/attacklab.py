@@ -46,6 +46,8 @@ class AttackLabScreen(ListScreen):
                      enabled=portal_status != "unavailable",
                      reason=portal_detail, icon="net",
                      meta={"active": True}),
+            MenuItem("Wi-Fi Ops", "PineAP / crack / capture",
+                     status="available", icon="ir", meta={"active": True}),
             MenuItem("Beacon flood", "SSID noise",
                      status="available" if status["beacon"] and capable
                      else "unavailable",
@@ -77,6 +79,9 @@ class AttackLabScreen(ListScreen):
         elif item.label == "Evil Portal":
             from .evilportal import EvilPortalScreen
             self.app.push(EvilPortalScreen(self.app))
+        elif item.label == "Wi-Fi Ops":
+            from .wifiops import WifiOpsScreen
+            self.app.push(WifiOpsScreen(self.app))
         elif item.label == "Beacon flood":
             self.app.prompt("Beacon flood", "SSID prefix", "CINDER-FLOOD",
                             lambda text: self._flood(text))

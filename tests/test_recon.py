@@ -86,6 +86,9 @@ def test_scanner_builds_ap_client_and_probe_tables():
     assert snap["ssids"][0].ssid == "HomeNet"
     assert snap["ssids"][0].count == 1
     assert snap["packets"] == 3
+    stats = {row["channel"]: row for row in snap["channel_stats"]}
+    assert stats["6"]["packets"] == 3
+    assert stats["6"]["aps"] == 1
 
 
 def test_scanner_export(tmp_path):

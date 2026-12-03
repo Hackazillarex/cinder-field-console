@@ -73,8 +73,10 @@ class Paths:
         portals = self.data / "portals"
         portal_templates = self.data / "loot" / "evilportal" / "templates"
         themes = self.data / "themes"
+        wordlists = self.data / "wordlists"
+        pineap = self.data / "pineap"
         for path in (self.data, self.payloads_user, self.logs, self.cache, loot, ducky,
-                     scripts, portals, portal_templates, themes):
+                     scripts, portals, portal_templates, themes, wordlists, pineap):
             path.mkdir(parents=True, exist_ok=True)
 
 

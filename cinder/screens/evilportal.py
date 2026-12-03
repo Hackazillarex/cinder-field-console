@@ -15,9 +15,24 @@ class EvilPortalScreen(ListScreen):
     breadcrumb = "Wi-Fi / Evil Portal"
     subtitle = "Captive portal + credential capture. Authorized testing only."
 
-    def __init__(self, app):
+    def __init__(self, app, seed: dict | None = None):
         super().__init__(app)
         self.options = evilportal.normalise_options(app.paths, evilportal.load_options(app.paths))
+        if seed:
+            if seed.get("ap_name"):
+                self.options.ap_name = evilportal.clean_ssid(str(seed["ap_name"]))
+            if seed.get("channel"):
+                try:
+                    self.options.channel = max(1, min(14, int(seed["channel"])))
+                except (TypeError, ValueError):
+                    pass
+            if seed.get("target_ssid") is not None:
+                self.options.target_ssid = str(seed.get("target_ssid") or "")
+            if seed.get("target_bssid") is not None:
+                self.options.target_bssid = str(seed.get("target_bssid") or "")
+            if seed.get("deauth") is not None:
+                self.options.deauth = bool(seed["deauth"])
+            evilportal.save_options(app.paths, self.options)
         self._build()
 
     def on_enter(self) -> None:
@@ -73,6 +88,8 @@ class EvilPortalScreen(ListScreen):
             MenuItem("Captured credentials",
                      f"{evilportal.credential_count(self.app.paths)} rows",
                      status="available", icon="logs"),
+            MenuItem("Rogue AP options", "NAT / MAC filters", status="available",
+                     icon="settings"),
             MenuItem("Custom template", "enter an HTML path", status="available",
                      icon="code"),
             MenuItem("Loot folder", str(evilportal.loot_root(self.app.paths)),
@@ -109,6 +126,9 @@ class EvilPortalScreen(ListScreen):
             self._cycle_password_mode()
         elif item.label == "Captured credentials":
             self.app.push(PortalCredentialsScreen(self.app))
+        elif item.label == "Rogue AP options":
+            from .wifiops import RogueAPOptionsScreen
+            self.app.push(RogueAPOptionsScreen(self.app))
         elif item.label == "Custom template":
             self.app.prompt("Evil Portal", "HTML file path", "",
                             self._set_custom_template, max_len=240)

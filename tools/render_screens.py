@@ -130,6 +130,12 @@ def main(argv: list[str] | None = None) -> int:
         app.pop()
         app.recon_scanner = None
 
+        from cinder.screens.wifiops import WifiOpsScreen
+        app.replace_root(HomeScreen(app))
+        app.push(WifiOpsScreen(app))
+        render("24-wifi-ops")
+        app.pop()
+
         from cinder.screens.system_screen import UpdatesScreen
         app.push(UpdatesScreen(app))
         render("18-updates")

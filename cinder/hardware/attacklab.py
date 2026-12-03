@@ -380,8 +380,10 @@ def wps_scan(job, timeout: int = 25, data_root=None) -> bool:
 
 @_leased("attacklab:wps")
 def wps_attack(target: scalpel.Target, timeout: int, job, data_root=None) -> bool:
-    if tool("reaver") is None:
-        job.log("!reaver is not installed")
+    from types import SimpleNamespace
+
+    if tool("reaver") is None and tool("bully") is None:
+        job.log("!reaver and bully are missing")
         return False
     capable, detail = scalpel.monitor_status()
     if not capable:
@@ -395,10 +397,12 @@ def wps_attack(target: scalpel.Target, timeout: int, job, data_root=None) -> boo
     if not mon:
         return False
     try:
-        argv = ["reaver", "-i", mon, "-b", target.bssid,
-                "-c", str(target.channel), "-vv"]
-        _run_live(argv, job, timeout=max(30, min(900, int(timeout))))
-        return True
+        from . import wps
+        result = wps.attack(
+            mon, target, "auto", max(30, min(900, int(timeout))), job,
+            SimpleNamespace(data=data_root or "."),
+        )
+        return bool(result.pin or result.psk)
     finally:
         scalpel.stop_monitor(mon, iface, job)
 

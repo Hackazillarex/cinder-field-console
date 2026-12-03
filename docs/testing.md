@@ -207,7 +207,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **196 passed, 0 failed**.
+Result: **204 passed, 0 failed**.
 
 Static check:
 
@@ -216,7 +216,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 196 tests cover
+### What the 204 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -232,9 +232,10 @@ Static check:
 | `tests/test_rfsurvey.py` | 4 | sample sources, GPS heatmap, CSV/GeoJSON export, channel counts, survey screens |
 | `tests/test_attacklab.py` | 5 | channel mapping, tool gates, invalid-target rejection, live-Recon target merge, attack screens and Wi-Fi-module routing |
 | `tests/test_theming.py` | 5 | Theme discovery, palette apply/reset, dashboard/status bar rendering, theme picker, custom user theme loading |
-| `tests/test_evilportal.py` | 5 | AP-tag parsing, SSID/password modes, template discovery (including the AGPL Bruce source label and CSV prefix) and custom paths, options round trip, CSV capture, token-gated admin/CSV endpoints, captive-probe redirect, screen construction and start gating |
+| `tests/test_evilportal.py` | 6 | AP-tag parsing, SSID/password modes, template discovery (including the AGPL Bruce source label and CSV prefix) and custom paths, options round trip, CSV capture, token-gated admin/CSV endpoints, captive-probe redirect, screen construction, start gating, NAT and MAC-filter config |
 | `tests/test_radio.py` | 3 | monitor/BLE leases, busy exclusion, adapter status lines |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
+| `tests/test_wifiops.py` | 7 | PineAP pool/config, NAT/filter rules, capture discovery/cracking parsers, WPS commands/parsers, EAP config, dashboard HTTP/token/download, Wi-Fi Ops screen construction |
 | `tests/test_recon.py` | 14 | Radiotap/802.11 parsing, AP/client/probe tables, managed `iw scan` fallback, NetworkManager fallback/merge, managed interface pick, monitor detection via `iw`, Prepare monitor item, managed start fallback, cached AP mode, channel plans, JSON export, recon screens and graph |
 | `tests/test_payloads.py` | 8 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import, ported-payload manifests, workflow grouping |
 | `tests/test_runner.py` | 6 | Dry-run self-test, active denial in dry-run, unconfirmed active payload refusal, missing entry reporting, target context propagation, stdlib import isolation |
@@ -277,7 +278,7 @@ on the device, at 3× scale (960×510):
 /tmp/cinder-venv/bin/python tools/render_screens.py
 ```
 
-The output is 23 PNGs in `docs/screenshots/`:
+The output is 24 PNGs in `docs/screenshots/`:
 
 | File | Screen |
 |---|---|
@@ -304,6 +305,7 @@ The output is 23 PNGs in `docs/screenshots/`:
 | `21-home-amber.png` | Alternate Pager Amber theme on Home |
 | `22-themes.png` | Theme picker in Settings |
 | `23-recon-managed.png` | Recon AP scan on the built-in Wi-Fi chip |
+| `24-wifi-ops.png` | Wi-Fi Ops hub |
 
 Screenshots are rendered from simulator fixtures. They show layout; the
 physical dashboard was confirmed separately.
@@ -349,6 +351,8 @@ What the builder verifies with a read-only `guestfish` mount:
   exist;
 - `/opt/cinder/assets/themes/cinder-default/theme.json` and
   `/opt/cinder/assets/themes/pager-amber/theme.json` exist;
+- the Wi-Fi Ops modules (`pineap.py`, `cracking.py`, `wifiops.py`) and
+  `docs/wifiops.md` exist;
 - `/etc/systemd/system/cinder.service` exists;
 - `/var/lib/cinder` and `/var/log/cinder` exist;
 - `cinder.service` is linked into `multi-user.target.wants`;
@@ -368,6 +372,7 @@ updated card; see section 1.
 | Wi-Fi target payload menu (on-panel) | UNVERIFIED | Target conversion, payload filtering and navigation are host-tested; the full scan → target → payload flow was not observed on the display |
 | SCALPEL capture | UNVERIFIED | The internal radio has no monitor mode; command construction and gating are host-tested, but no monitor-capable adapter was attached |
 | Recon managed fallback | READY | Internal `iw scan`/NetworkManager fallback and managed interface pick are host-tested, including ingest and snapshots; the on-device managed Recon screen was not observed in this pass |
+| Wi-Fi Ops radio paths | READY | PineAP config/filters/NAT commands, cracking/WPS parsers, dashboard HTTP and screen construction are host-tested; live PineAP/EAP/cracking/Kismet runs were not exercised in this pass |
 | Boot into Wi-Fi (cold boot) | UNVERIFIED | The setting is tested in the simulator; not yet observed across a reboot |
 | Active network probes | UNVERIFIED | Ping/TCP/HTTP/traceroute were not sent during the hardware run |
 | Bluetooth active recon | VERIFIED | `btmgmt find` returned BLE/BR-EDR addresses, type, RSSI and flags across repeated scans; discovery was stopped cleanly; no pairing was performed |

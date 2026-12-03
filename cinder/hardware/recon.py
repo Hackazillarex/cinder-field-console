@@ -14,6 +14,7 @@ import os
 import re
 import socket
 import struct
+import subprocess
 import threading
 import time
 from collections import deque
@@ -21,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import radio, wifi
-from .capability import run
+from .capability import run, tool
 
 # ---------------------------------------------------------------------------
 # channel plans
@@ -489,6 +490,16 @@ def managed_iface() -> str:
     return preferred[0]["name"]
 
 
+def _pump_pcap(pipe, job) -> None:
+    try:
+        for line in pipe:
+            text = line.rstrip()
+            if text:
+                job.log(text)
+    except (OSError, ValueError):
+        pass
+
+
 def _dbm_from_percent(percent: int) -> int:
     """Approximate dBm from NetworkManager's 0-100 signal figure."""
     value = max(0, min(100, int(percent or 0)))
@@ -536,6 +547,9 @@ class ReconScanner:
         self._buckets: dict[int, int] = {}
         self._probe_buckets: dict[int, int] = {}
         self._history: deque[dict] = deque(maxlen=120)
+        self.channel_packets: dict[str, int] = {}
+        self.pcap_proc = None
+        self.pcap_path = ""
         self.total_packets = 0
         self.total_probes = 0
         self.total_frames = 0
@@ -598,8 +612,60 @@ class ReconScanner:
         self._hopper.start()
         self._stats.start()
 
+    def start_pcap(self, paths, job) -> Path | None:
+        """Record the monitor interface to a PCAP for Wireshark."""
+        if tool("tcpdump") is None:
+            job.log("!tcpdump is not installed")
+            return None
+        if self.mode != "monitor":
+            job.log("!PCAP recording needs monitor mode")
+            return None
+        root = Path(paths.data) / "loot" / "pcap"
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        target = root / (time.strftime("%Y%m%d-%H%M%S") + ".pcap")
+        argv = ["tcpdump", "-i", self.iface, "-w", str(target), "-U", "-n"]
+        job.log("$ " + " ".join(argv))
+        try:
+            proc = subprocess.Popen(
+                argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL, text=True, bufsize=1, errors="replace",
+                start_new_session=True,
+            )
+        except OSError as exc:
+            job.log(f"!tcpdump: {exc}")
+            return None
+        self.pcap_proc = proc
+        self.pcap_path = str(target)
+        if proc.stdout is not None:
+            threading.Thread(target=_pump_pcap, args=(proc.stdout, job),
+                             daemon=True).start()
+        job.log(f"+ PCAP {target}")
+        return target
+
+    def stop_pcap(self, job=None) -> None:
+        proc = self.pcap_proc
+        self.pcap_proc = None
+        if proc is None:
+            return
+        try:
+            proc.terminate()
+            proc.wait(timeout=4)
+        except (OSError, subprocess.TimeoutExpired):
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        try:
+            if proc.stdout is not None:
+                proc.stdout.close()
+        except OSError:
+            pass
+        if job is not None and self.pcap_path:
+            job.log(f"+ stopped PCAP {self.pcap_path}")
+
     def stop(self) -> None:
         self._stop.set()
+        self.stop_pcap()
         for thread in (self._capture, self._hopper, self._stats):
             if thread is not None:
                 thread.join(timeout=2.0)
@@ -710,6 +776,10 @@ class ReconScanner:
             ssid = event.get("ssid") or ""
             dbm = event.get("dbm")
             channel = event.get("channel") or ""
+            if not channel:
+                channel = freq_to_channel(event.get("frequency") or 0)
+            if channel:
+                self.channel_packets[channel] = self.channel_packets.get(channel, 0) + 1
 
             if bssid and bssid != "ff:ff:ff:ff:ff:ff":
                 ap = self._aps.get(bssid)
@@ -813,6 +883,14 @@ class ReconScanner:
             errors = list(self.errors)
             revision = self.revision
             mode = self.mode
+            channel_stats = []
+            for channel, packets in sorted(self.channel_packets.items(),
+                                           key=lambda item: -item[1])[:32]:
+                ap_count = sum(1 for ap in self._aps.values()
+                               if ap.channel == channel)
+                channel_stats.append({"channel": channel, "packets": packets,
+                                      "aps": ap_count})
+            pcap = self.pcap_path
             elapsed = max(0.0, time.time() - self.started_at) if self.started_at else 0.0
             avg_pps = (int(sum(item.get("pps", 0) for item in history) / len(history))
                        if history else 0)
@@ -832,6 +910,7 @@ class ReconScanner:
             "parse_failures": self.parse_failures,
             "scan_count": getattr(self, "scan_count", 0),
             "last_scan_aps": getattr(self, "last_scan_aps", 0),
+            "channel_stats": channel_stats, "pcap": pcap,
             "errors": errors, "history": history, "revision": revision,
             "cpu": round(cpu, 2), "elapsed": elapsed,
         }
@@ -846,6 +925,8 @@ class ReconScanner:
             "packets": snap["packets"],
             "raw_frames": snap.get("raw_frames", 0),
             "parse_failures": snap.get("parse_failures", 0),
+            "pcap": snap.get("pcap", ""),
+            "channel_stats": snap.get("channel_stats", []),
             "access_points": [
                 {
                     "bssid": ap.bssid, "ssid": ap.ssid, "channel": ap.channel,

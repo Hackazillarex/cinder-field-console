@@ -13,7 +13,7 @@ from .run import run_output
 class WifiScreen(ListScreen):
     title = "Wi-Fi Recon"
     breadcrumb = "Wi-Fi"
-    subtitle = "Live scan, target payloads, SCALPEL, Attack Lab and Evil Portal."
+    subtitle = "Live scan, payloads, SCALPEL, Attack Lab, Evil Portal and Wi-Fi Ops."
 
     def on_enter(self) -> None:
         self._build()
@@ -44,6 +44,8 @@ class WifiScreen(ListScreen):
             MenuItem("Evil Portal", portal_summary,
                      status=portal_status, enabled=portal_status != "unavailable",
                      reason=portal_detail, icon="net", meta={"active": True}),
+            MenuItem("Wi-Fi Ops", "PineAP / crack / capture", status="available",
+                     icon="ir", meta={"active": True}),
             MenuItem("Link diagnostics", "iw + NM", status="available", icon="net"),
             MenuItem("Interface details", "phy / link", status="available", icon="net"),
             MenuItem("Monitor capability", "report only", status="unverified", icon="shield"),
@@ -95,6 +97,9 @@ class WifiScreen(ListScreen):
         elif item.label == "Evil Portal":
             from .evilportal import EvilPortalScreen
             self.app.push(EvilPortalScreen(self.app))
+        elif item.label == "Wi-Fi Ops":
+            from .wifiops import WifiOpsScreen
+            self.app.push(WifiOpsScreen(self.app))
         elif item.label == "Radio adapters":
             from .radio import RadioScreen
             self.app.push(RadioScreen(self.app))

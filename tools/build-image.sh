@@ -126,6 +126,10 @@ stat /opt/cinder/assets/portals/bruce/NOTICE.md
 stat /opt/cinder/assets/portals/bruce/LICENSE
 stat /opt/cinder/assets/themes/cinder-default/theme.json
 stat /opt/cinder/assets/themes/pager-amber/theme.json
+stat /opt/cinder/cinder/hardware/pineap.py
+stat /opt/cinder/cinder/hardware/cracking.py
+stat /opt/cinder/cinder/hardware/wifiops.py
+stat /opt/cinder/docs/wifiops.md
 stat /etc/systemd/system/cinder.service
 stat /etc/systemd/system/cinder-zerodesk-install.service
 stat /etc/systemd/system/cinder-clean.service

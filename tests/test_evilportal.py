@@ -217,3 +217,32 @@ def test_evil_portal_screen_constructs(tmp_path):
                    for item in screen.all_items)
     finally:
         app.shutdown()
+
+
+def test_portal_nat_and_filters(tmp_path):
+    paths = make_paths(tmp_path)
+    template = evilportal.discover_templates(paths)[0]
+    options = evilportal.PortalOptions(
+        template=str(template.path), ap_name="Lab", nat=True,
+        allow_macs=["aa:bb:cc:dd:ee:01"], max_clients=5, isolate=True,
+    )
+    evilportal.save_options(paths, options)
+    loaded = evilportal.load_options(paths)
+    assert loaded.nat
+    assert loaded.allow_macs == ["aa:bb:cc:dd:ee:01"]
+    assert loaded.max_clients == 5
+    assert loaded.isolate
+
+    hostapd = tmp_path / "hostapd.conf"
+    evilportal._write_hostapd(hostapd, "wlan0", "Lab", 6, loaded, tmp_path)
+    text = hostapd.read_text()
+    assert "macaddr_acl=1" in text
+    assert "max_num_sta=5" in text
+    assert "ap_isolate=1" in text
+    assert (tmp_path / "allow_macs.txt").is_file()
+
+    dns = tmp_path / "dnsmasq.conf"
+    evilportal._write_dnsmasq(dns, "wlan0", "10.0.0.1", True)
+    assert "no-resolv" not in dns.read_text()
+    evilportal._write_dnsmasq(dns, "wlan0", "10.0.0.1", False)
+    assert "no-resolv" in dns.read_text()

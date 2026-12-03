@@ -158,6 +158,7 @@ payloads and logs survive an update.
 - [docs/compatibility.md](docs/compatibility.md) — what is ready, unverified,
   unavailable or deliberately disabled.
 - [docs/themes.md](docs/themes.md) — Pager-style theme folders, palette, components and templates.
+- [docs/wifiops.md](docs/wifiops.md) — PineAP pool, cracking, WPS, EAP, chain, PCAP, dashboard and Kismet.
 - [docs/payload-api.md](docs/payload-api.md) — payload manifest and SDK.
 - [docs/install.md](docs/install.md) — host install, controls and first run.
 - [docs/flashing.md](docs/flashing.md) — image writing and first boot.
@@ -192,6 +193,13 @@ the typed token `PORTAL`; a random per-run token gates the remote
 `/creds`, `/ssid` and `/clear` pages so clients on the captive network cannot
 read or clear the loot. Drop custom HTML into `/var/lib/cinder/portals/` or use
 the in-app custom path.
+
+**Wi-Fi → Wi-Fi Ops** adds Pineapple-style workflows: a persistent PineAP SSID
+pool advertised as a multi-BSSID AP, on-device aircrack-ng/hashcat cracking,
+WPS PixieDust/PIN tools, hostapd-mana EAP capture, a guided capture → portal
+chain, monitor PCAP/channel statistics, a token-gated LAN dashboard and optional
+Kismet capture. Each tool is capability-gated and reports missing packages
+instead of faking success. See [docs/wifiops.md](docs/wifiops.md).
 
 **Wi-Fi → Radio adapters** shows USB/driver/monitor/AP/default roles and stores
 a preferred monitor adapter. The default-route interface is refused for
