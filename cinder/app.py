@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
+import pwd
 import shutil
 import subprocess
 import time
@@ -56,6 +58,7 @@ class App:
         self.caps: dict[str, Capability] = {}
         self.recon_scanner = None
         self.recon_bands = {"2.4", "5"}
+        self.suspended_app = None
         self._probe_capabilities()
         self._apply_accent()
 
@@ -294,6 +297,14 @@ class App:
         try:
             while self.running:
                 self.time_now = time.time()
+                if self.suspended_app is not None:
+                    if self.suspended_app.poll() is None:
+                        time.sleep(0.05)
+                        continue
+                    proc, self.suspended_app = self.suspended_app, None
+                    self.log.event("app", "exit", code=proc.returncode)
+                    self.update_rf_state(force=True)
+                    self.dirty = True
                 for event in self.input.poll(0.06):
                     if event.ctrl and event.key == "q":  # ctrl+q quits the UI
                         self.running = False
@@ -326,6 +337,49 @@ class App:
             self.shutdown()
         return 0
 
+    def launch_fullscreen(self, argv: list[str], name: str = "") -> bool:
+        """Stop drawing and hand the panel to a native full-screen app."""
+        if self.sim:
+            self.toast(f"simulator: would launch {name or argv[0]}")
+            return True
+        if self.suspended_app is not None and self.suspended_app.poll() is None:
+            self.toast("an app is already running")
+            return False
+        env = os.environ.copy()
+        env.update({
+            "HOME": "/home/kali",
+            "USER": "kali",
+            "LOGNAME": "kali",
+            "SHELL": "/bin/bash",
+            "XDG_RUNTIME_DIR": "/run/user/1000",
+            "TERM": "linux",
+        })
+        demote = None
+        if os.geteuid() == 0:
+            try:
+                user = pwd.getpwnam("kali")
+            except KeyError:
+                user = None
+            if user is not None:
+                def demote() -> None:
+                    os.setgroups([])
+                    os.setgid(user.pw_gid)
+                    os.setuid(user.pw_uid)
+        try:
+            proc = subprocess.Popen(
+                argv, cwd="/home/kali", env=env, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True, preexec_fn=demote,
+            )
+        except OSError as exc:
+            self.toast(f"launch failed: {exc}")
+            return False
+        self.suspended_app = proc
+        self.log.event("app", "launch", name=name, pid=proc.pid,
+                       argv=" ".join(argv))
+        self.dirty = True
+        return True
+
     def draw(self) -> None:
         screen = self.screen
         if screen is None:
@@ -347,6 +401,16 @@ class App:
         c.text((x + 10, y + 10), text, theme.TEXT_FONT, theme.TEXT, anchor="lm")
 
     def shutdown(self) -> None:
+        if self.suspended_app is not None:
+            try:
+                self.suspended_app.terminate()
+                self.suspended_app.wait(timeout=2)
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    self.suspended_app.kill()
+                except OSError:
+                    pass
+            self.suspended_app = None
         scanner = getattr(self, "recon_scanner", None)
         if scanner is not None:
             try:

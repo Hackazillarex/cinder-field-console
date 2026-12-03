@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shlex
+
 from ..hardware import apps, zerodesk
 from ..ui.widgets import MenuItem
 from .base import ListScreen, TextScreen
@@ -50,7 +52,11 @@ class AppDetailScreen(ListScreen):
         self.entry = entry
         self.title = entry.name
         self.subtitle = entry.detail
+        launch_ok = entry.source == "APPLaunch" and bool(entry.exec)
         self.set_items([
+            MenuItem("Launch on device", "CINDER pauses", status="available",
+                     enabled=launch_ok,
+                     reason="desktop app: use Open in ZeroDesk", icon="power"),
             MenuItem("Open in ZeroDesk", "browser Apps window", status="available",
                      icon="net"),
             MenuItem("Open App Store", "install more apps", status="available",
@@ -59,6 +65,15 @@ class AppDetailScreen(ListScreen):
         ], keep=False)
 
     def on_activate(self, item: MenuItem) -> None:
+        if item.label == "Launch on device":
+            argv = [part for part in shlex.split(self.entry.exec)
+                    if not part.startswith("%")]
+            if not argv:
+                self.app.toast("this app has no launch command")
+                return
+            if not self.app.launch_fullscreen(argv, self.entry.name):
+                self.app.toast("app did not start")
+            return
         if item.label == "Open in ZeroDesk":
             self.app.push(TextScreen(self.app, "Open in ZeroDesk", [
                 "# open this app",

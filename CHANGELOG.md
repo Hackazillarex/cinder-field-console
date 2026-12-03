@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.44 — 2026-12-03
+
+Planes Overhead and native app launch.
+
+### Fixed
+
+- Planes Overhead is a static binary, so ZeroDesk's `LD_PRELOAD` virtual
+  framebuffer cannot intercept it. It was writing directly to `/dev/fb0` and
+  fighting CINDER. Added a **Planes** home module and **Apps → Launch on
+  device**, which suspends CINDER's drawing and input loop, hands the panel to
+  the app, then resumes CINDER when the app exits.
+- Added a direct Planes tile when the app is installed.
+
 ## 0.6.43 — 2026-12-03
 
 RaspyJack guard path-unit fix.

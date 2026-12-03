@@ -31,6 +31,26 @@ def test_installed_apps_parse_and_skip_hidden(tmp_path, monkeypatch):
     assert "Utility" in rows[0].detail
 
 
+def test_app_detail_offers_fullscreen_launch(tmp_path):
+    from cinder.app import App
+    from cinder.screens.apps import AppDetailScreen
+    from cinder.screens.home import HomeScreen
+
+    entry = apps.AppEntry("Planes Overhead", "/usr/bin/planes-overhead",
+                          ["Lifestyle"], "", "APPLaunch", "planes.desktop")
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        app.replace_root(HomeScreen(app))
+        screen = AppDetailScreen(app, entry)
+        app.push(screen)
+        labels = [item.label for item in screen.all_items]
+        assert "Launch on device" in labels
+        screen.on_activate(screen.all_items[0])
+        assert "simulator" in app.toast_text.lower()
+    finally:
+        app.shutdown()
+
+
 def test_apps_and_store_screens_construct(tmp_path):
     from cinder.app import App
     from cinder.screens.apps import AppsScreen, StoreScreen

@@ -16,6 +16,7 @@ MODULES = [
     ("zerodesk", "ZeroDesk", "code", "browser"),
     ("apps", "Apps", "code", "installed"),
     ("store", "Store", "net", "install"),
+    ("planes", "Planes", "net", "aircraft"),
     ("net", "Network", "net", "tools"),
     ("terminal", "Terminal", "code", "kali bash"),
     ("payloads", "Payloads", "code", "python"),
@@ -173,6 +174,14 @@ class HomeScreen(Screen):
             return f"{cached} apps"
         if key == "store":
             return "browser"
+        if key == "planes":
+            from ..hardware import apps
+            cached = getattr(self, "_planes_installed", None)
+            if cached is None:
+                cached = any("planes" in app.name.lower()
+                             for app in apps.installed_apps())
+                self._planes_installed = cached
+            return "installed" if cached else "not installed"
         if key == "terminal":
             return "kali bash"
         if key == "system":
@@ -241,6 +250,19 @@ def _make_screen(app, key: str):
     if key == "store":
         from .apps import StoreScreen
         return StoreScreen(app)
+    if key == "planes":
+        from ..hardware import apps as app_store
+        from .apps import AppDetailScreen
+        from .base import TextScreen
+        entry = next((row for row in app_store.installed_apps()
+                      if "planes" in row.name.lower()), None)
+        if entry is None:
+            return TextScreen(app, "Planes Overhead", [
+                "# not installed",
+                "Install Planes Overhead from the Store.",
+                "It is a live ADS-B radar with routes and alerts.",
+            ], "Planes")
+        return AppDetailScreen(app, entry)
     if key == "net":
         from .network import NetworkScreen
         return NetworkScreen(app)

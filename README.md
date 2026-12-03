@@ -41,10 +41,11 @@ WiFi Pineapple Pager or with any prior DarkCard build.
 - **ZeroDesk** module: starts/stops/updates the `zerodesk-cp0` browser
   desktop and shows its local address. ZeroDesk opens on a phone or computer
   at `http://<device-ip>:8686` or `http://zerodesk.local`.
-- **Apps** module: installed launcher apps, categories, desktop/exec details
-  and an Open in ZeroDesk action. **Store** module: Store address, one-time
-  sign-in QR, installed apps, cache-permission repair and ZeroDesk service
-  state.
+- **Apps** module: installed launcher apps, categories, desktop/exec details,
+  **Launch on device** for native apps (CINDER pauses while the app owns the
+  panel) and an Open in ZeroDesk action. **Store** module: Store address,
+  one-time sign-in QR, installed apps, cache-permission repair and ZeroDesk
+  service state. A **Planes** tile opens Planes Overhead directly.
 - Ported Pager tools: **GITGREP**, **PHONEPHREAK**, **IoTJACK Recon**,
   **MIRRORCAST**, the token-gated **PWRLVL9000** web console, **FTKRACK** and
   **SHARD** (both need a monitor adapter), with loot kept in the payload's
