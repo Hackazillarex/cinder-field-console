@@ -1,0 +1,929 @@
+"""Virtual Cardputer Zero web UI: live screen mirror plus key injection.
+
+The service mirrors the *same* Canvas the device draws and feeds browser key
+events into the *same* application input loop.  It does not start a second
+Cinder and it never touches the framebuffer or evdev directly, so menus, jobs,
+confirmations, scope checks and radio state stay shared with the device.
+
+Access is token-gated.  The token is equivalent to physical access: anyone who
+has the URL can press keys, including confirmation dialogs.  Ctrl+Q is
+deliberately refused so a browser cannot terminate the console.
+"""
+
+from __future__ import annotations
+
+import hmac
+import html
+import io
+import json
+import queue
+import re
+import secrets
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from PIL import Image
+
+from . import theme
+from .input.keys import BASE_CHAR, SHIFT_CHAR, KeyEvent, char_for
+from .version import __version__
+
+MAX_BODY = 4096
+MODIFIERS = ("shift", "ctrl", "alt")
+DEFAULT_PORT = 8080
+
+_ALIASES = {
+    "ok": "enter",
+    "return": "enter",
+    "back": "esc",
+    "escape": "esc",
+    "del": "delete",
+    "pgup": "pageup",
+    "pgdn": "pagedown",
+    "spacebar": "space",
+}
+
+_NAMED = {
+    "esc", "enter", "backspace", "tab", "up", "down", "left", "right",
+    "delete", "home", "end", "pageup", "pagedown", "insert", "help", "menu",
+}
+
+# Reverse the physical key tables so a typed character becomes the same
+# logical key (plus Shift) that the Cardputer keyboard would report.
+_CHAR_KEYS: dict[str, tuple[str, bool]] = {}
+for _name, _ch in BASE_CHAR.items():
+    _CHAR_KEYS.setdefault(_ch, (_name, False))
+for _name, _ch in SHIFT_CHAR.items():
+    _CHAR_KEYS[_ch] = (_name, True)
+
+
+def parse_key(raw, mods=None) -> KeyEvent:
+    """Convert a browser key name/character into a Cinder ``KeyEvent``."""
+    if not isinstance(raw, str):
+        raise ValueError("key must be a string")
+    text = raw.strip("\r\n")
+    if not text or len(text) > 16:
+        raise ValueError("key is empty or too long")
+    if mods is None:
+        mods = []
+    if not isinstance(mods, (list, tuple)):
+        raise ValueError("mods must be a list")
+    clean = [str(value).lower() for value in mods]
+    if len(clean) > len(MODIFIERS) or any(value not in MODIFIERS for value in clean):
+        raise ValueError("invalid modifier")
+    shift = "shift" in clean
+    ctrl = "ctrl" in clean
+    alt = "alt" in clean
+
+    low = text.strip().lower()
+    low = _ALIASES.get(low, low)
+    if low in _NAMED or re.fullmatch(r"f(?:[1-9]|1[0-2])", low):
+        return KeyEvent(key=low, shift=shift, ctrl=ctrl, alt=alt)
+
+    if len(text) == 1:
+        ch = text
+        if ch == " ":
+            return KeyEvent(key="space", ch=" ", shift=shift, ctrl=ctrl, alt=alt)
+        if ch.isalpha():
+            return KeyEvent(key=ch.lower(), ch=ch, shift=shift or ch.isupper(),
+                            ctrl=ctrl, alt=alt)
+        if ch in _CHAR_KEYS:
+            key, needs_shift = _CHAR_KEYS[ch]
+            return KeyEvent(key=key, ch=ch, shift=shift or needs_shift,
+                            ctrl=ctrl, alt=alt)
+        # Printable ASCII that is not part of the physical tables (for example
+        # a browser character produced by a dead key) is still a valid text
+        # character.  Keep the character as its own logical key.
+        return KeyEvent(key=ch, ch=ch, shift=shift, ctrl=ctrl, alt=alt)
+
+    if low in BASE_CHAR:
+        return KeyEvent(key=low, ch=char_for(low, shift), shift=shift,
+                        ctrl=ctrl, alt=alt)
+    raise ValueError("unknown key")
+
+
+def local_addresses() -> list[str]:
+    """Best-effort LAN addresses for the printed URL."""
+    found: list[str] = []
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            address = info[4][0]
+            if address not in found and not address.startswith("127."):
+                found.append(address)
+    except OSError:
+        found = []
+    if not found:
+        try:
+            probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                probe.connect(("192.0.2.1", 9))  # reserved, no packet is sent
+                found.append(probe.getsockname()[0])
+            finally:
+                probe.close()
+        except OSError:
+            pass
+    return found or ["127.0.0.1"]
+
+
+class FrameMirror:
+    """Latest device frame, copied under a lock and cached as PNG."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.image = Image.new("RGB", (theme.WIDTH, theme.HEIGHT), theme.BG)
+        self.version = 0
+        self.updated = time.monotonic()
+        self._cache = b""
+        self._cache_version = -1
+
+    def update(self, image: Image.Image) -> None:
+        try:
+            frame = image.convert("RGB")
+        except Exception:
+            return
+        with self.lock:
+            self.image = frame
+            self.version += 1
+            self.updated = time.monotonic()
+
+    def png(self) -> tuple[bytes, int]:
+        with self.lock:
+            version = self.version
+            if self._cache_version == version and self._cache:
+                return self._cache, version
+            snapshot = self.image.copy()
+        buffer = io.BytesIO()
+        snapshot.save(buffer, format="PNG")
+        data = buffer.getvalue()
+        with self.lock:
+            if version == self.version:
+                self._cache = data
+                self._cache_version = version
+        return data, version
+
+    def age(self) -> float:
+        return max(0.0, time.monotonic() - self.updated)
+
+
+class VirtualKeys:
+    """Thread-safe queue read by ``InputManager`` alongside the real keyboard."""
+
+    def __init__(self) -> None:
+        self._queue: queue.Queue[KeyEvent] = queue.Queue(maxsize=256)
+        self.closed = False
+
+    def feed(self, event: KeyEvent) -> bool:
+        if self.closed:
+            return False
+        try:
+            self._queue.put_nowait(event)
+            return True
+        except queue.Full:
+            return False
+
+    def poll(self, timeout: float = 0.0) -> list[KeyEvent]:
+        events: list[KeyEvent] = []
+        while len(events) < 32:
+            try:
+                events.append(self._queue.get_nowait())
+            except queue.Empty:
+                break
+        if not events and timeout > 0:
+            try:
+                events.append(self._queue.get(timeout=timeout))
+            except queue.Empty:
+                pass
+        return events
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class WebServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, address, ui: "VirtualWebUI"):
+        super().__init__(address, WebHandler)
+        self.ui = ui
+
+
+class WebHandler(BaseHTTPRequestHandler):
+    server_version = "CinderVirtual/1.0"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):  # keep the Cinder log quiet
+        return
+
+    # -- helpers ---------------------------------------------------------
+    def _token(self) -> str:
+        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        return ((query.get("token") or [""])[0]
+                or self.headers.get("X-Cinder-Token", ""))
+
+    def _allowed(self) -> bool:
+        return hmac.compare_digest(self._token(), self.server.ui.token)
+
+    def _send(self, status: int, body, content_type="text/html; charset=utf-8",
+              headers: dict | None = None) -> None:
+        data = body.encode("utf-8") if isinstance(body, str) else body
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; img-src 'self' data:; "
+                "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'",
+            )
+            for key, value in (headers or {}).items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+
+    def _json(self, status: int, payload) -> None:
+        self._send(status, json.dumps(payload) + "\n",
+                   "application/json; charset=utf-8")
+
+    # -- routes ----------------------------------------------------------
+    def do_GET(self):  # noqa: N802
+        path = urlparse(self.path).path or "/"
+        if path == "/favicon.ico":
+            return self._send(204, b"", "image/x-icon")
+        if not self._allowed():
+            if path in ("/", "/index.html"):
+                return self._send(401, _unauthorized_html())
+            return self._send(401, "unauthorized\n", "text/plain; charset=utf-8")
+        ui = self.server.ui
+        if path in ("/", "/index.html"):
+            return self._send(200, _dashboard_html(ui))
+        if path in ("/frame.png", "/screen.png"):
+            data, seq = ui.mirror.png()
+            return self._send(200, data, "image/png", {"X-Cinder-Seq": str(seq)})
+        if path == "/api/status":
+            return self._json(200, ui.status())
+        return self._send(404, "not found\n", "text/plain; charset=utf-8")
+
+    def do_POST(self):  # noqa: N802
+        path = urlparse(self.path).path or "/"
+        if not self._allowed():
+            return self._json(401, {"ok": False, "error": "unauthorized"})
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            return self._json(400, {"ok": False, "error": "bad length"})
+        # Drain the body on routes that do not consume it so the HTTP/1.1
+        # connection stays in sync.
+        if path != "/api/key" and 0 < length <= MAX_BODY:
+            try:
+                self.rfile.read(length)
+            except OSError:
+                pass
+        if path == "/api/panic":
+            self.server.ui.keys.feed(KeyEvent(key="x", ctrl=True))
+            return self._json(200, {"ok": True, "action": "panic"})
+        if path != "/api/key":
+            return self._json(404, {"ok": False, "error": "not found"})
+        if length <= 0 or length > MAX_BODY:
+            return self._json(400, {"ok": False, "error": "bad body"})
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("body must be an object")
+            event = parse_key(payload.get("key"), payload.get("mods") or [])
+            if event.ctrl and event.key == "q":
+                raise ValueError("ctrl+q is reserved for the device")
+        except (ValueError, TypeError, UnicodeDecodeError) as exc:
+            return self._json(400, {"ok": False, "error": str(exc)})
+        if not self.server.ui.keys.feed(event):
+            return self._json(503, {"ok": False, "error": "key queue full"})
+        self.server.ui.keys_sent += 1
+        return self._json(200, {"ok": True, "key": event.key,
+                                "mods": [m for m in MODIFIERS if getattr(event, m)]})
+
+
+class VirtualWebUI:
+    """Owns the HTTP server, the frame mirror and the virtual key queue."""
+
+    def __init__(self, paths, app, port: int = DEFAULT_PORT,
+                 host: str = "0.0.0.0", token: str | None = None):
+        self.paths = paths
+        self.app = app
+        self.host = host
+        requested = DEFAULT_PORT if port is None else int(port)
+        self.requested_port = max(0, min(65535, requested))
+        self.port = self.requested_port
+        self.token = token or secrets.token_urlsafe(9)
+        self.mirror = FrameMirror()
+        self.keys = VirtualKeys()
+        self._sink = self.mirror.update
+        self.server: WebServer | None = None
+        self.thread: threading.Thread | None = None
+        self.running = False
+        self.error = ""
+        self.started_at = 0.0
+        self.hits = 0
+        self.keys_sent = 0
+
+    # -- lifecycle -------------------------------------------------------
+    def start(self) -> bool:
+        if self.running:
+            return True
+        try:
+            self.app.display.add_mirror(self._sink)
+        except AttributeError:
+            pass
+        try:
+            self.app.input.attach(self.keys)
+        except AttributeError:
+            pass
+
+        last_error = ""
+        server = None
+        for candidate in range(self.requested_port, self.requested_port + 4):
+            if candidate > 65535:
+                break
+            try:
+                server = WebServer((self.host, candidate), self)
+                self.port = int(server.server_address[1])
+                break
+            except OSError as exc:
+                last_error = str(exc)
+        if server is None:
+            self._detach()
+            self.error = last_error or "no free port"
+            raise OSError(f"virtual web UI could not bind: {self.error}")
+
+        self.server = server
+        self.thread = threading.Thread(target=server.serve_forever,
+                                       name="cinder-webui", daemon=True)
+        self.thread.start()
+        self.running = True
+        self.started_at = time.monotonic()
+        self._log("start", port=self.port, host=self.host)
+        return True
+
+    def stop(self) -> None:
+        self.running = False
+        self._detach()
+        self.keys.close()
+        server, self.server = self.server, None
+        if server is not None:
+            try:
+                server.shutdown()
+            except Exception:
+                pass
+            try:
+                server.server_close()
+            except Exception:
+                pass
+        self._log("stop")
+
+    def _detach(self) -> None:
+        try:
+            self.app.display.remove_mirror(self._sink)
+        except (AttributeError, ValueError):
+            pass
+        try:
+            self.app.input.detach(self.keys)
+        except (AttributeError, ValueError):
+            pass
+
+    def _log(self, action: str, **fields) -> None:
+        try:
+            self.app.log.event("webui", action, **fields)
+        except Exception:
+            pass
+
+    # -- info ------------------------------------------------------------
+    @property
+    def urls(self) -> list[str]:
+        if self.host not in ("", "0.0.0.0", "::"):
+            return [f"http://{self.host}:{self.port}/?token={self.token}"]
+        return [f"http://{address}:{self.port}/?token={self.token}"
+                for address in local_addresses()]
+
+    @property
+    def primary_url(self) -> str:
+        return self.urls[0]
+
+    def status(self) -> dict:
+        title = ""
+        breadcrumb = ""
+        try:
+            screen = self.app.screen
+            title = getattr(screen, "title", "") or ""
+            breadcrumb = getattr(screen, "breadcrumb", "") or ""
+        except Exception:
+            pass
+        return {
+            "ok": True,
+            "product": "cinder",
+            "version": __version__,
+            "running": self.running,
+            "host": self.host,
+            "port": self.port,
+            "screen": self.mirror.version,
+            "width": theme.WIDTH,
+            "height": theme.HEIGHT,
+            "frame_age": round(self.mirror.age(), 2),
+            "screen_title": title,
+            "breadcrumb": breadcrumb,
+            "keys_sent": self.keys_sent,
+            "uptime": int(max(0.0, time.monotonic() - self.started_at)),
+        }
+
+
+# ---------------------------------------------------------------------------
+# HTML
+# ---------------------------------------------------------------------------
+
+
+def _dashboard_html(ui: VirtualWebUI) -> str:
+    url = html.escape(ui.primary_url)
+    return (_HTML
+            .replace("__TOKEN_JSON__", json.dumps(ui.token))
+            .replace("__URL__", url))
+
+
+def _unauthorized_html() -> str:
+    return _UNAUTHORIZED
+
+
+_HTML = r"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Cinder // Virtual Cardputer</title>
+<style>
+:root{
+  --bg:#07090a;--panel:#101518;--panel-2:#0b1012;--line:#26333a;
+  --accent:#36c9b2;--accent-dim:#1f6e64;--text:#dbe6df;--dim:#7d938a;
+  --faint:#4e6058;--red:#d16b5c;--key:#151d20;--key-hi:#1d292d;
+  --black:#050707;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:
+    radial-gradient(1200px 600px at 50% -20%, #122024 0%, transparent 60%),
+    var(--bg);
+  color:var(--text);font:14px/1.45 ui-monospace,SFMono-Regular,DejaVu Sans Mono,monospace;
+  min-height:100%;
+}
+body:before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:9;
+  background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px);
+  mix-blend-mode:overlay;
+}
+.top{
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:12px 18px;border-bottom:1px solid var(--line);
+  background:linear-gradient(#101619,#0b1012);
+}
+.brand{font-size:15px;letter-spacing:2.5px;color:var(--accent);font-weight:700}
+.brand span{color:var(--dim);font-weight:400;letter-spacing:1.5px}
+.pill{
+  padding:3px 9px;border:1px solid var(--line);border-radius:999px;
+  font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);
+}
+.pill.ok{color:var(--accent);border-color:var(--accent-dim);
+  box-shadow:0 0 12px rgba(54,201,178,.12)}
+.pill.bad{color:var(--red);border-color:#5c2b25}
+.meta{margin-left:auto;color:var(--dim);font-size:11px;text-align:right}
+main{
+  display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;
+  max-width:1240px;margin:0 auto;padding:18px;align-items:start;
+}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+.device-wrap{display:flex;justify-content:center}
+.device{
+  width:100%;max-width:760px;padding:16px 18px 18px;border-radius:18px;
+  background:linear-gradient(160deg,#1b2327,#0c1113 60%);
+  border:1px solid #33454b;
+  box-shadow:0 30px 70px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  position:relative;
+}
+.device:after{ /* speaker/vent dots */
+  content:"";position:absolute;right:20px;bottom:14px;width:74px;height:7px;
+  background-image:radial-gradient(circle,#2c3a3f 1.1px,transparent 1.2px);
+  background-size:7px 7px;opacity:.9;
+}
+.device-top{
+  display:flex;align-items:center;gap:8px;justify-content:space-between;
+  color:var(--faint);font-size:9px;letter-spacing:1.6px;text-transform:uppercase;
+  padding:0 4px 10px;
+}
+.led{width:7px;height:7px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 8px var(--accent);display:inline-block;margin-right:6px}
+.vol{color:var(--faint)}
+.bezel{
+  position:relative;border-radius:9px;padding:11px;
+  background:linear-gradient(#050808,#0b1112);
+  border:1px solid #2a3a3f;box-shadow:inset 0 2px 12px #000;
+}
+#lcd{
+  display:block;width:100%;height:auto;aspect-ratio:320/170;
+  image-rendering:pixelated;background:#000;border-radius:3px;
+  border:1px solid #1d2b2e;
+}
+.offline{
+  position:absolute;inset:11px;display:flex;align-items:center;justify-content:center;
+  background:rgba(3,6,7,.82);color:var(--dim);font-size:12px;letter-spacing:.08em;
+  border-radius:3px;text-align:center;padding:18px;pointer-events:none;
+}
+.offline.hidden{display:none}
+.device-bottom{
+  display:flex;justify-content:space-between;color:var(--faint);
+  font-size:8.5px;letter-spacing:1.6px;text-transform:uppercase;padding:9px 5px 12px;
+}
+.keypad{display:grid;gap:6px}
+.krow{display:grid;gap:6px}
+.key{
+  appearance:none;border:1px solid #2d3d43;border-radius:5px;
+  background:linear-gradient(#1a2428,#11181b);
+  color:var(--text);font:11px/1 ui-monospace,monospace;letter-spacing:.05em;
+  min-height:38px;padding:0 2px;cursor:pointer;
+  box-shadow:0 2px 0 #050809, inset 0 1px 0 rgba(255,255,255,.05);
+  transition:transform .04s ease, border-color .12s ease, color .12s ease,
+             box-shadow .12s ease, background .12s ease;
+  user-select:none;touch-action:manipulation;
+}
+.key:hover{border-color:var(--accent-dim);color:var(--accent)}
+.key.down,.key:active{transform:translateY(1px);box-shadow:0 0 0 #000;
+  background:#0c1315;border-color:var(--accent)}
+.key.mod{color:var(--dim);font-size:10px}
+.key.latched{color:var(--accent);border-color:var(--accent);
+  background:#10201f;box-shadow:0 0 10px rgba(54,201,178,.15)}
+.key.ok{color:var(--accent);border-color:var(--accent-dim)}
+.key.util{font-size:10px;color:var(--dim)}
+.key.space{color:var(--dim);font-size:10px}
+.key.layer{color:#8fd8cc;border-color:#244b47;background:#0d1a1b}
+.side{display:grid;gap:14px;align-content:start}
+.panel{
+  border:1px solid var(--line);background:linear-gradient(#101619,#0b1012);
+  border-radius:10px;padding:13px 14px;
+}
+.panel h2{
+  margin:0 0 9px;font-size:10px;letter-spacing:1.8px;text-transform:uppercase;
+  color:var(--dim);font-weight:600;
+}
+.legend{color:var(--dim);font-size:11px;margin:0 0 9px}
+.legend b{color:var(--text);font-weight:600}
+.url{
+  display:block;padding:9px;border:1px dashed var(--line);border-radius:6px;
+  color:var(--accent);word-break:break-all;font-size:11px;background:#080d0f;
+}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+.act{
+  flex:1 1 auto;min-height:34px;border-radius:5px;border:1px solid var(--line);
+  background:#141c1f;color:var(--text);font:11px ui-monospace,monospace;
+  letter-spacing:.06em;cursor:pointer;padding:0 10px;
+}
+.act:hover{border-color:var(--accent-dim);color:var(--accent)}
+.act.danger{color:var(--red);border-color:#4a2723}
+.act.danger:hover{background:#1d1211;border-color:var(--red)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;min-height:22px}
+.chip{
+  font-size:10px;letter-spacing:.08em;padding:3px 7px;border-radius:999px;
+  border:1px solid var(--line);color:var(--dim);
+}
+.chip.on{color:var(--accent);border-color:var(--accent-dim)}
+.note{color:var(--faint);font-size:10.5px;margin:9px 0 0}
+.note b{color:var(--dim);font-weight:600}
+#flash{
+  position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(10px);
+  background:#0d1719;border:1px solid var(--accent-dim);color:var(--accent);
+  padding:8px 14px;border-radius:999px;font-size:11px;opacity:0;pointer-events:none;
+  transition:opacity .16s ease, transform .16s ease;z-index:20;
+}
+#flash.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#flash.bad{border-color:#5c2b25;color:var(--red)}
+@media(max-width:520px){
+  main{padding:10px;gap:12px}
+  .top{padding:9px 12px}
+  .brand{font-size:12px;letter-spacing:1.6px}
+  .device{padding:12px 12px 14px;border-radius:14px}
+  .key{min-height:34px;font-size:10px}
+  .krow{gap:5px}.keypad{gap:5px}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">CINDER <span>// VIRTUAL CARDPUTER</span></div>
+  <div class="pill" id="state">connecting</div>
+  <div class="meta" id="meta">&mdash;</div>
+</header>
+<main>
+  <section class="device-wrap">
+    <div class="device">
+      <div class="device-top">
+        <span><i class="led"></i>FIELD CONSOLE</span>
+        <span class="vol">VOL &middot; BT &middot; USB</span>
+      </div>
+      <div class="bezel">
+        <img id="lcd" width="320" height="170" alt="Live Cinder device screen">
+        <div class="offline" id="offline">waiting for the device frame&hellip;</div>
+      </div>
+      <div class="device-bottom">
+        <span>M5STACK CARDPUTER ZERO</span><span>320 &times; 170</span>
+      </div>
+      <div class="keypad" id="keypad"></div>
+    </div>
+  </section>
+  <aside class="side">
+    <section class="panel">
+      <h2>Keys</h2>
+      <p class="legend">Click the virtual keypad or type on your computer.
+        <b>SHIFT</b>, <b>CTRL</b> and <b>ALT</b> latch for the next key.
+        <b>SYM</b> and <b>FN</b> switch layers.</p>
+      <div class="chips" id="chips"></div>
+      <div class="row">
+        <button class="act" id="base">BASE</button>
+        <button class="act" id="sym">SYM</button>
+        <button class="act" id="fn">FN</button>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Session</h2>
+      <code class="url" id="url">__URL__</code>
+      <p class="note">This URL carries the access token. Keep it private:
+        it grants the same control as the physical keyboard, including
+        confirmation dialogs.</p>
+      <div class="row">
+        <button class="act" id="reload">Reload frame</button>
+        <button class="act danger" id="panic">Panic stop</button>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>How it works</h2>
+      <p class="note">The page mirrors the device Canvas and injects keys into
+        the running Cinder session. Jobs, loot and radio state are shared; no
+        second console is started. Native full-screen apps temporarily replace
+        the mirrored frame.</p>
+      <p class="note"><b>Ctrl+Q</b> is reserved and cannot quit Cinder from
+        the browser. Use the physical device to stop the console.</p>
+    </section>
+  </aside>
+</main>
+<div id="flash"></div>
+<script>
+const TOKEN = __TOKEN_JSON__;
+const q = (path) => path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
+const lcd = document.getElementById('lcd');
+const offline = document.getElementById('offline');
+const state = document.getElementById('state');
+const meta = document.getElementById('meta');
+const flashEl = document.getElementById('flash');
+const latches = new Set();
+let layer = 'base';
+let seq = -1;
+let online = false;
+let pollTimer = null;
+
+const ROWS = {
+  base: [
+    [['ESC','esc','util'],['TAB','tab','util'],['UP','up','util'],['DN','down','util'],['LT','left','util'],['RT','right','util']],
+    [['1','1'],['2','2'],['3','3'],['4','4'],['5','5'],['6','6'],['7','7'],['8','8'],['9','9'],['0','0'],['BS','backspace','util']],
+    [['Q','q'],['W','w'],['E','e'],['R','r'],['T','t'],['Y','y'],['U','u'],['I','i'],['O','o'],['P','p'],['-','-'],['=','=']],
+    [['CTRL','ctrl','mod'],['A','a'],['S','s'],['D','d'],['F','f'],['G','g'],['H','h'],['J','j'],['K','k'],['L','l'],['ENT','enter','ok']],
+    [['SHIFT','shift','mod'],['Z','z'],['X','x'],['C','c'],['V','v'],['B','b'],['N','n'],['M','m'],[',',','],['.', '.'],['/','/']],
+    [['SYM','','layer:sym'],['FN','','layer:fn'],['ALT','alt','mod'],['SPACE','space','space'],['OK','enter','ok']]
+  ],
+  sym: [
+    [['BASE','','layer:base'],['!','!'],['@','@'],['#','#'],['$','$'],['%','%'],['^','^'],['&','&'],['*','*'],['(','('],[')',')'],['BS','backspace','util']],
+    [['`','`'],['~','~'],['_','_'],['-','-'],['+','+'],['=','='],['[','['],[']',']'],['{','{'],['}','}'],['\\','\\'],['|','|']],
+    [['CTRL','ctrl','mod'],[';',';'],[':',':'],["'","'"],['"','"'],['<','<'],['>','>'],['?','?'],['/', '/'],['ESC','esc','util']],
+    [['SHIFT','shift','mod'],['ALT','alt','mod'],['FN','','layer:fn'],['SPACE','space','space'],['OK','enter','ok']]
+  ],
+  fn: [
+    [['BASE','','layer:base'],['F1','f1'],['F2','f2'],['F3','f3'],['F4','f4'],['F5','f5'],['F6','f6'],['F7','f7'],['F8','f8'],['F9','f9'],['F10','f10'],['F11','f11']],
+    [['F12','f12'],['HOME','home'],['END','end'],['PGUP','pageup'],['PGDN','pagedown'],['INS','insert'],['DEL','delete'],['LT','left'],['UP','up'],['DN','down'],['RT','right'],['ESC','esc','util']],
+    [['CTRL','ctrl','mod'],['SHIFT','shift','mod'],['ALT','alt','mod'],['SPACE','space','space'],['OK','enter','ok']]
+  ]
+};
+
+function renderKeys(){
+  const pad = document.getElementById('keypad');
+  pad.innerHTML = '';
+  for (const row of ROWS[layer]) {
+    const div = document.createElement('div');
+    div.className = 'krow';
+    div.style.gridTemplateColumns = 'repeat(' + row.length + ',minmax(0,1fr))';
+    for (const spec of row) {
+      const label = spec[0], key = spec[1], kind = spec[2] || '';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.tabIndex = -1;
+      let css = 'key';
+      if (kind === 'mod' || kind === 'ok' || kind === 'util' || kind === 'space') css += ' ' + kind;
+      else if (kind.startsWith('layer:')) css += ' layer';
+      button.className = css;
+      if (kind === 'mod' && latches.has(key)) button.classList.add('latched');
+      if (kind === 'space') button.textContent = 'SPACE';
+      else if (label === '\\') button.innerHTML = '&#92;';
+      else button.textContent = label;
+      button.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault(); button.classList.add('down');
+      });
+      button.addEventListener('pointerup', (ev) => {
+        ev.preventDefault(); button.classList.remove('down');
+      });
+      button.addEventListener('pointerleave', () => button.classList.remove('down'));
+      button.addEventListener('click', () => tap(key, kind));
+      div.appendChild(button);
+    }
+    pad.appendChild(div);
+  }
+  renderChips();
+}
+
+function renderChips(){
+  const chips = document.getElementById('chips');
+  const active = [...latches];
+  chips.innerHTML = '';
+  const names = {shift:'SHIFT', ctrl:'CTRL', alt:'ALT'};
+  for (const mod of ['shift','ctrl','alt']) {
+    const chip = document.createElement('span');
+    chip.className = 'chip' + (latches.has(mod) ? ' on' : '');
+    chip.textContent = names[mod];
+    chips.appendChild(chip);
+  }
+  const layerChip = document.createElement('span');
+  layerChip.className = 'chip on';
+  layerChip.textContent = layer.toUpperCase();
+  chips.appendChild(layerChip);
+  if (!active.length) {
+    const hint = document.createElement('span');
+    hint.className = 'chip';
+    hint.textContent = 'NO MODIFIERS';
+    chips.appendChild(hint);
+  }
+}
+
+function flash(text, bad){
+  flashEl.textContent = text;
+  flashEl.className = 'show' + (bad ? ' bad' : '');
+  clearTimeout(flashEl._timer);
+  flashEl._timer = setTimeout(() => { flashEl.className = ''; }, 1800);
+}
+
+async function send(key, mods){
+  try {
+    const response = await fetch(q('/api/key'), {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({key: key, mods: mods})
+    });
+    if (!response.ok) {
+      let detail = 'key rejected';
+      try { const body = await response.json(); detail = body.error || detail; }
+      catch (_) {}
+      flash(detail, true);
+      return false;
+    }
+    return true;
+  } catch (_) {
+    flash('link down', true);
+    return false;
+  }
+}
+
+function tap(key, kind){
+  if (kind.startsWith('layer:')) {
+    layer = kind.slice(6);
+    renderKeys();
+    return;
+  }
+  if (kind === 'mod') {
+    if (latches.has(key)) latches.delete(key); else latches.add(key);
+    renderKeys();
+    return;
+  }
+  const mods = ['shift','ctrl','alt'].filter((mod) => latches.has(mod));
+  send(key, mods);
+  latches.clear();
+  if (layer !== 'base' && kind !== 'layer') layer = 'base';
+  renderKeys();
+  if (document.activeElement && document.activeElement.blur) {
+    document.activeElement.blur();
+  }
+}
+
+const NAMED = {
+  Enter:'enter', Escape:'esc', Backspace:'backspace', Tab:'tab', ' ':'space',
+  ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right',
+  Delete:'delete', Insert:'insert', Home:'home', End:'end',
+  PageUp:'pageup', PageDown:'pagedown'
+};
+for (let i = 1; i <= 12; i++) NAMED['F' + i] = 'f' + i;
+
+window.addEventListener('keydown', (event) => {
+  if (event.target && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
+  if (event.ctrlKey && event.key.toLowerCase() === 'q') {
+    event.preventDefault();
+    flash('ctrl+q is reserved for the device', true);
+    return;
+  }
+  let key = NAMED[event.key];
+  if (!key && event.key.length === 1) key = event.key;
+  if (!key) return;
+  const mods = [];
+  if (event.ctrlKey) mods.push('ctrl');
+  if (event.altKey) mods.push('alt');
+  if (event.shiftKey) mods.push('shift');
+  event.preventDefault();
+  send(key, mods);
+});
+
+async function poll(){
+  clearTimeout(pollTimer);
+  try {
+    const response = await fetch(q('/api/status'), {cache: 'no-store'});
+    if (!response.ok) throw new Error('http ' + response.status);
+    const status = await response.json();
+    online = true;
+    state.textContent = 'linked';
+    state.className = 'pill ok';
+    const title = status.screen_title || 'screen';
+    meta.textContent = [status.version, title, 'seq ' + status.screen,
+                        status.frame_age + 's'].filter(Boolean).join(' \u00b7 ');
+    offline.classList.add('hidden');
+    if (status.screen !== seq) {
+      seq = status.screen;
+      lcd.src = q('/frame.png') + '&seq=' + seq;
+    }
+  } catch (err) {
+    online = false;
+    state.textContent = 'offline';
+    state.className = 'pill bad';
+    meta.textContent = 'retrying\u2026';
+    offline.classList.remove('hidden');
+    offline.textContent = 'device link lost \u2014 check that Cinder is still running';
+  }
+  pollTimer = setTimeout(poll, online ? 300 : 1600);
+}
+
+function setLayer(name){
+  layer = name;
+  renderKeys();
+}
+document.getElementById('base').addEventListener('click', () => setLayer('base'));
+document.getElementById('sym').addEventListener('click', () => setLayer('sym'));
+document.getElementById('fn').addEventListener('click', () => setLayer('fn'));
+document.getElementById('reload').addEventListener('click', () => {
+  lcd.src = q('/frame.png') + '&t=' + Date.now();
+});
+document.getElementById('panic').addEventListener('click', async () => {
+  if (!confirm('Stop all running jobs and release the radio?')) return;
+  try {
+    const response = await fetch(q('/api/panic'), {method: 'POST'});
+    flash(response.ok ? 'panic stop sent' : 'panic failed', !response.ok);
+  } catch (_) { flash('link down', true); }
+});
+lcd.addEventListener('error', () => {
+  offline.classList.remove('hidden');
+  offline.textContent = 'frame unavailable';
+});
+lcd.src = q('/frame.png');
+renderKeys();
+poll();
+</script>
+</body>
+</html>
+"""
+
+
+_UNAUTHORIZED = """<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cinder // Token required</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;
+background:#07090a;color:#dbe6df;font:14px ui-monospace,monospace;padding:24px}
+main{max-width:520px;border:1px solid #26333a;background:#101518;
+border-radius:10px;padding:24px}
+h1{margin:0 0 10px;color:#36c9b2;font-size:16px;letter-spacing:2px}
+p{color:#7d938a;line-height:1.6}
+code{color:#36c9b2;word-break:break-all}
+</style></head><body><main>
+<h1>CINDER // VIRTUAL CARDPUTER</h1>
+<p>This page is token-gated.</p>
+<p>Open the exact URL shown on the device under
+<strong>Settings &rarr; Virtual web UI</strong>. It looks like:</p>
+<p><code>http://&lt;device-ip&gt;:8080/?token=&lt;token&gt;</code></p>
+<p>The access token is generated when the service starts and is printed in
+the Cinder job log.</p>
+</main></body></html>
+"""

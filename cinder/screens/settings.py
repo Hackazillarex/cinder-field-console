@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import asdict
 
 from ..config import Settings, save_settings
@@ -26,12 +27,23 @@ class SettingsScreen(ListScreen):
         current_theme = getattr(getattr(self.app, "theme", None), "info", None)
         theme_name = current_theme.display_name if current_theme is not None else s.theme
         accent_detail = s.accent if s.theme == "cinder-default" else "theme palette"
+        ui = getattr(self.app, "webui", None)
+        webui_detail = f"on · port {ui.port}" if ui is not None else "off"
         items = [
             MenuItem("Theme", theme_name, status="available", icon="settings"),
             MenuItem("Accent colour", accent_detail, status="available", icon="settings"),
             MenuItem("Clock in status bar", _onoff(s.show_clock), status="available", icon="clock"),
             MenuItem("Reduced motion", _onoff(s.reduced_motion), status="available", icon="settings"),
             MenuItem("Start screen", s.start_screen, status="available", icon="wifi"),
+            MenuItem("Virtual web UI", webui_detail,
+                     status="available" if ui is not None else "degraded",
+                     icon="net", meta={"active": ui is not None}),
+            MenuItem("Web UI address",
+                     ui.primary_url.split("/?token=")[0] if ui is not None
+                     else "not running", status="available", icon="net"),
+            MenuItem("Web UI port", str(s.webui_port), status="available", icon="settings"),
+            MenuItem("Web UI autostart", _onoff(s.webui_autostart),
+                     status="available", icon="power"),
             MenuItem("Update URL", s.update_url or "not set", status="available", icon="net"),
             MenuItem("Scope enforcement", _onoff(s.scope_enabled), status="available", icon="shield"),
             MenuItem("Scope allowlist", f"{len(s.scope_allow)} entries", status="available", icon="shield"),
@@ -68,6 +80,17 @@ class SettingsScreen(ListScreen):
         elif item.label == "Start screen":
             s.start_screen = "wifi" if s.start_screen != "wifi" else "home"
             self._apply()
+        elif item.label == "Virtual web UI":
+            self._toggle_webui()
+        elif item.label == "Web UI address":
+            self._webui_info()
+        elif item.label == "Web UI port":
+            self.app.prompt("Web UI port", "TCP port (1024-65535)",
+                            str(s.webui_port), self._set_webui_port)
+        elif item.label == "Web UI autostart":
+            s.webui_autostart = not s.webui_autostart
+            self._persist()
+            self.app.toast("web UI autostart " + _onoff(s.webui_autostart))
         elif item.label == "Update URL":
             self.app.prompt("Update URL", "HTTPS base URL of the release feed",
                             s.update_url, self._set_update_url, max_len=200)
@@ -94,6 +117,89 @@ class SettingsScreen(ListScreen):
             self._about()
 
     # ------------------------------------------------------------------
+    def _toggle_webui(self) -> None:
+        ui = getattr(self.app, "webui", None)
+        if ui is not None:
+            self.app.stop_webui()
+            self.app.toast("virtual web UI stopped")
+            self._build()
+            self.app.invalidate()
+            return
+        self.app.settings.webui_port = max(1024, min(65535,
+                                                     self.app.settings.webui_port))
+        try:
+            self.app.start_webui(port=self.app.settings.webui_port)
+        except OSError as exc:
+            self.app.toast("web UI failed: " + str(exc)[:38])
+            return
+        self.app.toast("web UI " + self.app.webui.primary_url[:44])
+        self._build()
+        self.app.invalidate()
+
+    def _webui_info(self) -> None:
+        ui = getattr(self.app, "webui", None)
+        if ui is None:
+            lines = [
+                "# Virtual web UI",
+                "status   stopped",
+                "",
+                "Select 'Virtual web UI' to start it.",
+                f"port     {self.app.settings.webui_port}",
+                "",
+                "The page mirrors this screen and sends",
+                "keys into this same session. It is",
+                "reachable from a phone or laptop on the",
+                "same network using the printed URL.",
+            ]
+        else:
+            lines = [
+                "# Virtual web UI",
+                f"status   running · port {ui.port}",
+                f"uptime   {int(time.monotonic() - ui.started_at)}s",
+                "",
+                "# open one of these",
+            ]
+            lines += list(ui.urls)
+            lines += [
+                "",
+                f"token    {ui.token}",
+                "",
+                "The token is required for the screen,",
+                "keys and the panic endpoint. Anyone",
+                "with the URL can press keys, including",
+                "confirmation dialogs, so keep it private.",
+                "",
+                "Ctrl+Q cannot quit Cinder from the web.",
+            ]
+        self.app.push(TextScreen(self.app, "Web UI address", lines,
+                                 "Settings / Web UI"))
+
+    def _set_webui_port(self, text: str) -> None:
+        try:
+            value = int(text.strip())
+        except ValueError:
+            self.app.toast("Enter a whole number")
+            return
+        if not 1024 <= value <= 65535:
+            self.app.toast("Port range is 1024-65535")
+            return
+        was_running = getattr(self.app, "webui", None) is not None
+        if was_running:
+            self.app.stop_webui()
+        self.app.settings.webui_port = value
+        self._persist()
+        if was_running:
+            try:
+                self.app.start_webui(port=value)
+                self.app.toast("web UI on port " + str(value))
+            except OSError as exc:
+                self.app.toast("web UI failed: " + str(exc)[:38])
+
+    def _persist(self) -> None:
+        save_settings(self.app.paths, self.app.settings)
+        self._build()
+        self.app.invalidate()
+
     def _set_allow(self, text: str) -> None:
         entries = [part.strip() for part in text.split(",") if part.strip()]
         if not entries:

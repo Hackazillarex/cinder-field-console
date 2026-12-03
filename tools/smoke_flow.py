@@ -26,7 +26,7 @@ from cinder.app import App  # noqa: E402
 from cinder.input.keys import KeyEvent  # noqa: E402
 from cinder.payloads.store import PayloadStore  # noqa: E402
 from cinder.screens.dialogs import DialogScreen, OutputScreen  # noqa: E402
-from cinder.screens.home import HomeScreen  # noqa: E402
+from cinder.screens.home import MODULES, HomeScreen  # noqa: E402
 from cinder.screens.payloads import PayloadDetailScreen, PayloadsScreen  # noqa: E402
 
 
@@ -57,11 +57,12 @@ def main() -> int:
             home = app.screen
             check(home.index == 0, "dashboard rendered with the first tile selected")
             check(app.canvas.image.size == (320, 170), "framebuffer canvas is 320x170")
-            # The grid is a plain list of modules; walk to Payloads with keys.
-            for _ in range(3):
-                home.on_key(KeyEvent("right"))
+            # The home screen is a category carousel; select the module by
+            # key so the smoke flow does not depend on deck ordering.
+            home.select_key("payloads")
             app.draw()
-            check(home.index == 3, "keyboard navigation reached Payloads")
+            check(MODULES[home.index][0] == "payloads",
+                  "carousel navigation reached Payloads")
             home.on_key(KeyEvent("enter"))
             check(isinstance(app.screen, PayloadsScreen), "Enter opened the payload list")
             app.draw()

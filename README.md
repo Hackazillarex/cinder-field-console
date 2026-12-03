@@ -79,6 +79,9 @@ At boot, an animated ARASAKA-themed rain splash plays before the dashboard.
 | ![Payloads](docs/screenshots/06-payloads.png) | ![Settings](docs/screenshots/13-settings.png) |
 | ![Active confirmation](docs/screenshots/17-active-confirm.png) | ![Help](docs/screenshots/14-help.png) |
 
+The browser mirror and virtual keypad are shown in
+[docs/screenshots/25-virtual-web.png](docs/screenshots/25-virtual-web.png).
+
 ## Install on a running device
 
 ```sh
@@ -102,6 +105,25 @@ python3 -m venv /tmp/cinder-venv
 ```
 
 `--sim` never opens `/dev/fb0` or `/dev/input`; it is safe on a workstation.
+
+## Virtual Cardputer web UI
+
+Cinder can show the live device screen in a browser and take key input from it.
+The page is a virtual Cardputer Zero — same framebuffer, same menus, jobs,
+confirmations and radio state — not a second console.
+
+On the device, open **Settings → Virtual web UI** to start it, then
+**Web UI address** to read the token URL. Or start it from the CLI:
+
+```sh
+python3 -m cinder --webui --webui-port 8080
+```
+
+The URL looks like `http://<device-ip>:8080/?token=...`. The token is
+regenerated each run and is equivalent to physical access, so keep it private.
+The page has the full keypad, symbol and function layers, modifier latching
+and a computer-keyboard path. `Ctrl+Q` cannot quit Cinder from the browser.
+See [docs/webui.md](docs/webui.md).
 
 ## Build an SD image
 
@@ -158,6 +180,7 @@ payloads and logs survive an update.
 - [docs/compatibility.md](docs/compatibility.md) — what is ready, unverified,
   unavailable or deliberately disabled.
 - [docs/themes.md](docs/themes.md) — Pager-style theme folders, palette, components and templates.
+- [docs/webui.md](docs/webui.md) — virtual Cardputer screen mirror, browser keypad and token model.
 - [docs/wifiops.md](docs/wifiops.md) — PineAP pool, cracking, WPS, EAP, chain, PCAP, dashboard and Kismet.
 - [docs/payload-api.md](docs/payload-api.md) — payload manifest and SDK.
 - [docs/install.md](docs/install.md) — host install, controls and first run.

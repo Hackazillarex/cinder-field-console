@@ -23,6 +23,12 @@ def _parser() -> argparse.ArgumentParser:
                         help="with --sim, write the latest frame to this PNG")
     parser.add_argument("--data-dir", type=Path, default=None,
                         help="override the runtime data directory")
+    parser.add_argument("--webui", action="store_true",
+                        help="start the virtual Cardputer web UI")
+    parser.add_argument("--webui-port", type=int, default=None,
+                        help="web UI TCP port (default: settings, 8080)")
+    parser.add_argument("--webui-host", default="0.0.0.0",
+                        help="web UI bind address (default: 0.0.0.0)")
     parser.add_argument("--version", action="version", version=f"CINDER {__version__}")
     return parser
 
@@ -35,6 +41,15 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # a bad framebuffer must fail with a clear message
         print(f"cinder: cannot start: {exc}", file=sys.stderr)
         return 1
+    if args.webui:
+        try:
+            ui = app.start_webui(port=args.webui_port or app.settings.webui_port,
+                                 host=args.webui_host)
+        except OSError as exc:
+            print(f"cinder: virtual web UI failed: {exc}", file=sys.stderr)
+        else:
+            for url in ui.urls:
+                print(f"CINDER virtual web UI: {url}", flush=True)
     return app.run()
 
 

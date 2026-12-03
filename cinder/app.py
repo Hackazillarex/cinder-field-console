@@ -67,6 +67,7 @@ class App:
         self.external_fb_pid: int | None = None
         self._last_fb_check = 0.0
         self.theme = None
+        self.webui = None
         self._probe_capabilities()
         self._apply_theme()
 
@@ -243,6 +244,36 @@ class App:
         self._apply_theme()
         self.log.event("theme", "changed", theme=self.settings.theme)
         self.invalidate()
+
+    # ------------------------------------------------------------------
+    # virtual web UI
+    # ------------------------------------------------------------------
+    def start_webui(self, port: int | None = None, host: str = "0.0.0.0"):
+        """Mirror the live screen and accept keys over the LAN.
+
+        The service shares this App instance; it never creates a second
+        console.  Raises ``OSError`` when no port can be bound.
+        """
+        from .webui import VirtualWebUI
+
+        if self.webui is not None and self.webui.running:
+            return self.webui
+        port = self.settings.webui_port if port is None else int(port)
+        ui = VirtualWebUI(self.paths, self, port=port, host=host)
+        ui.start()
+        self.webui = ui
+        self.log.event("webui", "started", url=ui.primary_url, port=ui.port)
+        self.invalidate()
+        return ui
+
+    def stop_webui(self) -> None:
+        ui, self.webui = self.webui, None
+        if ui is not None:
+            try:
+                ui.stop()
+            finally:
+                self.log.event("webui", "stopped")
+                self.invalidate()
 
     # ------------------------------------------------------------------
     # state helpers used by chrome
@@ -435,6 +466,12 @@ class App:
 
     def run(self) -> int:
         self.push_initial()
+        if self.settings.webui_autostart and self.webui is None:
+            try:
+                self.start_webui(port=self.settings.webui_port)
+            except OSError as exc:
+                self.log.event("webui", "start_failed", error=str(exc))
+                self.toast("web UI failed: " + str(exc)[:32])
         self.update_rf_state(force=True)
         last_draw = 0.0
         try:
@@ -591,6 +628,7 @@ class App:
         c.text((x + 10, y + 10), text, theme.TEXT_FONT, theme.TEXT, anchor="lm")
 
     def shutdown(self) -> None:
+        self.stop_webui()
         session = getattr(self, "wardrive_session", None)
         if session is not None:
             try:

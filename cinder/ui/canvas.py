@@ -169,6 +169,7 @@ class Display:
         self.snapshot = snapshot
         self.frame = 0
         self.last: Image.Image | None = None
+        self.mirrors: list = []
         self.fd: int | None = None
         self.fb_path = Path("/dev/fb0")
         self.fb_node = "fb0"
@@ -269,10 +270,28 @@ class Display:
             os.close(self.fd)
             self.fd = None
 
+    # -- mirrors ----------------------------------------------------------
+    def add_mirror(self, callback) -> None:
+        """Register a callback that receives every presented frame."""
+        if callback not in self.mirrors:
+            self.mirrors.append(callback)
+
+    def remove_mirror(self, callback) -> None:
+        try:
+            self.mirrors.remove(callback)
+        except ValueError:
+            pass
+
     # -- output -----------------------------------------------------------
     def present(self, canvas: Canvas) -> None:
         self.frame += 1
         self.last = canvas.image.copy()
+        for callback in tuple(self.mirrors):
+            try:
+                callback(self.last)
+            except Exception:
+                # A mirror must never take the panel down.
+                pass
         if self.sim:
             if self.snapshot is not None:
                 self.snapshot.parent.mkdir(parents=True, exist_ok=True)

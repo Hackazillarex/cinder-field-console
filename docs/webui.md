@@ -1,0 +1,153 @@
+# Virtual Cardputer web UI
+
+Cinder can mirror the live device screen to a browser and accept key events
+from that browser. The page is a virtual Cardputer Zero: the same 320×170
+framebuffer, the same menus, jobs, confirmations and radio state.
+
+It is deliberately **not** a second console. The service shares the running
+`App` instance, so opening a menu, answering a dialog or pressing a keypad
+button in the browser acts on the device session. Nothing is launched twice.
+
+![Virtual Cardputer web UI](screenshots/25-virtual-web.png)
+
+## Start it
+
+On the device:
+
+1. Open **Settings → Virtual web UI**.
+2. Select **Virtual web UI** to start it.
+3. Select **Web UI address** to show the exact URL and token.
+4. Open that URL on a phone or laptop on the same network.
+
+From a checkout or a headless simulator:
+
+```sh
+python3 -m cinder --sim --webui
+python3 -m cinder --webui --webui-port 8080
+```
+
+The CLI prints the URL:
+
+```text
+CINDER virtual web UI: http://192.168.1.50:8080/?token=...
+```
+
+Settings:
+
+| Setting | Meaning |
+|---|---|
+| **Virtual web UI** | Starts or stops the service for this session. |
+| **Web UI address** | Shows the URL, token and status. |
+| **Web UI port** | Preferred TCP port (1024–65535). The service falls back to the next three ports if it is busy. |
+| **Web UI autostart** | Starts the service when Cinder boots. |
+
+The default port is `8080`. The Wi-Fi Ops dashboard uses `8090`, so the two
+can run together.
+
+## Security model
+
+The service binds `0.0.0.0` so a phone can reach it. Every route except the
+favicon requires a random per-run token:
+
+```text
+http://<device-ip>:8080/?token=<token>
+```
+
+The token is generated with `secrets.token_urlsafe` when the service starts and
+is printed in the Cinder job log. It is required for:
+
+- `/` — the virtual Cardputer page
+- `/frame.png` — the live screen
+- `/api/status` — status JSON
+- `/api/key` — key injection
+- `/api/panic` — stop all jobs and release the radio
+
+**The token is equivalent to physical access.** Anyone with the URL can press
+keys, including confirmation dialogs for active radio actions. Use it only on
+a trusted network. The page sets `Referrer-Policy: no-referrer`, a restrictive
+Content-Security-Policy and `Cache-Control: no-store`.
+
+`Ctrl+Q` is refused by the server and the page so a browser cannot terminate
+the Cinder console. Stop the service from Settings or stop Cinder on the
+device. The **Panic stop** button sends `Ctrl+X`, which is the same panic stop
+as the physical keyboard.
+
+The page is served over plain HTTP, so the token is not encrypted in transit.
+Put it behind an SSH tunnel or a TLS reverse proxy if the network is not
+trusted.
+
+## Keypad
+
+The virtual keypad has the Cardputer layout:
+
+- `ESC`, `TAB`, arrow keys and `BS`
+- number row, QWERTY, ASDF and ZXCV rows
+- `SHIFT`, `CTRL` and `ALT` latch for the next key
+- `SYM` switches to the symbol layer, `FN` to function/navigation keys
+- `SPACE`, `ENT` and `OK`
+
+A computer keyboard works at the same time. Named keys (`Enter`, `Escape`,
+arrows, `F1`–`F12`, `Home`, `End`, `PageUp`, `PageDown`, `Insert`, `Delete`)
+are mapped directly. Letters and punctuation use the same key names and Shift
+state as the physical TCA8418 keyboard, so text prompts behave normally.
+
+`Z`/`X`/`C`/`F` still act as arrows on menus, exactly like the device. Text
+fields keep those letters and accept `Alt+Z/X/C/F` for cursor movement.
+
+## How the mirror works
+
+Two small hooks keep the page honest:
+
+- `Display.present()` copies each frame and calls registered mirror callbacks.
+  The web service keeps the latest frame and encodes it as PNG on demand,
+  caching the result until the frame version changes.
+- `InputManager.poll()` drains attached virtual sources alongside evdev, so web
+  keys and physical keys reach the same screen stack.
+
+The page polls `/api/status` and reloads `/frame.png` only when the frame
+sequence changes. Cinder redraws at least twice per second when idle and
+immediately on input or job output.
+
+If a native full-screen app takes over `/dev/fb0`, Cinder pauses drawing and
+the mirrored frame stops updating until that app exits. This is the same
+behaviour as the physical panel.
+
+## Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/` | Virtual Cardputer page |
+| GET | `/frame.png` | Latest screen as PNG |
+| GET | `/api/status` | Version, port, screen sequence, title, frame age, uptime |
+| POST | `/api/key` | `{"key": "enter", "mods": ["shift"]}` |
+| POST | `/api/panic` | `Ctrl+X` panic stop |
+
+POST bodies are limited to 4 KiB. Unknown keys, unknown modifiers and
+`Ctrl+Q` return HTTP 400. A missing or wrong token returns HTTP 401.
+
+## Troubleshooting
+
+**The page says token required.** Open the exact URL from **Settings → Web UI
+address**. The token changes every time the service starts.
+
+**Connection refused.** Confirm the service shows `on` in Settings and that the
+phone is on the same network. Check the port with:
+
+```sh
+ss -ltnp | grep 8080
+```
+
+**The screen does not move.** The device may be showing a native full-screen
+app, or the service was restarted and the browser still has the old token.
+Reload the page.
+
+**The URL shows `127.0.0.1`.** The host has no non-loopback IPv4 address;
+connect from the device itself or use a reachable interface address manually.
+
+## Tests
+
+`tests/test_webui.py` covers key parsing and modifiers, PNG frame encoding and
+caching, token-gated HTTP status/frame/page routes, key injection into
+`InputManager`, the panic endpoint, unknown routes and the Settings screen
+entry. The live page is also checked with a headless browser during release
+verification.

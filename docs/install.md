@@ -130,6 +130,12 @@ On Home, left/right moves between cards in the current category and up/down
 switches between **Field**, **Network**, **Tools** and **System**. The category
 name and accent colour change with the deck.
 
+**Settings → Virtual web UI** starts a browser mirror of the same screen with a
+full virtual keypad. Open the token URL from **Settings → Web UI address** on a
+phone or laptop on the same network. The CLI equivalent is
+`python3 -m cinder --webui --webui-port 8080`. See
+[docs/webui.md](webui.md).
+
 Every destructive action is confirmed. Active actions show an `ACTIVE` badge
 and require explicit confirmation before they can transmit.
 

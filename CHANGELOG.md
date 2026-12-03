@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.17.0 — 2026-12-03
+
+### Added
+
+- **Virtual Cardputer web UI** (`Settings → Virtual web UI`) that mirrors the
+  live 320×170 device Canvas in a browser and injects browser key events into
+  the running Cinder session.
+- A full on-screen keypad with modifier latching, symbol and function layers,
+  arrow/escape/tab keys and a computer-keyboard path.
+- Token-gated HTTP routes for the page, PNG frames, status, key injection and a
+  panic-stop action.
+- `--webui`, `--webui-port` and `--webui-host` CLI options.
+- **Web UI autostart**, port and address controls in Settings.
+- `docs/webui.md`, tests and a release screenshot of the virtual page.
+
+### Changed
+
+- `Display.present()` now notifies registered frame mirrors without affecting
+  the panel path.
+- `InputManager.poll()` can drain virtual key sources alongside evdev, so web
+  and physical keyboards share the same screen stack.
+- Settings now persists `webui_autostart` and `webui_port`.
+
+### Fixed
+
+- `tools/smoke_flow.py` uses the category carousel selector instead of
+  assuming Payloads is the fourth card.
+
+### Security
+
+- The web UI requires a random per-run token for every route, refuses
+  `Ctrl+Q`, caps POST bodies and sends `Referrer-Policy: no-referrer`,
+  `X-Content-Type-Options: nosniff` and a restrictive CSP.
+- The token is documented as equivalent to physical access; the service binds
+  the LAN but is intended for trusted networks.
+
 ## 0.16.0 — 2026-12-03
 
 ### Added
