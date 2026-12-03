@@ -1,4 +1,4 @@
-"""Home dashboard: status strip, safety banner and the module grid."""
+"""Home dashboard: a one-card carousel over the module deck."""
 
 from __future__ import annotations
 
@@ -7,7 +7,15 @@ from ..ui.canvas import Canvas
 from ..ui.widgets import draw_bottom_bar, draw_top_bar
 from .base import Screen
 
-COLS = 4
+PAGE = 4
+CENTER_W = 164
+CENTER_H = 86
+SIDE_W = 58
+SIDE_H = 64
+CENTER_X = theme.WIDTH // 2
+CAROUSEL_CY = 82
+SPACING = 123
+INDICATOR_Y = 130
 
 MODULES = [
     ("wifi", "Wi-Fi", "wifi", "passive scan"),
@@ -33,6 +41,12 @@ MODULES = [
 ]
 
 
+def _mix(first, second, amount: float):
+    """Blend two RGB tuples for the carousel depth effect."""
+    amount = max(0.0, min(1.0, amount))
+    return tuple(int(a + (b - a) * amount) for a, b in zip(first, second))
+
+
 class HomeScreen(Screen):
     title = "Dashboard"
     breadcrumb = "Home"
@@ -40,24 +54,25 @@ class HomeScreen(Screen):
     def __init__(self, app):
         super().__init__(app)
         self.index = 0
+        self.visual_index = 0.0
         self.right_hint = f"{len(MODULES)} modules"
 
     def hints(self):
-        return [("arrows", "Move"), ("enter", "Open"), ("t", "Terminal"), ("s", "Search")]
+        return [("\u25c0 \u25b6", "Pick"), ("\u25b2 \u25bc", "Page"),
+                ("enter", "Open"), ("s", "Search")]
 
     def on_enter(self) -> None:
         self.app.update_rf_state()
 
     def on_key(self, event) -> bool:
-        cols = COLS
         if event.key == "left":
-            self.index = (self.index - 1) % len(MODULES)
+            self._move(-1)
         elif event.key == "right":
-            self.index = (self.index + 1) % len(MODULES)
+            self._move(1)
         elif event.key == "up":
-            self.index = (self.index - cols) % len(MODULES)
+            self._move(-PAGE)
         elif event.key == "down":
-            self.index = (self.index + cols) % len(MODULES)
+            self._move(PAGE)
         elif event.key in ("enter", "space"):
             self.open(self.index)
         elif event.key in ("s", "/"):
@@ -76,6 +91,24 @@ class HomeScreen(Screen):
         else:
             return False
         self.app.invalidate()
+        return True
+
+    def _move(self, step: int) -> None:
+        self.index = (self.index + step) % len(MODULES)
+        if abs(step) > 1:
+            # Page jumps land immediately; left/right animate.
+            self.visual_index = float(self.index)
+
+    def on_tick(self, now: float) -> bool:
+        count = len(MODULES)
+        delta = (self.index - self.visual_index + count / 2.0) % count - count / 2.0
+        if abs(delta) < 0.02:
+            target = float(self.index % count)
+            if abs(self.visual_index - target) > 1e-6:
+                self.visual_index = target
+                return True
+            return False
+        self.visual_index = (self.visual_index + delta * 0.34) % count
         return True
 
     def open(self, index: int) -> None:
@@ -109,43 +142,85 @@ class HomeScreen(Screen):
 
     def draw(self, c: Canvas) -> None:
         draw_top_bar(c, self.app, self)
-        # status strip
-        c.text((theme.PAD, theme.CONTENT_TOP + 2), "FIELD CONSOLE", theme.SMALL_FONT,
-               theme.ACCENT, bold=True)
-        c.text((theme.WIDTH - theme.PAD, theme.CONTENT_TOP + 2),
-               self.app.paths.app.name.upper() if self.app.paths.app.name else "CINDER",
-               theme.SMALL_FONT, theme.TEXT_FAINT, anchor="ra")
-        scope_state = "scope on" if self.app.scope.enabled else "scope off"
-        line2 = (f"BAT {self.app.battery_text() or '--'}     "
-                 f"{self.app.storage_text()}     {scope_state}")
-        c.text((theme.PAD, theme.CONTENT_TOP + 14),
-               c.fit(line2, theme.WIDTH - 2 * theme.PAD, theme.SMALL_FONT),
-               theme.SMALL_FONT, theme.TEXT_DIM)
-        # grid
-        cols = COLS
-        gap = 2
-        tile_w = (theme.WIDTH - 2 * theme.PAD - gap * (cols - 1)) // cols
-        tile_h = 19
-        top = theme.CONTENT_TOP + 25
-        for i, (key, label, icon, sub) in enumerate(MODULES):
-            row, col = divmod(i, cols)
-            in_row = min(cols, len(MODULES) - row * cols)
-            offset = (cols - in_row) * (tile_w + gap) // 2
-            x = theme.PAD + offset + col * (tile_w + gap)
-            y = top + row * (tile_h + gap)
-            selected = i == self.index
-            c.rect((x, y, x + tile_w, y + tile_h),
-                   fill=theme.PANEL_HI if selected else theme.PANEL,
-                   outline=theme.ACCENT if selected else theme.LINE_SOFT)
-            if selected:
-                c.rect((x, y, x + 3, y + tile_h), fill=theme.ACCENT)
-            c.icon(icon, x + 5, y + 4, theme.ACCENT if selected else theme.TEXT_DIM, 12)
-            c.text((x + 21, y + 5), c.fit(label, tile_w - 24, 9, bold=True), 9,
-                   theme.TEXT if selected else theme.TEXT_DIM, bold=selected, anchor="lm")
-            status = self._module_status(key, sub)
-            c.text((x + 21, y + 13), c.fit(status, tile_w - 24, 8),
-                   8, theme.status_colour(self._module_colour(key)), anchor="lm")
+        y = theme.CONTENT_TOP + 2
+        c.text((theme.PAD, y), "FIELD CONSOLE", theme.SMALL_FONT, theme.ACCENT,
+               bold=True)
+        scope = "SCOPE ON" if self.app.scope.enabled else "SCOPE OFF"
+        c.text((theme.WIDTH - theme.PAD, y), scope, theme.SMALL_FONT,
+               theme.ACID if self.app.scope.enabled else theme.AMBER, anchor="ra")
+        c.line((theme.PAD, y + 12, theme.WIDTH - theme.PAD, y + 12),
+               fill=theme.LINE_SOFT)
+        self._draw_carousel(c)
+        self._draw_indicator(c)
+        self.right_hint = f"{self.index + 1:02d}/{len(MODULES)}"
         draw_bottom_bar(c, self, self.right_hint)
+
+    def _draw_carousel(self, c: Canvas) -> None:
+        count = len(MODULES)
+        cards = []
+        for i in range(count):
+            delta = (i - self.visual_index) % count
+            if delta > count / 2.0:
+                delta -= count
+            if abs(delta) > 1.35:
+                continue
+            t = max(0.0, min(1.0, 1.0 - abs(delta)))
+            t = t * t * (3.0 - 2.0 * t)
+            cards.append((i, delta, t))
+        for i, delta, t in sorted(cards, key=lambda row: row[2]):
+            self._draw_card(c, i, delta, t)
+
+    def _draw_card(self, c: Canvas, index: int, delta: float, t: float) -> None:
+        key, label, icon, sub = MODULES[index]
+        w = int(round(SIDE_W + (CENTER_W - SIDE_W) * t))
+        h = int(round(SIDE_H + (CENTER_H - SIDE_H) * t))
+        cx = int(round(CENTER_X + delta * SPACING))
+        x0, y0 = cx - w // 2, CAROUSEL_CY - h // 2
+        x1, y1 = x0 + w, y0 + h
+        fill = _mix(theme.PANEL, theme.PANEL_HI, t)
+        outline = _mix(theme.LINE_SOFT, theme.ACCENT, t)
+        c.rect((x0, y0, x1, y1), fill=fill, outline=outline,
+               width=2 if t > 0.85 else 1)
+        c.rect((x0, y0, x0 + 3, y1), fill=_mix(theme.LINE, theme.ACCENT, t))
+        status = self._module_status(key, sub)
+        status_colour = _mix(theme.TEXT_FAINT,
+                             theme.status_colour(self._module_colour(key)), t)
+        if w >= 120:
+            c.icon(icon, x0 + 12, y0 + 11,
+                   _mix(theme.TEXT_DIM, theme.ACCENT, t), 22)
+            c.text((x0 + 42, y0 + 17),
+                   c.fit(label, max(20, w - 54), 16, bold=True), 16,
+                   _mix(theme.TEXT_DIM, theme.TEXT, t), bold=True, anchor="lm")
+            c.text((x0 + 12, y0 + 49), c.fit(sub, w - 24, 10), 10,
+                   _mix(theme.TEXT_FAINT, theme.TEXT_DIM, t), anchor="lm")
+            c.text((x0 + 12, y0 + 65), c.fit(status, w - 38, 9), 9,
+                   status_colour, anchor="lm")
+            if t > 0.7:
+                c.text((x1 - 12, y0 + 65), "\u203a", 14,
+                       _mix(theme.TEXT_FAINT, theme.ACCENT, t), anchor="rm")
+        else:
+            c.icon(icon, cx - 7, y0 + 8,
+                   _mix(theme.TEXT_FAINT, theme.ACCENT, t), 14)
+            c.text((cx, y0 + 33), c.fit(label, w - 8, 9, bold=True), 9,
+                   _mix(theme.TEXT_FAINT, theme.TEXT_DIM, t), bold=True, anchor="ma")
+            c.text((cx, y0 + 47), c.fit(status, w - 8, 8), 8,
+                   status_colour, anchor="ma")
+
+    def _draw_indicator(self, c: Canvas) -> None:
+        count = len(MODULES)
+        gap = 2
+        usable = theme.WIDTH - 2 * theme.PAD
+        seg_w = max(6, (usable - gap * (count - 1)) // count)
+        total = seg_w * count + gap * (count - 1)
+        sx = theme.PAD + (usable - total) // 2
+        for i in range(count):
+            x = sx + i * (seg_w + gap)
+            if i == self.index:
+                c.rect((x, INDICATOR_Y - 1, x + seg_w, INDICATOR_Y + 5),
+                       fill=theme.ACCENT)
+            else:
+                c.rect((x, INDICATOR_Y, x + seg_w, INDICATOR_Y + 4),
+                       fill=theme.LINE_SOFT)
 
     def _module_status(self, key: str, fallback: str) -> str:
         if key == "help":

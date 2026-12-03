@@ -148,7 +148,7 @@ check.
 
 ```text
 1. dashboard
-  ok  dashboard rendered with the first tile selected
+  ok  dashboard rendered with the first carousel card selected
   ok  framebuffer canvas is 320x170
   ok  keyboard navigation reached Payloads
   ok  Enter opened the payload list
@@ -246,7 +246,7 @@ Static check:
 | `tests/test_badusb.py` | 7 | DuckyScript key mapping, categorized scripts, dry-run parsing, upload validation, local webhook validation/storage, Payloads-module integration |
 | `tests/test_terminal.py` | 4 | PTY key encoding, ANSI stripping, CRLF/UTF-8 buffering, scrollback keys |
 | `tests/test_update.py` | 5 | Default OTA feed, version ordering, checksum verification, manifest validation, artifact-name safety |
-| `tests/test_ui.py` | 23 | Every module constructs and renders at 320×170, 4×4 home grid fit, home navigation, help, updates, capability/recovery screens, live-scan screen, Wi-Fi-first boot |
+| `tests/test_ui.py` | 23 | Every module constructs and renders at 320×170, home carousel fit and animation, home navigation, help, updates, capability/recovery screens, live-scan screen, Wi-Fi-first boot |
 
 The tests do not require `/dev/fb0`, `/dev/input`, root, a radio or a network
 connection. Network-facing active helpers are either dry-run or expected to be

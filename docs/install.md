@@ -126,7 +126,7 @@ and require explicit confirmation before they can transmit.
 
 ## 4. First run
 
-1. Home shows the module grid and a safety banner.
+1. Home shows the module carousel and a safety banner.
 2. Open **Settings** and review **Scope enforcement** and **Scope allowlist**.
    Enforcement is on by default and the allowlist covers RFC1918 IPv4 ranges
    only. Turning enforcement off still requires confirmation for active
@@ -152,7 +152,7 @@ and require explicit confirmation before they can transmit.
 9. Other payloads appear under the same target menu when their manifest
    declares `"targets": ["wifi"]`. They can read the AP context with
    `api.target()`.
-10. Open the **Terminal** tile on the home grid, press `t`, or use
+10. Open the **Terminal** card on the home carousel, press `t`, or use
    **System → Terminal**, for a real Kali Linux login shell as the `kali` user.
    `Ctrl+Up` / `Ctrl+Down` scroll back.
 11. **Payloads → BadUSB / Ducky scripts** is the USB HID keyboard path. Move the

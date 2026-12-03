@@ -74,19 +74,19 @@ def test_capability_screen_lists_every_probe(app):
     app.pop()
 
 
-def test_type_scale_and_home_grid_fit_the_panel():
+def test_type_scale_and_home_carousel_fit_the_panel():
     assert theme.BODY_FONT >= 11
     assert theme.TITLE_FONT >= 16
     assert theme.SMALL_FONT >= 9
     assert theme.ROW_H >= 19
-    # 5 rows of 4 tiles starting below the status strip.
-    from cinder.screens.home import COLS
-    top = theme.CONTENT_TOP + 25
-    tile_h, gap, rows = 19, 2, 5
-    assert COLS == 4
-    assert len(MODULES) <= COLS * rows
-    bottom = top + (rows - 1) * (tile_h + gap) + tile_h
-    assert bottom <= theme.CONTENT_BOTTOM
+    # One large centre card and a segmented position strip below it.
+    from cinder.screens.home import CAROUSEL_CY, CENTER_H, INDICATOR_Y
+    top = CAROUSEL_CY - CENTER_H // 2
+    bottom = CAROUSEL_CY + CENTER_H // 2
+    assert top > theme.CONTENT_TOP
+    assert bottom < INDICATOR_Y
+    assert INDICATOR_Y + 6 <= theme.CONTENT_BOTTOM
+    assert len(MODULES) > 0
 
 
 def test_proportional_and_mono_faces_measure_differently(app):
@@ -141,3 +141,12 @@ def test_home_navigation_changes_selection(app):
     assert screen.index == 5
     screen.on_key(KeyEvent("left"))
     assert screen.index == 4
+    # Left/right animate the carousel to the target.
+    for _ in range(40):
+        screen.on_tick(0.0)
+    assert abs(screen.visual_index - 4.0) < 0.05
+    # The carousel wraps.
+    screen.index = 0
+    screen.visual_index = 0.0
+    screen.on_key(KeyEvent("left"))
+    assert screen.index == len(MODULES) - 1

@@ -1,9 +1,9 @@
 # Flashing the SD card
 
 > **Status:** the 0.1.1 application was booted from an updated card on a
-> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.11.0
-> application adds the Wi-Fi Evil Portal and RF Ops (BLE trackers, GPS RF
-> survey and the Wi-Fi Attack Lab),
+> physical CardputerZero (CM0 Rev 1.0) and reached the dashboard. The 0.12.0
+> application adds the carousel home screen and the Wi-Fi Evil Portal, plus RF
+> Ops (BLE trackers, GPS RF survey and the Wi-Fi Attack Lab),
 > LoRa/APRS and the universal IR remote, the ARASAKA animated boot
 > screen and preview, WiGLE wardriving (GPS, CSV, local keys UI and upload),
 > USB-aware
@@ -21,7 +21,7 @@
 > USB adapters, MIRRORCAST,
 > token-gated PWRLVL9000, grouped Payloads, and ported GITGREP, PHONEPHREAK and
 > IoTJACK Recon
-> tools; it keeps the home-grid Terminal module with a Kali login shell,
+> tools; it keeps the home-screen Terminal module with a Kali login shell,
 > scrollback and Kali tool PATH, a persistent Settings scope-enforcement toggle,
 > and Bluetooth active BLE/Classic recon with RSSI/vendor details, defensive posture,
 > paired/connected/trusted inventory and a local new-device baseline; it also
@@ -49,8 +49,8 @@ Outputs:
 | `build/cinder-cardputerzero.img.sha256` | checksum |
 | `build/cinder-cardputerzero.img.xz` | compressed copy (with `--xz`) |
 | `build/cinder-cardputerzero.img.xz.sha256` | archive checksum |
-| `build/cinder-0.11.0-source.tar.gz` | source, docs, assets and tests |
-| `build/cinder-0.11.0-source.tar.gz.sha256` | source checksum |
+| `build/cinder-0.12.0-source.tar.gz` | source, docs, assets and tests |
+| `build/cinder-0.12.0-source.tar.gz.sha256` | source checksum |
 
 The build needs `qemu-img`, `guestfish`, `tar` and `sha256sum`. It does not
 need root. The base image defaults to `../build/darkcard.img`; override with

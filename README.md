@@ -22,13 +22,13 @@ At boot, an animated ARASAKA-themed rain splash plays before the dashboard.
 ## What it is
 
 - A 320×170 framebuffer UI written in Python. No X, no Wayland, no desktop.
-- A module grid: Wi-Fi scan (live scan → target → payloads), **Recon**
+- A module carousel: Wi-Fi scan (live scan → target → payloads), **Recon**
   (passive AP/client/probe mapping with a monitor adapter), Bluetooth (active
   BLE/Classic recon, defensive adapter posture, paired inventory and
   new-device baseline), network utilities, Python payloads, IR, USB/serial,
   GPIO, camera/audio, logs, system, settings and recovery.
 - A **Kali Linux terminal** PTY, running as the `kali` user with the normal
-  Kali PATH and profile. Open the **Terminal** tile on the home grid, press
+  Kali PATH and profile. Open the **Terminal** card on the home carousel, press
   `t`, or use System → Terminal; `Ctrl+Up` / `Ctrl+Down` scroll back.
 - Linux/macOS **network inventory** DuckyScript payloads that run offline in
   the target terminal, with no passwords, PSKs, tokens or keychain data.

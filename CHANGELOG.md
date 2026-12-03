@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.0 — 2026-12-03
+
+### Changed
+
+- **Home carousel**: the crowded 4×5 module grid is now a cover-flow carousel
+  with one large selected card, peeking previous/next cards, a segmented
+  position strip and a page counter. Left/right slides one card with an
+  animation; up/down jumps four cards and lands immediately. The top bar keeps
+  battery, RF and clock, while the compact header keeps the scope state.
+- Updated the home screenshots and the module-grid wording in the docs.
+
 ## 0.11.0 — 2026-12-03
 
 ### Added
