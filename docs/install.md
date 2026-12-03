@@ -10,6 +10,9 @@ Requirements:
 - Python 3.9 or newer (the verified image has 3.13)
 - `python3-pil` (Pillow)
 - optional: `python3-numpy` for a faster 16-bit framebuffer path
+- optional for LoRa/APRS: `python3-spidev`, `python3-smbus2` (Cap LoRa-1262)
+- optional for IR: `lirc` tools (`mode2` for receive); IR send uses the kernel
+  `gpio-ir-tx` node directly
 - systemd
 
 ```sh

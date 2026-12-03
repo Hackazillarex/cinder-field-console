@@ -116,7 +116,8 @@ Alt + Z/X/C/F -> cursor movement in text fields
 | Wi-Fi | `nmcli dev wifi` listed nearby APs; `wlan0` connected to `WentzATTNetwork`, `192.168.1.244` | working |
 | Bluetooth | `hci0` up and running, `F0:40:AF:90:8B:6F`, not blocked; `btmgmt find` returned 8–17 BLE/BR-EDR devices per scan with RSSI and cleaned up to `Discovering: no` | active recon working; no pairing or writes |
 | IR receive | `/dev/lirc1` is the RX node; raw `mode2 -H default -d /dev/lirc1` captured 746 pulse/space lines from a remote | working |
-| IR send | `/dev/lirc0` is the GPIO transmitter; lircd inactive, no loaded remotes | unavailable |
+| IR send | `/dev/lirc0` is the GPIO transmitter; raw pulse mode, carrier and 50% duty cycle set directly | working; NEC, Sony, RC5 and JVC frames accepted |
+| LoRa / APRS | `/dev/spidev0.1` and GPIO 22/23/26 exist, EXT 5 V is on; SX1262 MISO stayed idle and the antenna switch at I2C `0x43` was absent | cap not detected; reseat/power needed |
 | GPIO | `gpiochip0` (pinctrl-bcm2835, 54 lines), `gpiochip1` (SPI CS), `gpiochip2` (m5ioe1, 14 lines) | working (read-only) |
 | I²C | `i2cdetect -y 1` responded with devices at `0x10`, `0x34`, `0x51`, `0x68` | working (read-only) |
 | USB | root hub, Genesys Logic hub, USB Ethernet adapter visible in `lsusb` | working |
@@ -129,9 +130,11 @@ Alt + Z/X/C/F -> cursor movement in text fields
 | Logs | session files created under `/var/log/cinder` for each start | working |
 | Storage | rootfs auto-expanded to 28.9 GB; 14 GB free after the image | working |
 
-No active network probe, IR send, GPIO write or system power action was
-performed during this run. Bluetooth active discovery was exercised separately
-for the 0.6.22 check.
+No active network probe, GPIO write or system power action was performed
+during this run. IR key frames were sent to the local emitter and the receiver
+loopback saw the carrier, but no television was available for an end-to-end
+key test. Bluetooth active discovery was exercised separately for the 0.6.22
+check.
 
 ### 1.5 Payload runtime on the target
 
@@ -199,7 +202,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **97 passed, 0 failed**.
+Result: **162 passed, 0 failed**.
 
 Static check:
 
@@ -208,7 +211,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 139 tests cover
+### What the 162 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -217,6 +220,9 @@ Static check:
 | `tests/test_zerodesk.py` | 3 | Address format, not-installed status text, unsupported service action |
 | `tests/test_apps.py` | 3 | Desktop-file parsing/hidden filtering, Apps and Store screen construction, full-screen launch action |
 | `tests/test_wardrive.py` | 5 | WiGLE auth/frequency/CSV rows, credential mode, phone GPS, wardrive screens |
+| `tests/test_aprs.py` | 6 | AX.25 address/frame round trip, APRS position encode/decode, extension bits, invalid callsigns |
+| `tests/test_lora.py` | 8 | 868-923 MHz region fit, settings mode 0600 round trip, callsign/SSID, session text/APRS/TX counters, decode, screens, SX1262 read framing and frequency/bandwidth codes |
+| `tests/test_ir.py` | 8 | Samsung/LG known NEC codes, Sony/JVC/RC5 framing, irdb brand database, direct raw send, unknown remote handling, universal-remote screens |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
 | `tests/test_recon.py` | 8 | Radiotap/802.11 parsing, AP/client/probe tables, cached AP mode, channel plans, JSON export, recon screens and graph |
 | `tests/test_payloads.py` | 8 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import, ported-payload manifests, workflow grouping |
@@ -345,8 +351,9 @@ updated card; see section 1.
 | Active network probes | UNVERIFIED | Ping/TCP/HTTP/traceroute were not sent during the hardware run |
 | Bluetooth active recon | VERIFIED | `btmgmt find` returned BLE/BR-EDR addresses, type, RSSI and flags across repeated scans; discovery was stopped cleanly; no pairing was performed |
 | Ported Pager payloads | GITGREP, PHONEPHREAK, IoTJACK Recon, MIRRORCAST, PWRLVL9000 | VERIFIED | Engines run through the CINDER runner; GITGREP scanned a public repo, MIRRORCAST scanned the LAN, PWRLVL served a token-gated console with shell disabled |
-| IR send | UNAVAILABLE | lircd has no loaded remotes |
+| IR universal remote | READY | 58-brand database and raw pulse send are host-tested; NEC/Sony/RC5/JVC frames were accepted by `/dev/lirc0`, but no TV was available for an end-to-end key test |
 | IR receive with a named remote | PARTIAL | Raw pulses were captured; no remote definition was decoded |
+| LoRa / APRS | UNVERIFIED | SX1262 did not respond on SPI and the antenna switch at I2C `0x43` was not detected; reseat the cap and check EXT 5 V |
 | Audio record | UNVERIFIED | Capture device enumerated, microphone not recorded |
 | Camera | UNAVAILABLE | No capture CLI; IMX219 probe fails on this unit |
 | GPIO writes | DISABLED | Deliberately not exposed |

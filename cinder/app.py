@@ -60,6 +60,7 @@ class App:
         self.recon_bands = {"2.4", "5"}
         self.suspended_app = None
         self.wardrive_session = None
+        self.lora_session = None
         self.external_fb_pid: int | None = None
         self._last_fb_check = 0.0
         self._probe_capabilities()
@@ -104,6 +105,7 @@ class App:
                                 "ES8389 playback verified; capture not recorded",
                                 ["aplay", "arecord"]),
             "camera": self._camera_cap(),
+            "lora": self._lora_cap(),
             "power": self._power_cap(),
             "storage": cap("storage", "Storage", [], hardware=False, verified=True,
                            note="mounted rootfs; auto-expanded to 28.9 GB"),
@@ -127,6 +129,20 @@ class App:
                                   f"{cli} present; IMX219 path unverified", [cli])
         return Capability("camera", "Camera", "unavailable",
                           "no rpicam-still/libcamera-still; capture CLI not installed")
+
+    def _lora_cap(self) -> Capability:
+        if self.sim:
+            return Capability("lora", "LoRa / APRS", "unverified",
+                              "simulator; SX1262 path needs the Cap LoRa-1262",
+                              ["spidev", "smbus2"])
+        try:
+            from .hardware import lora as lora_hw
+            status, detail = lora_hw.capability()
+            return Capability("lora", "LoRa / APRS", status, detail,
+                              ["spidev", "smbus2"])
+        except Exception as exc:
+            return Capability("lora", "LoRa / APRS", "unavailable", str(exc),
+                              ["spidev", "smbus2"])
 
     def _power_cap(self) -> Capability:
         for path in Path("/sys/class/power_supply").glob("*"):
@@ -455,6 +471,13 @@ class App:
             except Exception:
                 pass
             self.wardrive_session = None
+        lora_session = getattr(self, "lora_session", None)
+        if lora_session is not None:
+            try:
+                lora_session.stop()
+            except Exception:
+                pass
+            self.lora_session = None
         if self.suspended_app is not None:
             try:
                 self.suspended_app.terminate()

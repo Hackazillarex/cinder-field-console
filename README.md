@@ -182,6 +182,30 @@ stores the WiGLE API name/token and can upload the latest CSV. Credentials stay
 in `wardrive/wigle.json` mode 0600; uploads always require confirmation. The internal `wlan0` cannot monitor; the
 Alfa AWUS036ACS (RTL8811AU) is supported by the image's `rtl88XXau` driver.
 
+## LoRa / APRS
+
+**LoRa / APRS** drives the Cap LoRa-1262 SX1262 directly over
+`/dev/spidev0.1`, GPIO 22/23/26 and the PI4IOE5V6408 antenna switch at I2C
+`0x43`. It offers CINDER text messages, direct callsign destinations, an inbox
+with RSSI/SNR, and APRS position beacons using the same GPS fix as wardriving.
+Only 868-923 MHz regional profiles are exposed because that is the cap's
+front-end range. Starting the radio is receive-only; every transmit is
+confirmed. The screen reports a missing cap antenna switch instead of
+pretending the radio works.
+
+## Universal IR remote
+
+**Infrared → Universal remote** sends TV keys from a bundled irdb-derived
+database of 58 brands (NEC/NECx, Sony SIRC, RC5 and JVC). It writes raw pulse
+trains to `/dev/lirc0` and sets the carrier and duty cycle directly, so lircd
+and a remote database are not required. `Infrared → Receive raw` still uses
+passive `mode2` on `/dev/lirc1`. A specific television was not available for an
+end-to-end key test; the emitter and receiver loopback were exercised.
+
+The remote database contains/accesses irdb by Simon Peter and contributors,
+used under permission. For licensing details and for information on how to
+contribute to the database, see <https://github.com/probonopd/irdb>.
+
 ## ZeroDesk
 
 **ZeroDesk** is the CardputerZero browser desktop: Finder, Terminal, the

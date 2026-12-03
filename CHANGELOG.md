@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.8.0 — 2026-12-03
+
+LoRa / APRS and the universal IR remote.
+
+### Added
+
+- **LoRa / APRS** module for the Cap LoRa-1262. Direct SX1262 control over
+  `/dev/spidev0.1`, GPIO 22/23/26 and the PI4IOE5V6408 antenna switch at I2C
+  `0x43`; no LVGL app or Meshtastic daemon is needed.
+- Regional 868-923 MHz profiles for US, ANZ, EU 868, Russia, Brazil, Japan,
+  Korea, Taiwan, Singapore, Malaysia, the Philippines and Thailand.
+- CINDER LoRa text messages (`CINDER|source|text`) with broadcast and direct
+  callsign destinations, an inbox, RSSI/SNR and TX/RX counters.
+- APRS AX.25 UI-frame encoder/decoder and position beacons using the GPS fix
+  from gpsd or the Recon phone-GPS page. Manual beacons and an automatic
+  beacon interval are both confirmed before the first transmission.
+- **Infrared → Universal remote**. A bundled irdb-derived database with 58 TV
+  brands and NEC/NECx, Sony SIRC, RC5 and JVC codes.
+- Direct raw IR send on `/dev/lirc0` (`gpio-ir-tx`) with carrier and 50% duty
+  cycle control. lircd and a loaded remote database are no longer required.
+- Brand search, key list, remote info, database/status screens and the existing
+  passive `mode2` receive path.
+
+### Notes
+
+- The Cap LoRa-1262 antenna switch was not detected at I2C `0x43` during the
+  hardware verification run. The LoRa screen reports that honestly and keeps
+  transmit disabled until the cap answers; reseat the cap and check EXT 5 V.
+- IR key transmission was exercised on `/dev/lirc0`; the receiver saw the
+  carrier on `/dev/lirc1`. A specific television was not available for an
+  end-to-end key test.
+
 ## 0.7.2 — 2026-12-03
 
 Boot splash preview.

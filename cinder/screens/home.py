@@ -13,6 +13,7 @@ MODULES = [
     ("wifi", "Wi-Fi", "wifi", "passive scan"),
     ("bluetooth", "Bluetooth", "bt", "recon"),
     ("recon", "Recon", "net", "APs + clients"),
+    ("lora", "LoRa", "net", "APRS"),
     ("zerodesk", "ZeroDesk", "code", "browser"),
     ("apps", "Apps", "code", "installed"),
     ("store", "Store", "net", "install"),
@@ -158,6 +159,15 @@ class HomeScreen(Screen):
                 return "start recon"
             snap = scanner.snapshot()
             return f"{len(snap['aps'])}a {len(snap['clients'])}c"
+        if key == "lora":
+            session = getattr(self.app, "lora_session", None)
+            if session is not None and session.running:
+                status = session.status()
+                return f"{status['rx']} rx" if status["rx"] else "APRS"
+            cap = self.app.caps.get("lora")
+            if cap is not None and cap.status == "degraded":
+                return "cap missing"
+            return "APRS" if cap is None or cap.ok else "unavailable"
         if key == "zerodesk":
             from ..hardware import zerodesk
             if self.app.sim:
@@ -241,6 +251,9 @@ def _make_screen(app, key: str):
     if key == "recon":
         from .recon import ReconScreen
         return ReconScreen(app)
+    if key == "lora":
+        from .lora import LoraScreen
+        return LoraScreen(app)
     if key == "zerodesk":
         from .zerodesk import ZeroDeskScreen
         return ZeroDeskScreen(app)

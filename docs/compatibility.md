@@ -7,7 +7,7 @@ Status words used everywhere in CINDER:
 | **VERIFIED** | Exercised on a physical CardputerZero (CM0 Rev 1.0) with the recorded image. |
 | **READY** | Exercised by the host test suite; no hardware needed. |
 | **UNVERIFIED** | Dependencies and device nodes exist, but the physical path has not been exercised. |
-| **DEGRADED** | Part of the path is verified and part is not (for example IR receive works but send needs lircd remotes). |
+| **DEGRADED** | Part of the path is verified and part is not (for example IR receive works but the physical TV path was not exercised). |
 | **UNAVAILABLE** | A required dependency, node or piece of hardware is absent in this image/unit. The menu item is disabled with a reason. |
 | **DISABLED** | Deliberately not exposed for safety or scope reasons. |
 
@@ -50,7 +50,8 @@ hardware evidence behind each **VERIFIED** row is in
 | Apps / Store modules | `.desktop` inventory + ZeroDesk URLs | VERIFIED | Installed launcher apps parsed on the device; Store address/QR/permission actions wired |
 | Planes Overhead | static APPLaunch app + adsb.lol | VERIFIED | Installed 0.1.1; CINDER hands `/dev/fb0` to it and resumes on exit; live feed reachable |
 | IR receive | `mode2 -H default` + RX `/dev/lirc*` | VERIFIED | RX is `/dev/lirc1`; 746 raw pulse/space lines captured from a remote |
-| IR send | `irsend` + lircd remotes | UNAVAILABLE | `/dev/lirc0` is the transmitter; lircd inactive and no remotes loaded |
+| IR universal remote | raw pulse send on `/dev/lirc0` + irdb database | READY | 58-brand NEC/NECx, Sony SIRC, RC5 and JVC database host-tested; raw send exercised on the device and the receiver saw the carrier. No television was available for an end-to-end key test. Contains/accesses irdb by Simon Peter and contributors, used under permission |
+| LoRa / APRS | SX1262 over `/dev/spidev0.1` + GPIO 22/23/26 + PI4IOE 0x43 | UNVERIFIED | Region/APRS/session/UI code is host-tested; the Cap LoRa-1262 antenna switch was not detected at I2C `0x43` during the hardware run. Reseat the cap and check EXT 5 V |
 | USB inventory | `lsusb`, `lsblk` | VERIFIED | Root hub, Genesys hub and USB Ethernet adapter enumerated |
 | Serial ports | `/dev/ttyACM*`, `ttyUSB*`, … | VERIFIED | No serial device was attached; presence scan returned none |
 | GPIO read | `gpiodetect`, `gpioinfo`, `gpioget` | VERIFIED | `gpiochip0/1/2` and 54+1+14 lines reported |
@@ -95,7 +96,8 @@ hardware evidence behind each **VERIFIED** row is in
 
 1. **Camera is unavailable** on this image/unit: no tested capture CLI and the
    IMX219 probe fails.
-2. **IR send** needs a remote database and a running lircd; neither is present.
+2. **IR send** uses a direct `gpio-ir-tx` pulse path, so lircd is no longer
+   required. The bundled database covers common TV brands.
 3. **GPIO writes** are intentionally absent.
 4. **Internal Wi-Fi monitor mode** is unavailable: the CM0's BCM43439 `wlan0`
    advertises IBSS/managed/AP/P2P only. A monitor-capable USB adapter is
