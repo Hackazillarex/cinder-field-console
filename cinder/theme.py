@@ -30,6 +30,41 @@ AMBER = (232, 178, 84)
 RED = (232, 100, 90)
 BLUE = (108, 172, 224)
 
+#: Defaults used by themes and palette switching.
+DEFAULT_PALETTE = {
+    "BLACK": BLACK,
+    "BG": BG,
+    "PANEL": PANEL,
+    "PANEL_HI": PANEL_HI,
+    "LINE": LINE,
+    "LINE_SOFT": LINE_SOFT,
+    "TEXT": TEXT,
+    "TEXT_DIM": TEXT_DIM,
+    "TEXT_FAINT": TEXT_FAINT,
+    "ACCENT": ACCENT,
+    "ACCENT_DIM": ACCENT_DIM,
+    "ACID": ACID,
+    "AMBER": AMBER,
+    "RED": RED,
+    "BLUE": BLUE,
+}
+
+
+def reset_palette() -> None:
+    """Restore the built-in Cinder palette."""
+    globals().update(DEFAULT_PALETTE)
+
+
+def apply_palette(palette: dict[str, tuple[int, int, int]]) -> None:
+    """Apply named theme colours to the Cinder module globals."""
+    reset_palette()
+    for name, value in (palette or {}).items():
+        key = str(name).upper()
+        if (key in DEFAULT_PALETTE and isinstance(value, (tuple, list))
+                and len(value) == 3):
+            globals()[key] = tuple(int(v) for v in value)
+
+
 # Layout metrics.  Prose and menus use DejaVu Sans; logs and editors use the
 # matching mono face so columns and cursors stay aligned.
 TOP_H = 20
@@ -55,6 +90,7 @@ def status_colour(status: str) -> tuple[int, int, int]:
         "available": ACCENT,
         "unverified": AMBER,
         "degraded": AMBER,
+        "current": ACCENT,
         "unavailable": TEXT_FAINT,
         "error": RED,
         "denied": RED,

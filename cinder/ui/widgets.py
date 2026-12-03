@@ -132,6 +132,13 @@ class MenuList:
 
 
 def draw_top_bar(c: Canvas, app, screen) -> None:
+    themed = getattr(app, "theme", None)
+    if themed is not None:
+        try:
+            if themed.draw_status_bar(c, app, screen):
+                return
+        except Exception:
+            pass
     c.rect((0, 0, theme.WIDTH, theme.TOP_H - 1), fill=theme.BLACK)
     mid = theme.TOP_H // 2
     c.text((theme.PAD, mid), "CINDER", 12, theme.ACCENT, bold=True, anchor="lm")
@@ -187,14 +194,16 @@ def draw_bottom_bar(c: Canvas, screen, extra_right: str = "") -> None:
                theme.SMALL_FONT, theme.TEXT_FAINT, anchor="rm")
 
 
-def progress(c: Canvas, x: int, y: int, w: int, fraction: float, colour=theme.ACCENT) -> None:
+def progress(c: Canvas, x: int, y: int, w: int, fraction: float, colour=None) -> None:
+    colour = theme.ACCENT if colour is None else colour
     fraction = max(0.0, min(1.0, fraction))
     c.rect((x, y, x + w, y + 6), fill=theme.PANEL, outline=theme.LINE)
     if fraction > 0:
         c.rect((x + 1, y + 1, x + 1 + int((w - 2) * fraction), y + 5), fill=colour)
 
 
-def chip(c: Canvas, x: int, y: int, text: str, colour=theme.ACCENT) -> int:
+def chip(c: Canvas, x: int, y: int, text: str, colour=None) -> int:
+    colour = theme.ACCENT if colour is None else colour
     h = theme.SMALL_FONT + 6
     w = c.text_width(text, theme.SMALL_FONT, True) + 10
     c.rect((x, y, x + w, y + h), fill=theme.PANEL, outline=colour)

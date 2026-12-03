@@ -23,8 +23,12 @@ class SettingsScreen(ListScreen):
 
     def _build(self) -> None:
         s = self.app.settings
+        current_theme = getattr(getattr(self.app, "theme", None), "info", None)
+        theme_name = current_theme.display_name if current_theme is not None else s.theme
+        accent_detail = s.accent if s.theme == "cinder-default" else "theme palette"
         items = [
-            MenuItem("Accent colour", s.accent, status="available", icon="settings"),
+            MenuItem("Theme", theme_name, status="available", icon="settings"),
+            MenuItem("Accent colour", accent_detail, status="available", icon="settings"),
             MenuItem("Clock in status bar", _onoff(s.show_clock), status="available", icon="clock"),
             MenuItem("Reduced motion", _onoff(s.reduced_motion), status="available", icon="settings"),
             MenuItem("Start screen", s.start_screen, status="available", icon="wifi"),
@@ -46,7 +50,12 @@ class SettingsScreen(ListScreen):
     # ------------------------------------------------------------------
     def on_activate(self, item: MenuItem) -> None:
         s = self.app.settings
-        if item.label == "Accent colour":
+        if item.label == "Theme":
+            self.app.push(ThemePickerScreen(self.app))
+        elif item.label == "Accent colour":
+            if s.theme != "cinder-default":
+                self.app.toast("this theme controls its own accent")
+                return
             s.accent = ACCENTS[(ACCENTS.index(s.accent) + 1) % len(ACCENTS)] \
                 if s.accent in ACCENTS else ACCENTS[0]
             self._apply()
@@ -133,10 +142,10 @@ class SettingsScreen(ListScreen):
         save_settings(self.app.paths, self.app.settings)
         self.app.scope = ScopeGuard(self.app.settings.scope_enabled,
                                     self.app.settings.scope_allow)
-        self.app._apply_accent()
+        self.app._apply_theme()
         self.app.log.event("settings", "changed", **{
             k: getattr(self.app.settings, k)
-            for k in ("accent", "show_clock", "scope_enabled",
+            for k in ("theme", "accent", "show_clock", "scope_enabled",
                       "payload_timeout_default", "payload_memory_mb", "log_retention_days")
         })
         self._build()
@@ -161,6 +170,58 @@ class SettingsScreen(ListScreen):
             "docs/compatibility.md for the exact",
             "status of every module.",
         ], "Settings / About"))
+
+
+class ThemePickerScreen(ListScreen):
+    title = "Themes"
+    breadcrumb = "Settings / Themes"
+    subtitle = "Pager-style theme folders from the device or the built-in pack."
+
+    def on_enter(self) -> None:
+        self.refresh()
+
+    def refresh(self) -> None:
+        from ..theming import discover_themes
+        themes = discover_themes(self.app.paths)
+        items = []
+        for info in themes:
+            current = info.name == self.app.settings.theme
+            status = "current" if current else ("built-in" if info.builtin else "user")
+            detail = "current" if current else info.detail
+            items.append(MenuItem(info.display_name, detail, status=status,
+                                  icon="settings", data=info))
+        if not items:
+            items.append(MenuItem("No themes", "add one under /var/lib/cinder/themes",
+                                  status="unavailable", icon="settings"))
+        self.set_items(items, keep=False)
+        for index, item in enumerate(items):
+            if item.data is not None and item.data.name == self.app.settings.theme:
+                self.menu.index = index
+                break
+        self.app.invalidate()
+
+    def hints(self):
+        return [("up/down", "Move"), ("enter", "Apply"), ("r", "Rescan"), ("esc", "Back")]
+
+    def on_key(self, event) -> bool:
+        if event.key == "r":
+            self.refresh()
+            return True
+        return super().on_key(event)
+
+    def on_activate(self, item: MenuItem) -> None:
+        if item.data is None:
+            return
+        self.app.settings.theme = item.data.name
+        save_settings(self.app.paths, self.app.settings)
+        self.app.reload_theme()
+        applied = getattr(getattr(self.app, "theme", None), "info", None)
+        if applied is not None and applied.name == item.data.name:
+            self.app.toast(f"theme: {applied.display_name}")
+        else:
+            self.app.toast("theme failed to load; using fallback")
+        self.refresh()
+        self.app.invalidate()
 
 
 def _onoff(value: bool) -> str:

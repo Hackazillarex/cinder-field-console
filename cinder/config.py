@@ -72,14 +72,16 @@ class Paths:
         scripts = self.data / "badusb" / "scripts"
         portals = self.data / "portals"
         portal_templates = self.data / "loot" / "evilportal" / "templates"
+        themes = self.data / "themes"
         for path in (self.data, self.payloads_user, self.logs, self.cache, loot, ducky,
-                     scripts, portals, portal_templates):
+                     scripts, portals, portal_templates, themes):
             path.mkdir(parents=True, exist_ok=True)
 
 
 @dataclass
 class Settings:
     accent: str = "teal"
+    theme: str = "cinder-default"
     reduced_motion: bool = False
     show_clock: bool = True
     start_screen: str = "home"  # "home" | "wifi"

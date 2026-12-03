@@ -66,8 +66,9 @@ class App:
         self.jobs: list = []
         self.external_fb_pid: int | None = None
         self._last_fb_check = 0.0
+        self.theme = None
         self._probe_capabilities()
-        self._apply_accent()
+        self._apply_theme()
 
     # ------------------------------------------------------------------
     # capability probe
@@ -210,6 +211,38 @@ class App:
         accent, dim = palettes.get(self.settings.accent, palettes["teal"])
         theme.ACCENT = accent
         theme.ACCENT_DIM = dim
+
+    def _apply_theme(self) -> None:
+        """Load the selected theme and apply its palette to Cinder."""
+        from .theming import ThemeError, load_theme
+
+        theme.reset_palette()
+        self.theme = None
+        requested = self.settings.theme or "cinder-default"
+        try:
+            self.theme = load_theme(self.paths, requested)
+        except ThemeError as exc:
+            self.log.event("theme", "load_failed", theme=requested, error=str(exc))
+        except Exception as exc:
+            self.log.event("theme", "load_failed", theme=requested, error=str(exc))
+        if self.theme is not None:
+            theme.apply_palette(self.theme.palette)
+            for error in self.theme.errors:
+                self.log.event("theme", "warning", theme=requested, detail=error)
+            if (self.theme.info.name == "cinder-default"
+                    and self.settings.accent and self.settings.accent != "teal"):
+                self._apply_accent()
+            self.log.event("theme", "applied", theme=self.theme.info.name,
+                           display=self.theme.info.display_name,
+                           framework=self.theme.info.framework)
+        else:
+            self._apply_accent()
+        self.invalidate()
+
+    def reload_theme(self) -> None:
+        self._apply_theme()
+        self.log.event("theme", "changed", theme=self.settings.theme)
+        self.invalidate()
 
     # ------------------------------------------------------------------
     # state helpers used by chrome

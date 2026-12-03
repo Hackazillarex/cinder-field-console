@@ -137,6 +137,17 @@ def main(argv: list[str] | None = None) -> int:
         render("17-active-confirm")
         app.pop()
 
+        from cinder.screens.settings import ThemePickerScreen
+        app.settings.theme = "pager-amber"
+        app.reload_theme()
+        app.replace_root(HomeScreen(app))
+        render("21-home-amber")
+        app.push(ThemePickerScreen(app))
+        render("22-themes")
+        app.pop()
+        app.settings.theme = "cinder-default"
+        app.reload_theme()
+
         app.shutdown()
 
     for path in written:

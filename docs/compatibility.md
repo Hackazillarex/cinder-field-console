@@ -20,6 +20,7 @@ hardware evidence behind each **VERIFIED** row is in
 | Module | Backend | Status | Notes |
 |---|---|---|---|
 | Framebuffer UI | `/dev/fb_lcd` → panel fb → `/dev/fb0`, Pillow | VERIFIED | 320×170, 16 bpp, stride 640; unblanked via sysfs + `FBIOBLANK`; cold boot to dashboard confirmed |
+| Theme engine | Pager-style theme folders + JSON layers + PNG assets | READY | Host-tested: theme discovery, palette apply/reset, dashboard background, status bar states, custom user theme, and live picker. Cinder Default and Pager Amber render in the simulator; the on-device theme switch was not exercised in this pass |
 | Keyboard | raw `/dev/input/event*` | VERIFIED | TCA8418 at `event3`; Fn arrows plus no-Fn Z/X/C/F navigation, Enter, Esc, Backspace and letter keys captured |
 | Wi-Fi inventory | `nmcli`, `iw` | VERIFIED | `nmcli dev wifi` listed APs; no automatic monitor switch |
 | Wi-Fi live rescan | `nmcli dev wifi rescan` | UNVERIFIED | **ACTIVE**, confirmed, scope-gated; shell scan worked, menu action not run |

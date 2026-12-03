@@ -23,11 +23,11 @@ CATEGORY_LABELS = {
     "tools": "TOOLS",
     "system": "SYSTEM",
 }
-CATEGORY_COLOURS = {
-    "field": theme.ACCENT,
-    "network": theme.BLUE,
-    "tools": theme.AMBER,
-    "system": theme.ACID,
+CATEGORY_PALETTE_NAMES = {
+    "field": "accent",
+    "network": "blue",
+    "tools": "amber",
+    "system": "acid",
 }
 
 MODULES = [
@@ -64,6 +64,60 @@ def _mix(first, second, amount: float):
     return tuple(int(a + (b - a) * amount) for a, b in zip(first, second))
 
 
+DEFAULT_HEADER = {
+    "category": {"x": theme.PAD, "y": theme.CONTENT_TOP + 2, "size": "small",
+                 "bold": True, "anchor": "la"},
+    "index": {"y": theme.CONTENT_TOP + 2, "size": "small", "color": "text_faint",
+              "gap": 6, "anchor": "la"},
+    "scope": {"x": theme.WIDTH - theme.PAD, "y": theme.CONTENT_TOP + 2,
+              "size": "small", "anchor": "ra", "color_on": "acid",
+              "color_off": "amber"},
+    "rule": {"visible": True, "y": theme.CONTENT_TOP + 14, "x0": theme.PAD,
+             "x1": theme.WIDTH - theme.PAD, "color": "line_soft"},
+}
+
+DEFAULT_CAROUSEL = {
+    "center_width": CENTER_W,
+    "center_height": CENTER_H,
+    "side_width": SIDE_W,
+    "side_height": SIDE_H,
+    "center_x": CENTER_X,
+    "center_y": CAROUSEL_CY,
+    "spacing": SPACING,
+    "indicator_y": INDICATOR_Y,
+    "indicator_gap": 2,
+    "indicator_height": 4,
+    "name_size": 16,
+    "sub_size": 10,
+    "status_size": 9,
+    "side_name_size": 9,
+    "side_status_size": 8,
+    "rich_threshold": 120,
+    "stripe_width": 3,
+    "icon_size": 22,
+    "side_icon_size": 14,
+    "arrow_size": 14,
+}
+
+
+def _merge_style(defaults: dict, overrides: dict | None) -> dict:
+    merged = {key: dict(value) if isinstance(value, dict) else value
+              for key, value in defaults.items()}
+    for key, value in (overrides or {}).items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key].update(value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _int(value, default: int) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 class HomeScreen(Screen):
     title = "Dashboard"
     breadcrumb = "Home"
@@ -78,6 +132,52 @@ class HomeScreen(Screen):
         self.visual_index = 0.0
         self.index = self.current_deck()[0]
         self.right_hint = f"{len(self.current_deck())} modules"
+        self._load_style()
+
+    def _load_style(self) -> None:
+        themed = getattr(self.app, "theme", None)
+        style = (themed.home_style if themed is not None else {}) or {}
+        self.header_style = _merge_style(DEFAULT_HEADER, style.get("header"))
+        carousel = _merge_style(DEFAULT_CAROUSEL, style.get("carousel"))
+        self.carousel_style = carousel
+        self.center_w = _int(carousel.get("center_width"), CENTER_W)
+        self.center_h = _int(carousel.get("center_height"), CENTER_H)
+        self.side_w = _int(carousel.get("side_width"), SIDE_W)
+        self.side_h = _int(carousel.get("side_height"), SIDE_H)
+        self.center_x = _int(carousel.get("center_x"), CENTER_X)
+        self.center_y = _int(carousel.get("center_y"), CAROUSEL_CY)
+        self.spacing = _int(carousel.get("spacing"), SPACING)
+        self.indicator_y = _int(carousel.get("indicator_y"), INDICATOR_Y)
+        self.indicator_gap = _int(carousel.get("indicator_gap"), 2)
+        self.indicator_height = _int(carousel.get("indicator_height"), 4)
+        self.name_size = _int(carousel.get("name_size"), 16)
+        self.sub_size = _int(carousel.get("sub_size"), 10)
+        self.status_size = _int(carousel.get("status_size"), 9)
+        self.side_name_size = _int(carousel.get("side_name_size"), 9)
+        self.side_status_size = _int(carousel.get("side_status_size"), 8)
+        self.rich_threshold = _int(carousel.get("rich_threshold"), 120)
+        self.stripe_width = _int(carousel.get("stripe_width"), 3)
+        self.icon_size = _int(carousel.get("icon_size"), 22)
+        self.side_icon_size = _int(carousel.get("side_icon_size"), 14)
+        self.arrow_size = _int(carousel.get("arrow_size"), 14)
+        category_colours = style.get("category_colours")
+        self.category_palette = dict(CATEGORY_PALETTE_NAMES)
+        if isinstance(category_colours, dict):
+            self.category_palette.update({
+                str(key): str(value) for key, value in category_colours.items()
+            })
+
+    def _palette(self, name, fallback):
+        themed = getattr(self.app, "theme", None)
+        if themed is not None:
+            return themed.color(name, fallback)
+        return fallback
+
+    def _size(self, value, default: int) -> int:
+        if isinstance(value, int):
+            return value
+        return {"small": theme.SMALL_FONT, "medium": theme.BODY_FONT,
+                "large": theme.TITLE_FONT}.get(str(value or ""), default)
 
     def current_deck(self) -> list[int]:
         return self.decks[CATEGORY_ORDER[self.category]]
@@ -92,7 +192,9 @@ class HomeScreen(Screen):
 
     @property
     def category_colour(self):
-        return CATEGORY_COLOURS[self.category_key]
+        name = self.category_palette.get(self.category_key, "accent")
+        fallback = getattr(theme, name.upper(), theme.ACCENT)
+        return self._palette(name, fallback)
 
     def select_key(self, key: str) -> None:
         """Move the carousel to a module key, used by screenshots and tests."""
@@ -111,6 +213,7 @@ class HomeScreen(Screen):
                 ("enter", "Open"), ("s", "Search")]
 
     def on_enter(self) -> None:
+        self._load_style()
         self.app.update_rf_state()
 
     def on_key(self, event) -> bool:
@@ -198,24 +301,56 @@ class HomeScreen(Screen):
         self.app.push(PowerScreen(self.app))
 
     def draw(self, c: Canvas) -> None:
+        themed = getattr(self.app, "theme", None)
+        if themed is not None:
+            try:
+                themed.render_background(c)
+            except Exception:
+                pass
         draw_top_bar(c, self.app, self)
-        y = theme.CONTENT_TOP + 2
-        accent = self.category_colour
-        c.text((theme.PAD, y), self.category_label, theme.SMALL_FONT, accent,
-               bold=True)
-        label_w = c.text_width(self.category_label, theme.SMALL_FONT, bold=True)
-        c.text((theme.PAD + label_w + 6, y),
-               f"{self.category + 1}/{len(CATEGORY_ORDER)}",
-               theme.SMALL_FONT, theme.TEXT_FAINT)
-        scope = "SCOPE ON" if self.app.scope.enabled else "SCOPE OFF"
-        c.text((theme.WIDTH - theme.PAD, y), scope, theme.SMALL_FONT,
-               theme.ACID if self.app.scope.enabled else theme.AMBER, anchor="ra")
-        c.line((theme.PAD, y + 12, theme.WIDTH - theme.PAD, y + 12),
-               fill=theme.LINE_SOFT)
+        self._draw_header(c)
         self._draw_carousel(c)
         self._draw_indicator(c)
         self.right_hint = f"{self.local_index + 1:02d}/{len(self.current_deck())}"
         draw_bottom_bar(c, self, self.right_hint)
+
+    def _draw_header(self, c: Canvas) -> None:
+        cat = self.header_style.get("category", {})
+        size = self._size(cat.get("size"), theme.SMALL_FONT)
+        cat_x = _int(cat.get("x"), theme.PAD)
+        cat_y = _int(cat.get("y"), theme.CONTENT_TOP + 2)
+        bold = bool(cat.get("bold", True))
+        anchor = cat.get("anchor") or "la"
+        c.text((cat_x, cat_y), self.category_label, size,
+               self.category_colour, bold=bold, anchor=anchor)
+        index = self.header_style.get("index", {})
+        index_x = index.get("x")
+        if index_x is None:
+            index_x = cat_x + c.text_width(self.category_label, size, bold) + _int(
+                index.get("gap"), 6)
+        c.text((_int(index_x, cat_x), _int(index.get("y"), cat_y)),
+               f"{self.category + 1}/{len(CATEGORY_ORDER)}",
+               self._size(index.get("size"), theme.SMALL_FONT),
+               self._palette(index.get("color", "text_faint"), theme.TEXT_FAINT),
+               anchor=index.get("anchor") or "la")
+        scope = self.header_style.get("scope", {})
+        scope_on = self.app.scope.enabled
+        scope_colour = self._palette(
+            scope.get("color_on" if scope_on else "color_off",
+                      "acid" if scope_on else "amber"),
+            theme.ACID if scope_on else theme.AMBER,
+        )
+        c.text((_int(scope.get("x"), theme.WIDTH - theme.PAD),
+                _int(scope.get("y"), theme.CONTENT_TOP + 2)),
+               "SCOPE ON" if scope_on else "SCOPE OFF",
+               self._size(scope.get("size"), theme.SMALL_FONT),
+               scope_colour, anchor=scope.get("anchor") or "ra")
+        rule = self.header_style.get("rule", {})
+        if rule.get("visible", True):
+            rule_y = _int(rule.get("y"), theme.CONTENT_TOP + 14)
+            c.line((_int(rule.get("x0"), theme.PAD), rule_y,
+                    _int(rule.get("x1"), theme.WIDTH - theme.PAD), rule_y),
+                   fill=self._palette(rule.get("color", "line_soft"), theme.LINE_SOFT))
 
     def _draw_carousel(self, c: Canvas) -> None:
         deck = self.current_deck()
@@ -236,43 +371,49 @@ class HomeScreen(Screen):
     def _draw_card(self, c: Canvas, index: int, delta: float, t: float) -> None:
         key, label, icon, sub, _category = MODULES[index]
         accent = self.category_colour
-        w = int(round(SIDE_W + (CENTER_W - SIDE_W) * t))
-        h = int(round(SIDE_H + (CENTER_H - SIDE_H) * t))
-        cx = int(round(CENTER_X + delta * SPACING))
-        x0, y0 = cx - w // 2, CAROUSEL_CY - h // 2
+        w = int(round(self.side_w + (self.center_w - self.side_w) * t))
+        h = int(round(self.side_h + (self.center_h - self.side_h) * t))
+        cx = int(round(self.center_x + delta * self.spacing))
+        x0, y0 = cx - w // 2, self.center_y - h // 2
         x1, y1 = x0 + w, y0 + h
         fill = _mix(theme.PANEL, theme.PANEL_HI, t)
         outline = _mix(theme.LINE_SOFT, accent, t)
         c.rect((x0, y0, x1, y1), fill=fill, outline=outline,
                width=2 if t > 0.85 else 1)
-        c.rect((x0, y0, x0 + 3, y1), fill=_mix(theme.LINE, accent, t))
+        c.rect((x0, y0, x0 + self.stripe_width, y1),
+               fill=_mix(theme.LINE, accent, t))
         status = self._module_status(key, sub)
         status_colour = _mix(theme.TEXT_FAINT,
                              theme.status_colour(self._module_colour(key)), t)
-        if w >= 120:
+        if w >= self.rich_threshold:
             c.icon(icon, x0 + 12, y0 + 11,
-                   _mix(theme.TEXT_DIM, accent, t), 22)
+                   _mix(theme.TEXT_DIM, accent, t), self.icon_size)
             c.text((x0 + 42, y0 + 17),
-                   c.fit(label, max(20, w - 54), 16, bold=True), 16,
-                   _mix(theme.TEXT_DIM, theme.TEXT, t), bold=True, anchor="lm")
-            c.text((x0 + 12, y0 + 49), c.fit(sub, w - 24, 10), 10,
-                   _mix(theme.TEXT_FAINT, theme.TEXT_DIM, t), anchor="lm")
-            c.text((x0 + 12, y0 + 65), c.fit(status, w - 38, 9), 9,
-                   status_colour, anchor="lm")
+                   c.fit(label, max(20, w - 54), self.name_size, bold=True),
+                   self.name_size, _mix(theme.TEXT_DIM, theme.TEXT, t),
+                   bold=True, anchor="lm")
+            c.text((x0 + 12, y0 + 49), c.fit(sub, w - 24, self.sub_size),
+                   self.sub_size, _mix(theme.TEXT_FAINT, theme.TEXT_DIM, t),
+                   anchor="lm")
+            c.text((x0 + 12, y0 + 65), c.fit(status, w - 38, self.status_size),
+                   self.status_size, status_colour, anchor="lm")
             if t > 0.7:
-                c.text((x1 - 12, y0 + 65), "\u203a", 14,
+                c.text((x1 - 12, y0 + 65), "\u203a", self.arrow_size,
                        _mix(theme.TEXT_FAINT, accent, t), anchor="rm")
         else:
-            c.icon(icon, cx - 7, y0 + 8,
-                   _mix(theme.TEXT_FAINT, accent, t), 14)
-            c.text((cx, y0 + 33), c.fit(label, w - 8, 9, bold=True), 9,
+            c.icon(icon, cx - self.side_icon_size // 2, y0 + 8,
+                   _mix(theme.TEXT_FAINT, accent, t), self.side_icon_size)
+            c.text((cx, y0 + 33),
+                   c.fit(label, w - 8, self.side_name_size, bold=True),
+                   self.side_name_size,
                    _mix(theme.TEXT_FAINT, theme.TEXT_DIM, t), bold=True, anchor="ma")
-            c.text((cx, y0 + 47), c.fit(status, w - 8, 8), 8,
-                   status_colour, anchor="ma")
+            c.text((cx, y0 + 47),
+                   c.fit(status, w - 8, self.side_status_size),
+                   self.side_status_size, status_colour, anchor="ma")
 
     def _draw_indicator(self, c: Canvas) -> None:
         count = len(self.current_deck())
-        gap = 2
+        gap = self.indicator_gap
         usable = theme.WIDTH - 2 * theme.PAD
         seg_w = max(6, (usable - gap * (count - 1)) // count)
         total = seg_w * count + gap * (count - 1)
@@ -280,10 +421,12 @@ class HomeScreen(Screen):
         for i in range(count):
             x = sx + i * (seg_w + gap)
             if i == self.local_index:
-                c.rect((x, INDICATOR_Y - 1, x + seg_w, INDICATOR_Y + 5),
+                c.rect((x, self.indicator_y - 1, x + seg_w,
+                        self.indicator_y + self.indicator_height + 1),
                        fill=self.category_colour)
             else:
-                c.rect((x, INDICATOR_Y, x + seg_w, INDICATOR_Y + 4),
+                c.rect((x, self.indicator_y, x + seg_w,
+                        self.indicator_y + self.indicator_height),
                        fill=theme.LINE_SOFT)
 
     def _module_status(self, key: str, fallback: str) -> str:

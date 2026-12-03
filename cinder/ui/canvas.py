@@ -30,13 +30,13 @@ class Canvas:
     def rect(self, box, fill=None, outline=None, width=1) -> None:
         self.draw.rectangle(box, fill=fill, outline=outline, width=width)
 
-    def line(self, xy, fill=theme.LINE, width=1) -> None:
-        self.draw.line(xy, fill=fill, width=width)
+    def line(self, xy, fill=None, width=1) -> None:
+        self.draw.line(xy, fill=theme.LINE if fill is None else fill, width=width)
 
-    def text(self, xy, text: str, size: int = theme.BODY_FONT, fill=theme.TEXT,
+    def text(self, xy, text: str, size: int = theme.BODY_FONT, fill=None,
              bold: bool = False, anchor: str | None = None, mono: bool = False) -> None:
-        self.draw.text(xy, text, font=self.fonts.get(size, bold, mono), fill=fill,
-                       anchor=anchor)
+        self.draw.text(xy, text, font=self.fonts.get(size, bold, mono),
+                       fill=theme.TEXT if fill is None else fill, anchor=anchor)
 
     def text_width(self, text: str, size: int = theme.BODY_FONT, bold: bool = False,
                    mono: bool = False) -> int:
@@ -73,13 +73,15 @@ class Canvas:
             out.append(line)
         return out
 
-    def hatch(self, box, colour=theme.LINE_SOFT, step: int = 6) -> None:
+    def hatch(self, box, colour=None, step: int = 6) -> None:
+        colour = theme.LINE_SOFT if colour is None else colour
         x0, y0, x1, y1 = box
         for x in range(x0 - (y1 - y0), x1, step):
             self.draw.line((x, y1, x + (y1 - y0), y0), fill=colour)
 
     # icons ---------------------------------------------------------------
-    def icon(self, name: str, x: int, y: int, colour=theme.ACCENT, size: int = 12) -> None:
+    def icon(self, name: str, x: int, y: int, colour=None, size: int = 12) -> None:
+        colour = theme.ACCENT if colour is None else colour
         d = self.draw
         r = size // 2
         cx, cy = x + r, y + r

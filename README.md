@@ -30,6 +30,10 @@ At boot, an animated ARASAKA-themed rain splash plays before the dashboard.
   new-device baseline), LoRa, RF Ops and Planes. Network, Tools and System hold
   the remaining utilities, terminal, payloads, hardware I/O, logs, settings and
   recovery tools.
+- **Pager-style themes** in Settings → Theme: a theme folder contains
+  `theme.json`, JSON components/layers, templates and PNG assets. Built-ins are
+  **Cinder Default** and **Pager Amber**; user themes go in
+  `/var/lib/cinder/themes/`. See [docs/themes.md](docs/themes.md).
 - A **Kali Linux terminal** PTY, running as the `kali` user with the normal
   Kali PATH and profile. Open the **Terminal** card on the home carousel, press
   `t`, or use System → Terminal; `Ctrl+Up` / `Ctrl+Down` scroll back.
@@ -152,6 +156,7 @@ payloads and logs survive an update.
   primary sources.
 - [docs/compatibility.md](docs/compatibility.md) — what is ready, unverified,
   unavailable or deliberately disabled.
+- [docs/themes.md](docs/themes.md) — Pager-style theme folders, palette, components and templates.
 - [docs/payload-api.md](docs/payload-api.md) — payload manifest and SDK.
 - [docs/install.md](docs/install.md) — host install, controls and first run.
 - [docs/flashing.md](docs/flashing.md) — image writing and first boot.

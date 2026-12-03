@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.14.0 — 2026-12-03
+
+### Added
+
+- **Pager-style theme engine**: themes are folders with `theme.json`,
+  `components/*.json` and `assets/*`. The manifest registers the dashboard,
+  status bar and named templates, and holds the named RGB palette.
+- **Settings → Theme** picker with live apply/rescan. Built-in
+  **Cinder Default** and **Pager Amber** themes; user themes load from
+  `/var/lib/cinder/themes/`.
+- JSON **layers** support text, image, variable, `rect` and `line`; images can
+  be recoloured through the palette; variables use string, toggle, radio and
+  signal templates.
+- The status bar is now a theme component with state-specific items for
+  battery, RF, TX and the Sym indicator.
+- The home dashboard background and carousel geometry/typography are read from
+  the dashboard component; the module data and carousel behaviour stay native.
+- `docs/themes.md` documents the Cinder adaptation and differences from the
+  Pager format.
+
+### Changed
+
+- The global Cinder palette is applied from the selected theme, so every
+  existing screen picks up theme colours immediately.
+- The canvas and widget helpers now resolve palette defaults at draw time.
+- Added theme screenshots and theme build-image verification.
+
 ## 0.13.0 — 2026-12-03
 
 ### Changed

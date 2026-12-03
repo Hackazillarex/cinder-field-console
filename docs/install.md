@@ -135,7 +135,9 @@ and require explicit confirmation before they can transmit.
 2. Open **Settings** and review **Scope enforcement** and **Scope allowlist**.
    Enforcement is on by default and the allowlist covers RFC1918 IPv4 ranges
    only. Turning enforcement off still requires confirmation for active
-   actions.
+   actions. **Settings → Theme** switches between the built-in Cinder Default
+   and Pager Amber themes, or any Pager-style folder under
+   `/var/lib/cinder/themes/`.
 3. Open **Recon** and use **Cached AP snapshot** for an AP-only view, or plug
    in a monitor-capable USB adapter and choose **Start live recon** for APs,
    clients and probe requests.

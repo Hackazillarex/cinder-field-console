@@ -124,6 +124,8 @@ stat /opt/cinder/assets/portals/README.md
 stat /opt/cinder/assets/portals/bruce/en/google.html
 stat /opt/cinder/assets/portals/bruce/NOTICE.md
 stat /opt/cinder/assets/portals/bruce/LICENSE
+stat /opt/cinder/assets/themes/cinder-default/theme.json
+stat /opt/cinder/assets/themes/pager-amber/theme.json
 stat /etc/systemd/system/cinder.service
 stat /etc/systemd/system/cinder-zerodesk-install.service
 stat /etc/systemd/system/cinder-clean.service

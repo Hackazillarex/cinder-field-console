@@ -207,7 +207,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **185 passed, 0 failed**.
+Result: **190 passed, 0 failed**.
 
 Static check:
 
@@ -216,7 +216,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 185 tests cover
+### What the 190 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -231,6 +231,7 @@ Static check:
 | `tests/test_tracker.py` | 4 | btmon advertisement parsing, Find My/Tile/SmartTag classification, sighting history/following, tracker screens |
 | `tests/test_rfsurvey.py` | 4 | sample sources, GPS heatmap, CSV/GeoJSON export, channel counts, survey screens |
 | `tests/test_attacklab.py` | 5 | channel mapping, tool gates, invalid-target rejection, live-Recon target merge, attack screens and Wi-Fi-module routing |
+| `tests/test_theming.py` | 5 | Theme discovery, palette apply/reset, dashboard/status bar rendering, theme picker, custom user theme loading |
 | `tests/test_evilportal.py` | 5 | AP-tag parsing, SSID/password modes, template discovery (including the AGPL Bruce source label and CSV prefix) and custom paths, options round trip, CSV capture, token-gated admin/CSV endpoints, captive-probe redirect, screen construction and start gating |
 | `tests/test_radio.py` | 3 | monitor/BLE leases, busy exclusion, adapter status lines |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
@@ -276,7 +277,7 @@ on the device, at 3× scale (960×510):
 /tmp/cinder-venv/bin/python tools/render_screens.py
 ```
 
-The output is 20 PNGs in `docs/screenshots/`:
+The output is 22 PNGs in `docs/screenshots/`:
 
 | File | Screen |
 |---|---|
@@ -300,6 +301,8 @@ The output is 20 PNGs in `docs/screenshots/`:
 | `18-updates.png` | Update policy and image marker |
 | `19-wifi-live-scan.png` | Continuous Wi-Fi live scan |
 | `20-evil-portal.png` | Evil Portal settings and start screen |
+| `21-home-amber.png` | Alternate Pager Amber theme on Home |
+| `22-themes.png` | Theme picker in Settings |
 
 Screenshots are rendered from simulator fixtures. They show layout; the
 physical dashboard was confirmed separately.
@@ -343,6 +346,8 @@ What the builder verifies with a read-only `guestfish` mount:
 - `/opt/cinder/assets/portals/en/google.html` and the portal README exist;
 - the optional AGPL `assets/portals/bruce/` set, its `NOTICE.md` and `LICENSE`
   exist;
+- `/opt/cinder/assets/themes/cinder-default/theme.json` and
+  `/opt/cinder/assets/themes/pager-amber/theme.json` exist;
 - `/etc/systemd/system/cinder.service` exists;
 - `/var/lib/cinder` and `/var/log/cinder` exist;
 - `cinder.service` is linked into `multi-user.target.wants`;
