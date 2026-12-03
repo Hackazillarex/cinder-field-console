@@ -202,7 +202,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **162 passed, 0 failed**.
+Result: **163 passed, 0 failed**.
 
 Static check:
 
@@ -211,7 +211,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 162 tests cover
+### What the 163 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -221,7 +221,7 @@ Static check:
 | `tests/test_apps.py` | 3 | Desktop-file parsing/hidden filtering, Apps and Store screen construction, full-screen launch action |
 | `tests/test_wardrive.py` | 5 | WiGLE auth/frequency/CSV rows, credential mode, phone GPS, wardrive screens |
 | `tests/test_aprs.py` | 6 | AX.25 address/frame round trip, APRS position encode/decode, extension bits, invalid callsigns |
-| `tests/test_lora.py` | 8 | 868-923 MHz region fit, settings mode 0600 round trip, callsign/SSID, session text/APRS/TX counters, decode, screens, SX1262 read framing and frequency/bandwidth codes |
+| `tests/test_lora.py` | 9 | 868-923 MHz region fit, settings mode 0600 round trip, callsign/SSID, session text/APRS/TX counters, decode, screens, SX1262 read framing and frequency/bandwidth codes |
 | `tests/test_ir.py` | 8 | Samsung/LG known NEC codes, Sony/JVC/RC5 framing, irdb brand database, direct raw send, unknown remote handling, universal-remote screens |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
 | `tests/test_recon.py` | 8 | Radiotap/802.11 parsing, AP/client/probe tables, cached AP mode, channel plans, JSON export, recon screens and graph |

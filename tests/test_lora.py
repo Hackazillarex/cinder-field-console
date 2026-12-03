@@ -146,3 +146,25 @@ def test_sx1262_frequency_and_bandwidth():
     assert radio._bandwidth_code(125) == 0x0B
     assert radio._bandwidth_code(250) == 0x04
     assert radio._bandwidth_code(500) == 0x05
+
+
+def test_sx1262_configure_sequence():
+    radio = lora.Sx1262()
+    sent = []
+
+    def fake_xfer(payload):
+        sent.append(list(payload))
+        return [0] * len(payload)
+
+    radio._xfer = fake_xfer
+    settings = lora.LoraSettings(region="US", callsign="N0CALL")
+    radio.configure(settings)
+    commands = {payload[0] for payload in sent if payload}
+    for command in (0x80, 0x96, 0x97, 0x89, 0x8A, 0x93, 0x8F, 0x9D, 0x86,
+                    0x98, 0x95, 0x8E, 0x8B, 0x8C, 0x08, 0x02, 0x82):
+        assert command in commands, hex(command)
+    frequency = radio._frequency_word(settings.frequency)
+    assert any(payload[:2] == [0x86, frequency[0]] and
+               payload[1:5] == frequency for payload in sent)
+    assert radio.configured
+    assert radio.profile is not None and radio.profile.code == "US"
