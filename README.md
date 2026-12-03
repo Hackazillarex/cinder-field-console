@@ -15,6 +15,8 @@ WiFi Pineapple Pager or with any prior DarkCard build.
 > remote database. See [docs/compatibility.md](docs/compatibility.md) and
 > [docs/testing.md](docs/testing.md) for exactly what was and was not tested.
 
+At boot, an animated ARASAKA-themed rain splash plays before the dashboard.
+
 ![CINDER dashboard](docs/screenshots/01-home.png)
 
 ## What it is

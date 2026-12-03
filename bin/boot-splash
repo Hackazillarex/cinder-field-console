@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""ARASAKA / CINDER animated boot screen for the CardputerZero panel.
+
+Runs before cinder.service and draws directly to the framebuffer.  Use
+``--snapshot DIR --frames 40`` to render frames without touching the panel.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import random
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from cinder.config import Paths  # noqa: E402
+from cinder.ui.canvas import Canvas, Display  # noqa: E402
+from cinder.ui.fonts import FontBook  # noqa: E402
+
+W, H = 320, 170
+GROUND = 141
+BLACK = (4, 2, 5)
+RED = (255, 28, 62)
+RED_HI = (255, 142, 154)
+RED_DEEP = (112, 8, 24)
+RED_DIM = (50, 5, 13)
+WHITE = (255, 224, 226)
+GREY = (105, 83, 88)
+
+
+def mix(a, b, t):
+    t = max(0.0, min(1.0, t))
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+class Drop:
+    def __init__(self, x, speed, trail, phase):
+        self.x = x
+        self.y = phase
+        self.speed = speed
+        self.trail = trail
+
+
+class Ripple:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+        self.age = 0.0
+
+
+class Splash:
+    def __init__(self, snapshot: Path | None, fps: int):
+        self.paths = Paths.resolve()
+        self.display = Display(sim=snapshot is not None)
+        self.canvas = Canvas(FontBook(self.paths.app))
+        self.snapshot = snapshot
+        self.fps = max(10, min(60, fps))
+        self.rng = random.Random(0xA2A5A4A)
+        self.drops = []
+        for col in range(0, W, 4):
+            if self.rng.random() < 0.34:
+                continue
+            self.drops.append(Drop(
+                col, self.rng.uniform(42, 115), self.rng.randint(4, 15),
+                self.rng.uniform(-H, GROUND)))
+        self.ripples: list[Ripple] = []
+        self.started = time.monotonic()
+        self.frame = 0
+
+    # ------------------------------------------------------------------
+    def draw(self, t: float) -> None:
+        c = self.canvas
+        d = c.draw
+        d.rectangle((0, 0, W, H), fill=BLACK)
+        # faint corporate grid and vignette bands
+        for x in range(0, W, 32):
+            d.line((x, 0, x, GROUND), fill=(15, 3, 7))
+        for y in range(20, GROUND, 24):
+            d.line((0, y, W, y), fill=(13, 3, 6))
+        d.rectangle((0, GROUND, W, GROUND + 1), fill=RED_DEEP)
+
+        # rain
+        for drop in self.drops:
+            drop.y += drop.speed / self.fps
+            if drop.y - drop.trail > GROUND:
+                drop.y = -self.rng.uniform(6, 50)
+                drop.speed = self.rng.uniform(42, 125)
+                drop.trail = self.rng.randint(4, 15)
+            elif drop.y >= GROUND >= drop.y - drop.speed / self.fps:
+                self.ripples.append(Ripple(drop.x, GROUND))
+                # keep the ripple list bounded
+                if len(self.ripples) > 90:
+                    del self.ripples[:30]
+            y = int(drop.y)
+            top = max(0, y - drop.trail)
+            if y < 0:
+                continue
+            d.line((drop.x, top, drop.x, min(y, GROUND - 1)), fill=RED_DIM)
+            if 0 <= y < GROUND:
+                d.line((drop.x, max(top, y - 3), drop.x, y), fill=RED)
+                d.point((drop.x, y), fill=RED_HI)
+                if drop.x % 8 == 0:
+                    d.point((drop.x + 1, y - 1), fill=RED)
+
+        # ground ripples
+        for ripple in self.ripples:
+            ripple.age += 1.0 / self.fps
+        self.ripples = [r for r in self.ripples if r.age < 0.75]
+        for ripple in self.ripples:
+            phase = ripple.age / 0.75
+            radius = 2 + int(phase * 18)
+            colour = mix(RED, RED_DIM, phase)
+            d.arc((ripple.x - radius, GROUND - 3, ripple.x + radius, GROUND + 3),
+                  200, 340, fill=colour, width=1)
+
+        # Arasaka emblem: a sharp hexagonal mark
+        self._emblem(d, 52, t)
+
+        # title
+        c.text((W // 2, 56), "A R A S A K A", 22, RED, anchor="mm", bold=True)
+        c.text((W // 2, 72), "H E A V Y   I N D U S T R I E S", 8, (150, 55, 68), anchor="mm")
+        c.text((W // 2, 84), "SECURITY  //  FIELD  CONSOLE", 8, GREY,
+               anchor="mm", bold=True)
+
+        # scanline sweep
+        sweep_y = 94 + int((math.sin(t * 2.2) + 1) * 10)
+        d.line((0, sweep_y, W, sweep_y), fill=(38, 8, 14))
+
+        # boot status
+        progress = min(1.0, t / 4.8)
+        c.text((14, 160), "ARASAKA BOOT SEQUENCE", 8, RED_DIM, bold=True)
+        c.text((W - 14, 160), f"{int(progress * 100):03d}%", 8, RED,
+               anchor="ra", bold=True)
+        d.rectangle((14, 150, W - 14, 153), outline=RED_DEEP)
+        d.rectangle((14, 150, 14 + int((W - 28) * progress), 153), fill=RED)
+
+        # corporate footer
+        c.text((14, 166), "CINDER // CM0", 7, (70, 46, 52))
+        c.text((W - 14, 166), "SOL / BODY 3", 7, (70, 46, 52), anchor="ra")
+
+        # glitch bars in the first third of a second
+        if t < 0.36:
+            for _ in range(6):
+                gy = self.rng.randint(0, H - 3)
+                gx = self.rng.randint(0, W - 80)
+                d.rectangle((gx, gy, gx + self.rng.randint(20, 120), gy + 1),
+                            fill=mix(RED, BLACK, self.rng.random() * 0.5))
+
+    @staticmethod
+    def _emblem(d, cx: int, t: float) -> None:
+        # a deliberately synthetic “A” crest, not a reproduction of a logo
+        points = [(cx, 20), (cx + 17, 31), (cx + 11, 49), (cx, 42),
+                  (cx - 11, 49), (cx - 17, 31)]
+        d.polygon(points, outline=RED)
+        d.line((cx - 8, 35, cx, 25, cx + 8, 35), fill=RED_HI)
+        d.line((cx, 25, cx, 40), fill=RED)
+        d.line((cx - 5, 40, cx + 5, 40), fill=RED)
+        blink = 1 if int(t * 4) % 2 else 0
+        d.rectangle((cx - 1 - blink, 44, cx + 1 + blink, 46), fill=RED_HI)
+
+    def run(self, frames: int = 0) -> int:
+        duration = 5.0
+        total = frames or int(duration * self.fps)
+        try:
+            for index in range(total):
+                t = index / self.fps
+                self.draw(t)
+                self.display.present(self.canvas)
+                if self.snapshot is not None:
+                    self.snapshot.mkdir(parents=True, exist_ok=True)
+                    self.canvas.image.save(self.snapshot / f"frame-{index:03d}.png")
+                if not frames:
+                    target = self.started + (index + 1) / self.fps
+                    delay = target - time.monotonic()
+                    if delay > 0:
+                        time.sleep(delay)
+            return 0
+        finally:
+            if not frames:
+                # clear to black before CINDER draws its first frame
+                try:
+                    self.canvas.draw.rectangle((0, 0, W, H), fill=(0, 0, 0))
+                    self.display.present(self.canvas)
+                except Exception:
+                    pass
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--snapshot", type=Path, help="render frames to this directory")
+    parser.add_argument("--frames", type=int, default=0, help="render N frames (no FB)")
+    parser.add_argument("--fps", type=int, default=30)
+    args = parser.parse_args()
+    try:
+        splash = Splash(args.snapshot, args.fps)
+    except Exception as exc:  # a broken splash must never block boot
+        print(f"boot-splash: {exc}", file=sys.stderr)
+        return 0
+    return splash.run(args.frames)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

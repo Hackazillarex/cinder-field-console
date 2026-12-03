@@ -1,0 +1,17 @@
+[Unit]
+Description=ARASAKA / CINDER animated boot screen
+After=local-fs.target systemd-udev-settle.service
+Before=cinder.service
+ConditionPathExists=/dev/fb0
+
+[Service]
+Type=oneshot
+Environment=CINDER_INSTALLED=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/cinder/bin/boot-splash
+TimeoutStartSec=15
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

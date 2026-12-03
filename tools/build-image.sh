@@ -25,6 +25,7 @@ ZERODESK_UNIT="$ROOT/packaging/cinder-zerodesk-install.service"
 CLEAN_UNIT="$ROOT/packaging/cinder-clean.service"
 RASPY_GUARD_UNIT="$ROOT/packaging/cinder-raspyjack-guard.service"
 RASPY_GUARD_PATH="$ROOT/packaging/cinder-raspyjack-guard.path"
+BOOT_UNIT="$ROOT/packaging/cinder-boot.service"
 MAKE_XZ=0
 KEEP_OVERLAY=0
 
@@ -48,6 +49,7 @@ done
 [ -f "$CLEAN_UNIT" ] || { echo "service unit not found: $CLEAN_UNIT" >&2; exit 1; }
 [ -f "$RASPY_GUARD_UNIT" ] || { echo "service unit not found: $RASPY_GUARD_UNIT" >&2; exit 1; }
 [ -f "$RASPY_GUARD_PATH" ] || { echo "path unit not found: $RASPY_GUARD_PATH" >&2; exit 1; }
+[ -f "$BOOT_UNIT" ] || { echo "service unit not found: $BOOT_UNIT" >&2; exit 1; }
 
 mkdir -p "$BUILD"
 echo "==> base    $BASE"
@@ -79,9 +81,11 @@ upload $ZERODESK_UNIT /etc/systemd/system/cinder-zerodesk-install.service
 upload $CLEAN_UNIT /etc/systemd/system/cinder-clean.service
 upload $RASPY_GUARD_UNIT /etc/systemd/system/cinder-raspyjack-guard.service
 upload $RASPY_GUARD_PATH /etc/systemd/system/cinder-raspyjack-guard.path
+upload $BOOT_UNIT /etc/systemd/system/cinder-boot.service
 mkdir-p /var/lib/cinder/payloads
 mkdir-p /var/log/cinder
 chmod 0755 /opt/cinder/bin/cinder
+chmod 0755 /opt/cinder/bin/boot-splash
 chmod 0755 /var/lib/cinder
 chmod 0755 /var/log/cinder
 rm-f /etc/systemd/system/display-manager.service
@@ -93,6 +97,7 @@ ln-sf /etc/systemd/system/cinder.service /etc/systemd/system/multi-user.target.w
 ln-sf /etc/systemd/system/cinder-zerodesk-install.service /etc/systemd/system/multi-user.target.wants/cinder-zerodesk-install.service
 ln-sf /etc/systemd/system/cinder-clean.service /etc/systemd/system/multi-user.target.wants/cinder-clean.service
 ln-sf /etc/systemd/system/cinder-raspyjack-guard.path /etc/systemd/system/paths.target.wants/cinder-raspyjack-guard.path
+ln-sf /etc/systemd/system/cinder-boot.service /etc/systemd/system/multi-user.target.wants/cinder-boot.service
 ln-sf /lib/systemd/system/avahi-daemon.service /etc/systemd/system/multi-user.target.wants/avahi-daemon.service
 ln-sf /lib/systemd/system/avahi-daemon.socket /etc/systemd/system/sockets.target.wants/avahi-daemon.socket
 write /etc/cinder-image "CINDER field console image\ninstalled from $ROOT\n"
@@ -117,6 +122,8 @@ stat /etc/systemd/system/cinder.service
 stat /etc/systemd/system/cinder-zerodesk-install.service
 stat /etc/systemd/system/cinder-clean.service
 stat /etc/systemd/system/cinder-raspyjack-guard.service
+stat /etc/systemd/system/cinder-boot.service
+stat /opt/cinder/bin/boot-splash
 stat /etc/systemd/system/cinder-raspyjack-guard.path
 stat /opt/cinder/assets/zerodesk/zerodesk-cp0_0.4.3-1+full_arm64.deb
 stat /var/lib/cinder

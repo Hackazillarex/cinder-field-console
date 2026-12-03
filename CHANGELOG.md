@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.1 — 2026-12-03
+
+ARASAKA boot screen.
+
+### Added
+
+- Animated 320×170 boot splash before CINDER starts: dark corporate grid,
+  sharp red rain, expanding ground ripples at impact, scanline sweep,
+  ARASAKA crest/title, boot progress and a CINDER footer.
+- `cinder-boot.service` runs the splash once at boot and clears to black before
+  CINDER takes the framebuffer.
+- `bin/boot-splash --snapshot DIR --frames N` renders frames for preview.
+
 ## 0.7.0 — 2026-12-03
 
 WiGLE wardriving in Recon.
