@@ -1,8 +1,8 @@
 [Unit]
 Description=Watch for RaspyJack installs and updates
+StartLimitIntervalSec=0
 
 [Path]
-PathExists=/usr/share/APPLaunch/apps/raspyjack/run-raspyjack.sh
 PathChanged=/usr/share/APPLaunch/apps/raspyjack/run-raspyjack.sh
 Unit=cinder-raspyjack-guard.service
 

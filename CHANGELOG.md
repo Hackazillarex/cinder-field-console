@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.43 — 2026-12-03
+
+RaspyJack guard path-unit fix.
+
+### Fixed
+
+- The RaspyJack guard now uses `PathChanged` only, with the start limit
+  disabled. The previous `PathExists` + `PathChanged` combination retriggered
+  continuously and hit systemd's start limit on the device.
+
 ## 0.6.42 — 2026-12-03
 
 RaspyJack launcher guard.
