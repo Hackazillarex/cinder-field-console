@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.29.0 — 2026-12-04
+
+### Added
+
+- **System → Loot** is now an on-device browser for `/var/lib/cinder/loot`.
+  It lists captures, handshakes, PCAPs, portal captures, Recon exports, Ducky
+  transcripts, payload artifacts and KTOX loot, newest first.
+- Text files open directly; binary files show a bounded hex dump. Nothing is
+  executed or uploaded.
+- **D** deletes a file after confirmation. Deletion is restricted to the loot
+  tree; the root and symlinks are refused.
+- **P** shows the loot path, file count, total size and policy.
+- `docs/loot.md` documents browsing, previews, deletion and the existing web UI
+  ZIP export.
+
+### Tests
+
+- Added loot scoping/summary, text/binary preview, outside-path/symlink
+  refusal, guarded delete, loot screen and System-entry tests.
+
 ## 0.28.0 — 2026-12-04
 
 ### Added

@@ -62,6 +62,9 @@ At boot, an animated ARASAKA-themed rain splash plays before the dashboard.
   **SHARD** (both need a monitor adapter), with loot kept in the payload's
   private data directory. SHARD is a separate GPLv3 payload; CINDER itself
   remains MIT. See [docs/ported-payloads.md](docs/ported-payloads.md).
+- **System → Loot** browses the local loot tree, previews text/hex, deletes
+  files with confirmation and shows the on-device path. The web UI can export
+  the whole tree as a ZIP. See [docs/loot.md](docs/loot.md).
 - Over-the-air updates from a self-hosted release feed (see below).
 - Passive by default. Anything that transmits or changes hardware is labelled
   `ACTIVE` and requires explicit confirmation. Scope enforcement is on by
@@ -209,7 +212,8 @@ payloads and logs survive an update.
 - [docs/webui.md](docs/webui.md) — virtual Cardputer screen mirror, browser keypad and password login.
 - [docs/ktox.md](docs/ktox.md) — KTOX installer, native app, WebUI services, token URL and loot.
 - [docs/wifiops.md](docs/wifiops.md) — PineAP pool, cracking, WPS, EAP, chain, PCAP, dashboard and Kismet.
-- [docs/spectrum.md](docs/spectrum.md) — Wi-Fi channel waterfall and optional RTL-SDR sweeps.
+- [docs/spectrum.md](docs/spectrum.md) — Wi-Fi airtime/channel analyzer and optional RTL-SDR sweeps.
+- [docs/loot.md](docs/loot.md) — on-device loot browser, previews, deletion and ZIP export.
 - [docs/payload-api.md](docs/payload-api.md) — payload manifest and SDK.
 - [docs/install.md](docs/install.md) — host install, controls and first run.
 - [docs/flashing.md](docs/flashing.md) — image writing and first boot.

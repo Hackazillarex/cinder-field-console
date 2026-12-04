@@ -73,6 +73,7 @@ hardware evidence behind each **VERIFIED** row is in
 | Battery / charger | `/sys/class/power_supply` | VERIFIED | BQ27220: 90%, 4.008 V, discharging, health Good |
 | Thermal | `/sys/class/thermal` | VERIFIED | Two zones read (48.3 °C and 35.1 °C during the run) |
 | RTC | `/sys/class/rtc/rtc0` | VERIFIED | `rtc-ds1307 1-0032` returned a valid date/time |
+| Loot browser | local `/var/lib/cinder/loot` + preview/delete | READY | Host-tested: scoped listing/summary, text and bounded hex preview, outside-path/symlink refusal, guarded delete and the System entry. Loot is local only; the web UI can export a ZIP |
 | Logs | local filesystem | VERIFIED | Session files written under `/var/log/cinder` on the device |
 | Settings | JSON file | READY | Atomic write |
 | System actions | `systemctl reboot/poweroff` | UNVERIFIED | Confirmed before acting; not triggered in the hardware run |
