@@ -529,6 +529,22 @@ def install(job) -> bool:
     return True
 
 
+def ensure_app_entry() -> bool:
+    """Make sure the KTOX app entry exists, without reinstalling KTOX."""
+    try:
+        desktop = next(
+            (path / "ktox.desktop" for path in APP_DESKTOP_DIRS
+             if (path / "ktox.desktop").is_file()),
+            None,
+        )
+        if desktop is not None and APP_LAUNCHER.is_file():
+            return True
+    except OSError:
+        pass
+    ok, _ = install_app_shortcut()
+    return ok
+
+
 def capability() -> Capability:
     install = discover()
     if install is None:

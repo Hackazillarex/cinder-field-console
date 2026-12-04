@@ -488,6 +488,12 @@ class App:
 
     def run(self) -> int:
         self.push_initial()
+        if not self.sim:
+            try:
+                from .hardware import ktox
+                ktox.ensure_app_entry()
+            except Exception:
+                pass
         if self.settings.webui_autostart and self.webui is None:
             try:
                 self.start_webui(port=self.settings.webui_port)

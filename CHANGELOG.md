@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.22.0 — 2026-12-03
+
+### Changed
+
+- KTOX is now a **standalone Apps app**, not a Cinder Settings or Tools page.
+  It is opened and closed like RaspyJack; **Ctrl+Q** returns to Cinder.
+- The Cinder Settings KTOX page and the placeholder Apps entry are gone.
+- The KTOX app entry is created automatically at Cinder startup, so it is
+  always available in **Apps**.
+
+### Added
+
+- First-launch installer inside the KTOX app: **OK** downloads and installs the
+  suite, with a fullscreen progress bar, log tail, cancel and retry.
+- The app installs KTOX's headless runtime, tokens, units and `/root/KTOx`,
+  then starts KTOX's own menu.
+- `cinder/ktox_app.py` now has an install state machine and in-app installer
+  canvas; tests cover the panel and job.
+
+### Fixed
+
+- KTOX is no longer mistaken for a Cinder feature that replaces the console.
+  Cinder pauses while the app runs and resumes when it exits.
+
 ## 0.21.0 — 2026-12-03
 
 ### Changed

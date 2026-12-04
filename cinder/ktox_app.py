@@ -1,6 +1,6 @@
 """KTOX native app: run KTOX's menu on the Cardputer screen.
 
-This is the fullscreen app installed by **Settings → KTOX suite**.  It starts KTOX's headless device loop with small GPIO/LCD shims,
+This is the standalone KTOX app opened from **Apps**.  It starts KTOX's headless device loop with small GPIO/LCD shims,
 mirrors its 128×128 menu into Cinder's 320×170 framebuffer, and sends the
 Cardputer keys to KTOX's Unix input socket.
 
@@ -19,6 +19,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,6 +31,7 @@ from .hardware import ktox
 FRAME_PATH = Path("/dev/shm/ktox_last.jpg")
 INPUT_SOCK = Path("/dev/shm/ktox_input.sock")
 LOG_PATH = Path("/tmp/ktox-app.log")
+INSTALL_LOG = Path("/tmp/ktox-install.log")
 WIDTH = 320
 HEIGHT = 170
 
@@ -250,6 +252,110 @@ def build_canvas(frame: Image.Image | None, install: ktox.Install | None,
     return canvas
 
 
+class InstallJob:
+    """Small Job-compatible sink for the in-app KTOX installer."""
+
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+        self.cancel_event = threading.Event()
+        self.progress_value = 0.0
+        self.progress_text = ""
+        self.done = False
+        self.error = ""
+        self.result = None
+
+    def log(self, line) -> None:
+        text = str(line).replace("\r", "").replace("\n", " ")
+        self.lines.append(text)
+        if len(self.lines) > 600:
+            del self.lines[:len(self.lines) - 600]
+        try:
+            with INSTALL_LOG.open("a", encoding="utf-8") as fh:
+                fh.write(text + "\n")
+        except OSError:
+            pass
+
+    def progress(self, fraction, text: str = "") -> None:
+        self.progress_value = max(0.0, min(1.0, float(fraction)))
+        if text:
+            self.progress_text = str(text)[:60]
+
+    def cancel(self) -> None:
+        self.cancel_event.set()
+        self.log("!cancel requested")
+
+
+def _install_worker(job: InstallJob) -> None:
+    try:
+        job.result = ktox.install(job)
+    except Exception as exc:
+        job.error = f"{type(exc).__name__}: {exc}"
+        job.log("!" + job.error)
+        job.result = False
+    finally:
+        job.done = True
+
+
+def build_install_canvas(job: InstallJob | None, error: str = "") -> Image.Image:
+    """Fullscreen install/offer panel."""
+    canvas = Image.new("RGB", (WIDTH, HEIGHT), (7, 10, 11))
+    draw = ImageDraw.Draw(canvas)
+    small = _font(11)
+    tiny = _font(9)
+    draw.rectangle((0, 0, WIDTH, 16), fill=(18, 4, 4))
+    draw.text((6, 3), "KTOX", font=small, fill=(255, 92, 70))
+    draw.text((58, 4), "installer", font=tiny, fill=(174, 184, 176))
+    y = 24
+    if job is None:
+        draw.text((10, y), "KTOX is not installed.", font=small,
+                  fill=(235, 225, 216))
+        y += 20
+        for line in (
+            "OK / Enter downloads and installs",
+            "github.com/wickednull/KTOX_Pi.",
+            "It clones the suite, installs",
+            "packages and adds the KTOX app.",
+            "",
+            "Needs network access and root.",
+            "It can take several minutes.",
+        ):
+            draw.text((10, y), line[:50], font=tiny, fill=(150, 164, 156))
+            y += 12
+        if error:
+            draw.text((10, HEIGHT - 26), error[:52], font=tiny,
+                      fill=(235, 90, 76))
+        draw.text((10, HEIGHT - 12), "OK install    Esc exit", font=tiny,
+                  fill=(255, 120, 96))
+        return canvas
+
+    draw.text((10, y), "Installing KTOX...", font=small,
+              fill=(235, 225, 216))
+    y += 18
+    bar = (10, y, WIDTH - 10, y + 8)
+    draw.rectangle(bar, outline=(70, 30, 26), fill=(12, 8, 8))
+    fill_w = int((bar[2] - bar[0] - 2) * max(0.0, min(1.0, job.progress_value)))
+    if fill_w > 0:
+        draw.rectangle((bar[0] + 1, bar[1] + 1, bar[0] + fill_w, bar[3] - 1),
+                       fill=(210, 70, 54))
+    y += 14
+    label = job.progress_text or (
+        "complete" if job.done and job.result else
+        "failed" if job.done else "working..."
+    )
+    draw.text((10, y), label[:44], font=tiny, fill=(160, 174, 164))
+    y += 14
+    for line in job.lines[-7:]:
+        draw.text((10, y), line[:54], font=tiny, fill=(120, 134, 126))
+        y += 11
+    if error or (job.done and not job.result):
+        draw.text((10, HEIGHT - 26), (error or job.error or "install failed")[:52],
+                  font=tiny, fill=(235, 90, 76))
+    footer = "Esc cancel" if not job.done else (
+        "starting KTOX..." if job.result else "OK retry    Esc exit")
+    draw.text((10, HEIGHT - 12), footer, font=tiny, fill=(255, 120, 96))
+    return canvas
+
+
 def _start_ktox(install: ktox.Install, shim_dir: Path,
                 frame_path: Path) -> tuple[subprocess.Popen, object]:
     script = install.root / "ktox_device_root.py"
@@ -332,8 +438,13 @@ def _run(install: ktox.Install | None, no_start: bool, frame_path: Path,
         except Exception:
             pass
         return 1
+
+    state = "run" if (install is not None or no_start) else "offer"
+    job: InstallJob | None = None
+    worker: threading.Thread | None = None
     proc = None
     log = None
+    started = False
     status = "starting KTOX"
     error = ""
     shim_dir = Path(tempfile.mkdtemp(prefix="ktox-app-"))
@@ -343,23 +454,79 @@ def _run(install: ktox.Install | None, no_start: bool, frame_path: Path,
     fps = 0.0
     stop = False
     try:
-        if not no_start:
-            if install is None:
-                status = "KTOX not installed"
-                error = "install KTOX and reopen this app"
-            else:
-                write_shims(shim_dir, install.root)
-                proc, log = _start_ktox(install, shim_dir, frame_path)
-        else:
-            status = "using existing KTOX"
         while not stop:
             for event in keyboard.poll(0.05):
                 if event.ctrl and event.key == "q":
                     stop = True
                     break
-                button = map_key(event)
-                if button:
-                    send_button(button, input_sock)
+                if state == "offer":
+                    if event.key in ("enter", "space", "kpenter"):
+                        job = InstallJob()
+                        try:
+                            INSTALL_LOG.unlink()
+                        except OSError:
+                            pass
+                        worker = threading.Thread(
+                            target=_install_worker, args=(job,), daemon=True)
+                        worker.start()
+                        state = "install"
+                        error = ""
+                    elif event.key == "esc":
+                        stop = True
+                elif state == "install":
+                    if event.key == "esc" and job is not None:
+                        job.cancel()
+                elif state == "run":
+                    button = map_key(event)
+                    if button:
+                        send_button(button, input_sock)
+
+            if state == "install" and job is not None and job.done:
+                if job.result:
+                    install = ktox.discover()
+                    if install is not None:
+                        state = "run"
+                        started = False
+                        status = "starting KTOX"
+                        error = ""
+                    else:
+                        state = "offer"
+                        error = "install finished but KTOX was not found"
+                else:
+                    state = "offer"
+                    error = job.error or (
+                        job.lines[-1] if job.lines else "install failed")
+                job = None
+                worker = None
+
+            now = time.monotonic()
+            if state == "offer":
+                if now - last_render > 0.2:
+                    canvas = build_install_canvas(None, error)
+                    try:
+                        display.present(SimpleNamespace(image=canvas))
+                    except Exception as exc:
+                        error = f"display: {exc}"[:60]
+                    last_render = now
+                continue
+            if state == "install" and job is not None:
+                if now - last_render > 0.2:
+                    canvas = build_install_canvas(job, error)
+                    try:
+                        display.present(SimpleNamespace(image=canvas))
+                    except Exception as exc:
+                        error = f"display: {exc}"[:60]
+                    last_render = now
+                continue
+
+            if not started and not no_start:
+                if install is None:
+                    state = "offer"
+                    error = "KTOX is not installed"
+                    continue
+                write_shims(shim_dir, install.root)
+                proc, log = _start_ktox(install, shim_dir, frame_path)
+                started = True
             if proc is not None and proc.poll() is not None:
                 status = f"KTOX exited {proc.returncode}"
                 error = _log_tail(120).splitlines()[-1] if _log_tail() else ""
@@ -387,6 +554,8 @@ def _run(install: ktox.Install | None, no_start: bool, frame_path: Path,
                     error = f"display: {exc}"[:60]
                 last_render = now
     finally:
+        if job is not None and not job.done:
+            job.cancel()
         if proc is not None:
             try:
                 proc.terminate()
@@ -440,6 +609,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="do not re-exec through sudo")
     args = parser.parse_args(argv)
     install = ktox.discover()
+    if install is not None and not install.token_file.is_file():
+        # A bare git checkout is not a completed KTOX install; offer to install.
+        install = None
     if args.snapshot is not None:
         return _snapshot(install, args.snapshot, args.frame)
     if os.geteuid() != 0 and not args.no_sudo:

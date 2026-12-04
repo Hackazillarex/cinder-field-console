@@ -79,3 +79,33 @@ def test_install_app_shortcut(tmp_path, monkeypatch):
     assert "Name=KTOX" in text
     assert f"Exec={launcher}" in text
     assert "Categories=Network;Security;" in text
+
+
+def test_install_panel_and_job(tmp_path, monkeypatch):
+    monkeypatch.setattr(ktox_app, "INSTALL_LOG", tmp_path / "install.log")
+    job = ktox_app.InstallJob()
+    job.log("download")
+    job.progress(0.5, "half")
+    assert job.progress_value == 0.5
+    assert "download" in job.lines
+    offer = ktox_app.build_install_canvas(None)
+    assert offer.size == (320, 170)
+    progress = ktox_app.build_install_canvas(job)
+    assert progress.size == (320, 170)
+    job.done = True
+    job.result = False
+    job.error = "failed"
+    failed = ktox_app.build_install_canvas(job, job.error)
+    assert failed.size == (320, 170)
+
+
+def test_ensure_app_entry(tmp_path, monkeypatch):
+    launcher = tmp_path / "bin" / "ktox-app"
+    desktop_root = tmp_path / "APPLaunch" / "applications"
+    desktop_root.parent.mkdir(parents=True)
+    monkeypatch.setattr(ktox, "APP_LAUNCHER", launcher)
+    monkeypatch.setattr(ktox, "APP_DESKTOP_DIRS",
+                        (desktop_root, tmp_path / "applications"))
+    assert ktox.ensure_app_entry()
+    assert launcher.is_file()
+    assert (desktop_root / "ktox.desktop").is_file()

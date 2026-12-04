@@ -230,17 +230,16 @@ chain, monitor PCAP/channel statistics, a token-gated LAN dashboard and optional
 Kismet capture. Each tool is capability-gated and reports missing packages
 instead of faking success. See [docs/wifiops.md](docs/wifiops.md).
 
-**Settings → KTOX suite** installs and manages the separate MIT-licensed
+**Apps → KTOX** is a standalone, self-installing app for the MIT-licensed
 [KTOX / KTOx_Pi](https://github.com/wickednull/KTOX_Pi) suite by wickednull.
-**Install KTOX** downloads the suite, installs its headless runtime and adds the
-native **KTOX** entry to **Apps** — there is no placeholder KTOX card in Tools
-and no fake app entry. The native app runs KTOX's own 128×128 menu fullscreen
-on the Cardputer, with the keypad mapped to its joystick/buttons. KTOX's own
-WebUI is the virtual pager and runs on port **8080**; Cinder's web UI is
-**8081**, so both can run together. KTOX is not bundled and runs outside
-Cinder's radio arbiter, so the installer/app refuses to start while Cinder owns
-the radio and warns you to stop KTOX before resuming Cinder Wi-Fi work. See
-[docs/ktox.md](docs/ktox.md).
+Open it from **Apps**; on first launch it offers to download and install KTOX,
+then runs KTOX's own 128×128 menu fullscreen with the Cardputer keypad mapped
+to its joystick/buttons. **Ctrl+Q closes KTOX and returns to Cinder.** There is
+no KTOX card in Tools and no placeholder in Apps; the app entry is the KTOX
+app. KTOX's optional WebUI runs on port **8080**; Cinder's web UI is **8081**.
+KTOX is not bundled and runs outside Cinder's radio arbiter, so the installer
+refuses while Cinder owns the radio and warns you to stop KTOX before resuming
+Cinder Wi-Fi work. See [docs/ktox.md](docs/ktox.md).
 
 **Wi-Fi → Radio adapters** shows USB/driver/monitor/AP/default roles and stores
 a preferred monitor adapter. The default-route interface is refused for
