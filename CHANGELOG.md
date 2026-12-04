@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.19.0 — 2026-12-03
+
+### Added
+
+- **Tools → KTOX** app for the separate MIT-licensed
+  [KTOX / KTOx_Pi](https://github.com/wickednull/KTOX_Pi) suite by wickednull.
+- KTOX discovery under `/root/KTOx`, `/opt/KTOx`, `/root/KTOX_Pi`,
+  `/opt/KTOX_Pi`, `/usr/local/share/KTOX_Pi`, `/home/kali/...` or `KTOX_HOME`.
+- Start/stop KTOX's `ktox-device`, `ktox-webui`, `ktox`, `ktox-with-m5` and
+  `ktox-sdr` units, with the KTOX WebUI URL and `.webui_token`.
+- KTOX module catalogue, service/tool status, loot browser with text previews
+  and install/safety screens.
+- KTOX capability probe and a Home **Tools** card.
+- `docs/ktox.md` and `tests/test_ktox.py`.
+
+### Safety
+
+- The KTOX app refuses to start while Cinder owns the radio lease.
+- Starting the KTOX WebUI requires a typed `KTOX` confirmation plus the normal
+  ACTIVE dialog.
+- The app never starts a KTOX attack itself and warns that KTOX runs outside
+  Cinder's radio arbiter.
+- KTOX's WebUI is documented on port 8080 (Cinder is 8081, Wi-Fi Ops 8090).
+
 ## 0.18.1 — 2026-12-03
 
 ### Fixed

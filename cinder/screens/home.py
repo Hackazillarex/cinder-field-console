@@ -46,6 +46,7 @@ MODULES = [
     # Tools
     ("terminal", "Terminal", "code", "kali bash", "tools"),
     ("payloads", "Payloads", "code", "python", "tools"),
+    ("ktox", "KTOX", "shield", "network suite", "tools"),
     ("ir", "Infrared", "ir", "LIRC", "tools"),
     ("usb", "USB", "usb", "serial", "tools"),
     ("gpio", "GPIO", "gpio", "read-only", "tools"),
@@ -483,6 +484,13 @@ class HomeScreen(Screen):
                              for app in apps.installed_apps())
                 self._planes_installed = cached
             return "installed" if cached else "not installed"
+        if key == "ktox":
+            from ..hardware import ktox
+            if ktox.discover() is None:
+                return "install me"
+            if self.app.sim:
+                return "suite"
+            return "running" if ktox.webui_running() else "installed"
         if key == "terminal":
             return "kali bash"
         if key == "system":
@@ -579,6 +587,9 @@ def _make_screen(app, key: str):
     if key == "payloads":
         from .payloads import PayloadsScreen
         return PayloadsScreen(app)
+    if key == "ktox":
+        from .ktox import KtoxScreen
+        return KtoxScreen(app)
     if key == "ir":
         from .ir import IRScreen
         return IRScreen(app)

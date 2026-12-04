@@ -114,6 +114,7 @@ class App:
             "trackers": self._tracker_cap(),
             "rfsurvey": self._survey_cap(),
             "attacklab": self._attack_cap(),
+            "ktox": self._ktox_cap(),
             "power": self._power_cap(),
             "storage": cap("storage", "Storage", [], hardware=False, verified=True,
                            note="mounted rootfs; auto-expanded to 28.9 GB"),
@@ -194,6 +195,17 @@ class App:
         except Exception as exc:
             return Capability("attacklab", "Wi-Fi Attack Lab", "unavailable",
                               str(exc), ["airmon-ng", "aireplay-ng"])
+
+    def _ktox_cap(self) -> Capability:
+        if self.sim:
+            return Capability("ktox", "KTOX", "unverified",
+                              "simulator; install path not checked",
+                              ["systemctl", "nmap"])
+        try:
+            from .hardware import ktox as ktox_hw
+            return ktox_hw.capability()
+        except Exception as exc:
+            return Capability("ktox", "KTOX", "unavailable", str(exc), [])
 
     def _power_cap(self) -> Capability:
         for path in Path("/sys/class/power_supply").glob("*"):

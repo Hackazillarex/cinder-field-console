@@ -186,6 +186,7 @@ payloads and logs survive an update.
   unavailable or deliberately disabled.
 - [docs/themes.md](docs/themes.md) — Pager-style theme folders, palette, components and templates.
 - [docs/webui.md](docs/webui.md) — virtual Cardputer screen mirror, browser keypad and password login.
+- [docs/ktox.md](docs/ktox.md) — KTOX suite bridge: WebUI services, token URL and loot.
 - [docs/wifiops.md](docs/wifiops.md) — PineAP pool, cracking, WPS, EAP, chain, PCAP, dashboard and Kismet.
 - [docs/payload-api.md](docs/payload-api.md) — payload manifest and SDK.
 - [docs/install.md](docs/install.md) — host install, controls and first run.
@@ -228,6 +229,16 @@ WPS PixieDust/PIN tools, hostapd-mana EAP capture, a guided capture → portal
 chain, monitor PCAP/channel statistics, a token-gated LAN dashboard and optional
 Kismet capture. Each tool is capability-gated and reports missing packages
 instead of faking success. See [docs/wifiops.md](docs/wifiops.md).
+
+**Tools → KTOX** integrates the separate MIT-licensed
+[KTOX / KTOx_Pi](https://github.com/wickednull/KTOX_Pi) suite by wickednull.
+The app detects an installed copy, starts/stops KTOX's `ktox-device` and
+`ktox-webui` services, shows the token URL, lists module entry points and
+browses its loot. KTOX's own WebUI is the virtual pager and runs on port
+**8080**; Cinder's web UI is **8081**, so both can run together. KTOX is not
+bundled and runs outside Cinder's radio arbiter, so the app refuses to start
+while Cinder owns the radio and warns you to stop KTOX before resuming Cinder
+Wi-Fi work. See [docs/ktox.md](docs/ktox.md).
 
 **Wi-Fi → Radio adapters** shows USB/driver/monitor/AP/default roles and stores
 a preferred monitor adapter. The default-route interface is refused for

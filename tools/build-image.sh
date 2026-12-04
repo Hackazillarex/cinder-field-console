@@ -132,6 +132,9 @@ stat /opt/cinder/cinder/hardware/wifiops.py
 stat /opt/cinder/docs/wifiops.md
 stat /opt/cinder/cinder/webui.py
 stat /opt/cinder/docs/webui.md
+stat /opt/cinder/cinder/hardware/ktox.py
+stat /opt/cinder/cinder/screens/ktox.py
+stat /opt/cinder/docs/ktox.md
 stat /etc/systemd/system/cinder.service
 stat /etc/systemd/system/cinder-zerodesk-install.service
 stat /etc/systemd/system/cinder-clean.service
