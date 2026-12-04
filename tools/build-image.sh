@@ -140,6 +140,7 @@ stat /opt/cinder/payloads/remote-shell/main.py
 stat /opt/cinder/payloads/remote-shell/manifest.json
 stat /opt/cinder/docs/remote-shell.md
 stat /opt/cinder/tools/notify_release.py
+stat /opt/cinder/tools/notify_github.py
 stat /opt/cinder/cinder/webterm.py
 stat /opt/cinder/docs/ktox.md
 stat /etc/systemd/system/cinder.service

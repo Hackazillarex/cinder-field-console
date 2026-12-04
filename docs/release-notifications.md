@@ -1,29 +1,25 @@
 # Discord release notifications
 
-Cinder posts a Discord notification whenever a new OTA release is pushed to the
-feed. The message includes the version, changelog summary, artifact name,
-SHA-256 and feed URL.
+Cinder posts a Discord notification from **GitHub Actions** whenever `master`
+is pushed or a GitHub release is published. The message includes the commit,
+changed files, version and release notes.
 
 ## Setup
 
-The webhook is **never committed**. It is read from, in order:
+The webhook lives in the GitHub repository secret **`DISCORD_WEBHOOK`**. It is
+not in the repository, source tarball or workflow file.
 
-1. `CINDER_DISCORD_WEBHOOK` environment variable
-2. `secrets/discord-webhook` (ignored by git)
-3. `~/.config/cinder/discord-webhook`
-4. `/var/lib/cinder/discord-webhook`
-
-Put the Discord webhook URL on one line in the local file:
+Set or rotate it with the GitHub CLI:
 
 ```sh
-install -d -m 700 secrets
-printf '%s\n' 'https://discord.com/api/webhooks/...' \
-  > secrets/discord-webhook
-chmod 600 secrets/discord-webhook
+gh secret set DISCORD_WEBHOOK \
+  --repo sinXne0/cinder-field-console \
+  --body "$(cat secrets/discord-webhook)"
 ```
 
-`secrets/` and `.env` are in `.gitignore`. Do not paste the webhook into an
-issue, commit or public log.
+Or use **GitHub → Settings → Secrets and variables → Actions → New repository
+secret**. The local `secrets/discord-webhook` file is only a convenience for
+setting the secret and for the manual notifier; it is gitignored.
 
 ## Test it
 
@@ -41,16 +37,27 @@ tools/notify_release.py --test
 
 ## Automatic posting
 
-`tools/publish-ota.sh` calls the notifier after it successfully pushes a **new**
-gh-pages release. It does not post when the OTA feed is unchanged, so reruns do
-not spam the channel. A notification failure is non-fatal; the release is
-already published.
+`.github/workflows/discord-update.yml` runs on:
 
-The notifier extracts the current version’s section from `CHANGELOG.md`, so
-write release notes under:
+- every push to `master`
+- a published GitHub release
+- manual **Run workflow**
+
+It runs `tools/notify_github.py`, which reads the push/release event, the
+current `cinder/version.py` and the matching `CHANGELOG.md` section. The
+message includes commit messages, changed files, version and compare URL.
+
+The local `tools/publish-ota.sh` no longer posts, so a release push does not
+double-post. The manual notifier remains available for testing the webhook:
+
+```sh
+tools/notify_release.py --test
+```
+
+Write release notes under:
 
 ```markdown
-## 0.26.1 — 2026-12-04
+## 0.26.2 — 2026-12-04
 
 ### Added
 ...
@@ -58,6 +65,7 @@ write release notes under:
 
 ## Security
 
-The webhook URL is equivalent to a posting credential for that channel. Keep
-it in the ignored local file, not in the repository or source tarball. The OTA
-source archive excludes `secrets/`.
+The webhook URL is equivalent to a posting credential for that channel. It is
+stored only as the GitHub Actions secret, never in the repository or OTA
+tarball. Workflow logs do not print the secret. If the secret is missing, the
+workflow exits successfully and skips the post.

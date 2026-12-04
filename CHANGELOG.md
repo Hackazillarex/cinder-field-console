@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.26.2 — 2026-12-04
+
+### Changed
+
+- **Discord updates are now posted by GitHub**, not by the local release
+  script. `.github/workflows/discord-update.yml` runs on every push to
+  `master`, on a published GitHub release and on manual dispatch.
+- `tools/notify_github.py` builds the push/release message from the GitHub
+  event: commit messages, changed files, branch, version, release notes and
+  the compare URL.
+- `tools/publish-ota.sh` no longer posts directly, so publishing a release
+  does not double-post.
+- The notifier skips cleanly when the repository secret is not configured.
+
+### Security
+
+- The webhook lives only in the GitHub Actions secret `DISCORD_WEBHOOK`. It is
+  not in the repository, workflow file or OTA source tarball, and it is not
+  printed in workflow logs.
+
+### Tests
+
+- Added push/release payload tests, commit de-duplication, missing-secret skip
+  and dry-run coverage.
+
 ## 0.26.1 — 2026-12-04
 
 ### Added
