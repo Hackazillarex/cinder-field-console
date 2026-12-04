@@ -278,7 +278,8 @@ class HomeScreen(Screen):
             entry = apps.find_app("planes")
             if entry is not None:
                 argv = apps.launch_argv(entry)
-                if argv and self.app.launch_fullscreen(argv, entry.name):
+                if argv and self.app.launch_fullscreen(
+                        argv, entry.name, cwd=entry.path or None):
                     return
                 self.app.toast("Planes did not start")
         screen = _make_screen(self.app, key)

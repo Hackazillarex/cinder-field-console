@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.25.2 — 2026-12-03
+
+### Fixed
+
+- Native apps launched as `kali` now keep the user's supplementary groups
+  (video/input/etc.) instead of clearing them. Hardware apps such as Planes
+  Overhead can now open the framebuffer and input devices when those groups
+  grant access.
+- Capture every native app's stdout/stderr to
+  `/var/log/cinder/apps.log`, with the command, working directory and exit code.
+- If a native app exits non-zero, Cinder opens a **failure screen** with the
+  exit code, command and last output instead of only saying “exited”.
+- Desktop entries now honour `Path=` as the app working directory. **Apps →
+  Planes Overhead → Launch log** shows the last launch output.
+- The Kali terminal also preserves the kali user's supplementary groups.
+
 ## 0.25.1 — 2026-12-03
 
 ### Fixed

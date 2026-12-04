@@ -82,7 +82,10 @@ class TerminalScreen(Screen):
                         env["LOGNAME"] = "kali"
                         env["SHELL"] = "/bin/bash"
                         os.chdir(user.pw_dir)
-                        os.setgroups([])
+                        try:
+                            os.initgroups(user.pw_name, user.pw_gid)
+                        except OSError:
+                            os.setgroups([])
                         os.setgid(user.pw_gid)
                         os.setuid(user.pw_uid)
                     except (KeyError, OSError) as exc:

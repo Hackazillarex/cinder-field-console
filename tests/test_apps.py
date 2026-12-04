@@ -123,3 +123,46 @@ def test_home_planes_tile_launches_directly(tmp_path, monkeypatch):
         assert app.screen is home
     finally:
         app.shutdown()
+
+
+def test_desktop_path_and_launch_log(tmp_path, monkeypatch):
+    import sys
+    import time
+
+    (tmp_path / "planes.desktop").write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Planes Overhead\n"
+        "Exec=/usr/bin/planes-overhead %U\n"
+        f"Path={tmp_path}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(apps, "_roots", lambda: [tmp_path])
+    entry = apps.find_app("planes")
+    assert entry is not None
+    assert entry.path == str(tmp_path)
+
+    from cinder.app import App
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        app.sim = False
+        assert app.launch_fullscreen(
+            [sys.executable, "-c",
+             "print('planes-boom'); raise SystemExit(3)"],
+            "Planes Test", cwd=entry.path)
+        deadline = time.monotonic() + 5
+        text = ""
+        while time.monotonic() < deadline:
+            try:
+                text = (app.paths.logs / "apps.log").read_text(
+                    encoding="utf-8", errors="replace")
+            except OSError:
+                text = ""
+            if "planes-boom" in text:
+                break
+            time.sleep(0.05)
+        assert "planes-boom" in text
+        assert "Planes Test" in text
+    finally:
+        app.shutdown()

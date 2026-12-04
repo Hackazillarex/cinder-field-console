@@ -15,6 +15,7 @@ class AppEntry:
     icon: str
     source: str
     desktop: str
+    path: str = ""
 
     @property
     def category(self) -> str:
@@ -48,7 +49,7 @@ def _parse(path: Path) -> dict[str, str]:
         key, _, value = line.partition("=")
         key = key.strip()
         if key in ("Name", "Exec", "Icon", "Categories", "Type",
-                   "NoDisplay", "Hidden", "Terminal"):
+                   "NoDisplay", "Hidden", "Terminal", "Path"):
             fields.setdefault(key, value.strip())
     return fields
 
@@ -81,6 +82,7 @@ def installed_apps() -> list[AppEntry]:
                     "local" if root == Path.home() / ".local/share/applications"
                     else "system"),
                 desktop=path.name,
+                path=fields.get("Path", ""),
             ))
     out.sort(key=lambda app: (app.category.lower(), app.name.lower()))
     return out

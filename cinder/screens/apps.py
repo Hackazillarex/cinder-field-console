@@ -60,6 +60,8 @@ class AppDetailScreen(ListScreen):
             MenuItem("Open App Store", "install more apps", status="available",
                      icon="net"),
             MenuItem("App details", entry.desktop, status="available", icon="logs"),
+            MenuItem("Launch log", "last app output", status="available",
+                     icon="logs"),
         ], keep=False)
 
     def on_activate(self, item: MenuItem) -> None:
@@ -68,7 +70,8 @@ class AppDetailScreen(ListScreen):
             if not argv:
                 self.app.toast("this app has no launch command")
                 return
-            if not self.app.launch_fullscreen(argv, self.entry.name):
+            if not self.app.launch_fullscreen(
+                    argv, self.entry.name, cwd=self.entry.path or None):
                 self.app.toast("app did not start")
             return
         if item.label == "Open in ZeroDesk":
@@ -85,6 +88,15 @@ class AppDetailScreen(ListScreen):
             ], "Apps / ZeroDesk"))
         elif item.label == "Open App Store":
             self.app.push(StoreScreen(self.app))
+        elif item.label == "Launch log":
+            path = self.app.paths.logs / "apps.log"
+            try:
+                lines = path.read_text(
+                    encoding="utf-8", errors="replace").splitlines()[-80:]
+            except OSError:
+                lines = ["No launch log yet."]
+            self.app.push(TextScreen(self.app, "App launch log", lines,
+                                     "Apps / Launch log"))
         elif item.label == "App details":
             self.app.push(TextScreen(self.app, self.entry.name, [
                 "# app",

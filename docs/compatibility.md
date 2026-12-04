@@ -49,7 +49,7 @@ hardware evidence behind each **VERIFIED** row is in
 | ZeroDesk | `zerodesk-cp0` service | VERIFIED | Installed 0.4.3 on the device, serves HTTP on ports 80 and 8686, and CINDER reports/controls the unit |
 | ZeroDesk Store install | browser Store → apt/dpkg | VERIFIED | Cache ownership repaired; installed the `2048` Store package end to end on the device |
 | Apps / Store modules | `.desktop` inventory + ZeroDesk URLs | VERIFIED | Installed launcher apps parsed on the device; Store address/QR/permission actions wired |
-| Planes Overhead | static APPLaunch app + adsb.lol | VERIFIED | Installed 0.1.1; CINDER hands `/dev/fb0` to it and resumes on exit; live feed reachable |
+| Planes Overhead | static APPLaunch app + adsb.lol | VERIFIED | Installed 0.1.1; CINDER hands `/dev/fb0` to it and resumes on exit; live feed reachable. Launch output/exit code is logged to `/var/log/cinder/apps.log` and shown in Apps → Planes → Launch log |
 | IR receive | `mode2 -H default` + RX `/dev/lirc*` | VERIFIED | RX is `/dev/lirc1`; 746 raw pulse/space lines captured from a remote |
 | IR universal remote | raw pulse send on `/dev/lirc0` + irdb database | READY | 58-brand NEC/NECx, Sony SIRC, RC5 and JVC database host-tested; raw send exercised on the device and the receiver saw the carrier. No television was available for an end-to-end key test. Contains/accesses irdb by Simon Peter and contributors, used under permission |
 | BLE tracker detector | `btmon -M` + `btmgmt find` advertisement parser | READY | Find My/Tile/SmartTag/Chipolo patterns, persistent state/sightings and known-device suppression host-tested; live BLE scan and restart persistence exercised on the device |

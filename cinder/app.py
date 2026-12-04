@@ -22,6 +22,14 @@ from .ui.fonts import FontBook
 from .version import __version__
 
 
+def _tail(path: Path, limit: int = 2400) -> str:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return text[-limit:]
+
+
 class App:
     def __init__(self, sim: bool = False, stdin: bool = False, snapshot: Path | None = None,
                  data_dir: Path | None = None):
@@ -60,6 +68,8 @@ class App:
         self.recon_bands = {"2.4", "5"}
         self.suspended_app = None
         self.suspended_name = ""
+        self.suspended_log = None
+        self.suspended_argv: list[str] = []
         self.wardrive_session = None
         self.lora_session = None
         self.tracker_monitor = None
@@ -512,12 +522,32 @@ class App:
                         continue
                     proc, self.suspended_app = self.suspended_app, None
                     name, self.suspended_name = self.suspended_name, ""
+                    argv, self.suspended_argv = self.suspended_argv, []
+                    log_handle, self.suspended_log = self.suspended_log, None
+                    if log_handle is not None:
+                        try:
+                            log_handle.close()
+                        except OSError:
+                            pass
+                    tail = _tail(self.paths.logs / "apps.log", 2400)
                     self.log.event("app", "exit", code=proc.returncode,
-                                   name=name)
+                                   name=name, argv=" ".join(argv),
+                                   tail=tail[-1200:])
                     self.update_rf_state(force=True)
-                    if name:
-                        self.toast(f"{name} exited")
                     self.dirty = True
+                    if proc.returncode not in (0, None):
+                        from .screens.base import TextScreen
+                        lines = [
+                            f"# {name or (argv[0] if argv else 'app')} exited",
+                            f"code     {proc.returncode}",
+                            f"command  {' '.join(argv)}",
+                            "",
+                        ] + (tail.splitlines()[-24:] or ["no output captured"])
+                        self.push(TextScreen(
+                            self, f"{name or 'app'} failed", lines,
+                            "Apps / Launch"))
+                    elif name:
+                        self.toast(f"{name} exited")
                 now = time.monotonic()
                 if now - self._last_fb_check >= 1.0:
                     self._last_fb_check = now
@@ -605,7 +635,8 @@ class App:
                     pass
         return None
 
-    def launch_fullscreen(self, argv: list[str], name: str = "") -> bool:
+    def launch_fullscreen(self, argv: list[str], name: str = "",
+                          cwd: str | None = None) -> bool:
         """Stop drawing and hand the panel to a native full-screen app."""
         if self.sim:
             self.toast(f"simulator: would launch {name or argv[0]}")
@@ -630,22 +661,48 @@ class App:
                 user = None
             if user is not None:
                 def demote() -> None:
-                    os.setgroups([])
+                    try:
+                        os.initgroups(user.pw_name, user.pw_gid)
+                    except OSError:
+                        os.setgroups([])
                     os.setgid(user.pw_gid)
                     os.setuid(user.pw_uid)
+        workdir = cwd if cwd and os.path.isdir(cwd) else "/home/kali"
+        env["PWD"] = workdir
+        log_path = self.paths.logs / "apps.log"
+        try:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            log_handle = log_path.open("a", encoding="utf-8", errors="replace")
+            log_handle.write(
+                f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} "
+                f"{name or argv[0]} ===\n"
+                f"argv: {' '.join(argv)}\ncwd: {workdir}\n"
+            )
+            log_handle.flush()
+        except OSError:
+            log_handle = None
         try:
             proc = subprocess.Popen(
-                argv, cwd="/home/kali", env=env, stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                argv, cwd=workdir, env=env, stdin=subprocess.DEVNULL,
+                stdout=log_handle or subprocess.DEVNULL,
+                stderr=subprocess.STDOUT if log_handle is not None
+                else subprocess.DEVNULL,
                 start_new_session=True, preexec_fn=demote,
             )
         except OSError as exc:
+            if log_handle is not None:
+                try:
+                    log_handle.close()
+                except OSError:
+                    pass
             self.toast(f"launch failed: {exc}")
             return False
         self.suspended_app = proc
         self.suspended_name = name or argv[0]
+        self.suspended_argv = list(argv)
+        self.suspended_log = log_handle
         self.log.event("app", "launch", name=name, pid=proc.pid,
-                       argv=" ".join(argv))
+                       argv=" ".join(argv), cwd=workdir)
         self.dirty = True
         return True
 
@@ -699,6 +756,12 @@ class App:
             except Exception:
                 pass
             self.rfsurvey_session = None
+        if self.suspended_log is not None:
+            try:
+                self.suspended_log.close()
+            except OSError:
+                pass
+            self.suspended_log = None
         if self.suspended_app is not None:
             try:
                 self.suspended_app.terminate()
