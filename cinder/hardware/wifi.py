@@ -220,6 +220,35 @@ class ScanEntry:
         return f"{signal_bar(self.signal)} {self.ssid or '<hidden>'}"
 
 
+def parse_phy_bands(text: str) -> set[str]:
+    """Return the supported bands from ``iw phy <phy> info`` output."""
+    bands: set[str] = set()
+    for match in re.finditer(r"\b(\d{4,5})\s*MHz\b", text):
+        mhz = int(match.group(1))
+        if 2400 <= mhz <= 2500:
+            bands.add("2.4")
+        elif 4900 <= mhz <= 5925:
+            bands.add("5")
+    return bands
+
+
+def bands_for(iface: str | None = None) -> set[str]:
+    """Ask the driver which bands this interface's PHY supports."""
+    target = iface or (interfaces()[0] if interfaces() else "")
+    if not target or tool("iw") is None:
+        return set()
+    rc, out, _err = run(["iw", "dev", target, "info"], timeout=3)
+    if rc != 0:
+        return set()
+    phy = re.search(r"wiphy\s+(\d+)", out)
+    if phy is None:
+        return set()
+    rc, out, _err = run(["iw", "phy", f"phy{phy.group(1)}", "info"], timeout=5)
+    if rc != 0:
+        return set()
+    return parse_phy_bands(out)
+
+
 def freq_to_channel(freq) -> int | None:
     """Map a centre frequency in MHz to a Wi-Fi channel number."""
     try:

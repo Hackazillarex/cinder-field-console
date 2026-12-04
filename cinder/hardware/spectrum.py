@@ -22,7 +22,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import wifi
+from . import recon, wifi
 from .capability import tool
 
 NOISE_FLOOR = -100.0
@@ -304,43 +304,117 @@ def parse_rtl_power_line(line: str, preset: str = "SDR") -> SpectrumRow | None:
     )
 
 
+def recon_entries(snapshot: dict) -> list:
+    """Convert a Recon scanner snapshot into Wi-Fi scan entries."""
+    entries = []
+    for ap in snapshot.get("aps") or []:
+        clients = getattr(ap, "clients", None)
+        entries.append(wifi.ScanEntry(
+            bssid=str(getattr(ap, "bssid", "")),
+            ssid=str(getattr(ap, "ssid", "")),
+            dbm=int(getattr(ap, "dbm", -95) or -95),
+            channel=str(getattr(ap, "channel", "") or ""),
+            freq=str(getattr(ap, "frequency", "") or ""),
+            security=str(getattr(ap, "security", "") or "open"),
+            vendor=str(getattr(ap, "vendor", "") or ""),
+            clients=len(clients) if clients else 0,
+        ))
+    return entries
+
+
 class WifiSpectrum:
-    """Channel spectrum sourced from the normal Wi-Fi scanner."""
+    """Channel spectrum sourced from managed scan or monitor channel hops."""
 
     def __init__(self, sim: bool = False, iface: str | None = None):
         self.sim = sim
         self.iface = iface
+        self.monitor: recon.ReconScanner | None = None
         self.scanner: wifi.WifiScanner | None = None
+        self.mode = "sim" if sim else "managed"
+        self.dwell = 0.35
         self.error = ""
         self._started = 0.0
         self._sim_t = 0.0
         self._sim_entries = wifi.sim_scan_entries()
         self._survey: list = []
         self._survey_at = 0.0
+        self._cancel = threading.Event()
+        if sim:
+            self.bands = {"2.4", "5"}
+        else:
+            managed = iface or recon.managed_iface()
+            self.iface = managed or iface
+            self.bands = wifi.bands_for(managed) or {"2.4"}
 
     def available(self) -> tuple[bool, str]:
         if self.sim:
             return True, "simulator fixtures"
         if tool("iw") is None:
             return False, "iw is not installed"
-        return True, "iw scan"
+        return True, "iw monitor or managed scan"
 
     def start(self) -> tuple[bool, str]:
         ok, why = self.available()
         if not ok:
             self.error = why
             return False, why
-        self.error = ""
-        self._started = time.monotonic()
         if self.sim:
+            self._started = time.monotonic()
+            self.mode = "sim"
             return True, "simulator"
-        if self.scanner is None:
-            self.scanner = wifi.WifiScanner(iface=self.iface, dwell=0.5,
-                                            scan_timeout=8.0)
+        if self.running():
+            return True, "already running"
+        self.error = ""
+        self._cancel.clear()
+        monitor, created, monitor_error = recon.ensure_monitor()
+        if self._cancel.is_set():
+            if created:
+                recon.restore_monitor_to_managed()
+            return False, "cancelled"
+        if monitor:
+            bands = wifi.bands_for(monitor) or {"2.4", "5"}
+            try:
+                scanner = recon.ReconScanner(
+                    monitor, created_from=created, bands=bands,
+                    dwell=self.dwell)
+                scanner.start()
+                if self._cancel.is_set():
+                    scanner.stop()
+                    return False, "cancelled"
+                self.monitor = scanner
+                self.iface = monitor
+                self.bands = bands
+                self.mode = "monitor"
+                self._started = time.monotonic()
+                return True, (f"monitor {monitor} · hopping "
+                              f"{len(scanner.channels)} channels")
+            except Exception as exc:  # noqa: BLE001 - fall back to managed
+                self.error = str(exc)
+        managed = recon.managed_iface() or self.iface
+        if not managed:
+            self.error = monitor_error or "no managed Wi-Fi interface"
+            return False, self.error
+        self.scanner = wifi.WifiScanner(iface=managed, dwell=0.5,
+                                        scan_timeout=8.0)
         self.scanner.start()
-        return True, f"scanning {self.scanner.iface}"
+        if self._cancel.is_set():
+            self.scanner.stop()
+            self.scanner = None
+            return False, "cancelled"
+        self.iface = managed
+        self.bands = wifi.bands_for(managed) or {"2.4"}
+        self.mode = "managed"
+        self._started = time.monotonic()
+        detail = f"managed {managed} · {'/'.join(sorted(self.bands))}"
+        if monitor_error:
+            detail += " · no monitor adapter"
+        return True, detail
 
     def stop(self) -> None:
+        self._cancel.set()
+        if self.monitor is not None:
+            self.monitor.stop()
+            self.monitor = None
         if self.scanner is not None:
             self.scanner.stop()
             self.scanner = None
@@ -349,7 +423,8 @@ class WifiSpectrum:
     def running(self) -> bool:
         if self.sim:
             return self._started > 0
-        return bool(self.scanner is not None and self.scanner.elapsed() > 0)
+        return bool((self.monitor is not None and self.monitor.running)
+                    or (self.scanner is not None and self.scanner.elapsed() > 0))
 
     def survey(self, force: bool = False, band: str = "2.4") -> list:
         """Refresh ``iw survey dump`` at most every few seconds."""
@@ -363,11 +438,25 @@ class WifiSpectrum:
 
     def sample(self, band: str = "2.4") -> SpectrumRow | None:
         if self.sim:
-            return self._sim_row(band)
+            row = self._sim_row(band)
+            row.meta["mode"] = "sim"
+            row.meta["iface"] = "sim"
+            return row
+        if self.monitor is not None:
+            snapshot = self.monitor.snapshot()
+            row = wifi_row(recon_entries(snapshot), band,
+                           self.survey(band=band))
+            row.meta["mode"] = self.monitor.mode
+            row.meta["iface"] = self.iface
+            if snapshot.get("errors"):
+                row.meta["error"] = snapshot["errors"][-1]
+            return row
         if self.scanner is None:
             return None
         _revision, _cycles, entries = self.scanner.snapshot()
         row = wifi_row(entries, band, self.survey(band=band))
+        row.meta["mode"] = "managed"
+        row.meta["iface"] = self.iface
         if self.scanner.last_error:
             row.meta["error"] = self.scanner.last_error
         return row
@@ -570,7 +659,11 @@ class SpectrumSession:
         return self.source
 
     def bands(self) -> list[str]:
-        return list(WIFI_BANDS) if self.source == "wifi" else list(SDR_PRESETS)
+        if self.source != "wifi":
+            return list(SDR_PRESETS)
+        supported = self.wifi.bands or {"2.4"}
+        out = [band for band in WIFI_BANDS if band in supported]
+        return out or ["2.4"]
 
     def cycle_band(self) -> str:
         choices = self.bands()
@@ -579,6 +672,14 @@ class SpectrumSession:
         self.rows.clear()
         return self.band
 
+    def cycle_dwell(self) -> float:
+        dwells = (0.15, 0.35, 0.75, 1.5)
+        current = min(dwells, key=lambda value: abs(value - self.wifi.dwell))
+        self.wifi.dwell = dwells[(dwells.index(current) + 1) % len(dwells)]
+        if self.wifi.monitor is not None:
+            self.wifi.monitor.dwell = self.wifi.dwell
+        return self.wifi.dwell
+
     def preview(self) -> SpectrumRow | None:
         """Show cached Wi-Fi channel occupancy without transmitting."""
         if self.source != "wifi":
@@ -586,6 +687,8 @@ class SpectrumSession:
         row = wifi_row(wifi.cached_networks(), self.band,
                        self.wifi.survey(force=True, band=self.band))
         row.meta["cached"] = True
+        row.meta["mode"] = "cached"
+        row.meta["iface"] = self.wifi.iface or "-"
         self.live_seen = False
         self.rows.clear()
         self.rows.append(row)
@@ -599,6 +702,8 @@ class SpectrumSession:
         if ok:
             self.error = ""
             self.live_seen = True
+            if self.source == "wifi" and self.band not in self.bands():
+                self.band = self.bands()[0]
         else:
             self.error = why
         return ok, why
@@ -640,6 +745,13 @@ class SpectrumSession:
             "frozen": self.frozen,
             "rows": len(self.rows),
             "live_seen": self.live_seen,
+            "mode": self.wifi.mode,
+            "iface": self.wifi.iface or "-",
+            "bands": sorted(self.wifi.bands),
+            "dwell": self.wifi.dwell,
+            "channels": (len(self.wifi.monitor.channels)
+                         if self.wifi.monitor is not None
+                         else len(WIFI_BANDS.get(self.band, ()))),
             "peak": latest.peak_dbm if latest is not None else NOISE_FLOOR,
             "peak_label": latest.peak_label if latest is not None else "-",
             "aps": latest.meta.get("aps", 0) if latest is not None else 0,

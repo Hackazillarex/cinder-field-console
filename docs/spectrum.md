@@ -3,8 +3,8 @@
 **Field → Wi-Fi Spectrum** is Cinder's Wi-Fi channel analyzer. It has two
 sources:
 
-- **Wi-Fi** — cached and live channel data from the built-in radio. This needs
-  no extra hardware.
+- **Wi-Fi** — cached + managed scan on the built-in 2.4 GHz radio, or
+  monitor capture + channel hopping with a USB adapter.
 - **RTL-SDR** — a real frequency sweep when `rtl_power` and a compatible
   RTL-SDR dongle are installed. Receive-only.
 
@@ -13,6 +13,21 @@ sources:
 ![Channel and AP detail](screenshots/31-wifi-channels.png)
 
 ![Live waterfall with max-hold envelope](screenshots/32-wifi-live.png)
+
+![Access-point list](screenshots/33-wifi-aps.png)
+
+## Adapter and bands
+
+The built-in radio is **2.4 GHz only** and runs a managed scan. It cannot
+monitor or inject, and it has no 5 GHz band. This is the official M5Stack /
+CYW43439 hardware limit, not a Cinder setting.
+
+With a **monitor-capable USB adapter**, live mode uses monitor capture and
+channel hopping, and the 5 GHz band appears only if that PHY reports it. Use
+`iw list` to confirm the adapter supports monitor mode and the bands you need.
+
+If you see one bar but several APs, that is the per-channel view: they share a
+channel. Press **A** for the full AP list, or **L** for the channel table.
 
 ## Wi-Fi source
 
@@ -54,7 +69,7 @@ Press **L** again after a live scan to refresh the table.
 | State | Meaning |
 |---|---|
 | `CACHED` | a passive cached scan + survey snapshot; no probe requests |
-| `LIVE` | the continuous live scan is running |
+| `LIVE` | live scan or monitor channel hopping is running |
 | `FROZEN` | the history is paused; the last frame stays on screen |
 
 ## RTL-SDR source
@@ -87,7 +102,9 @@ release. The SDR path is passive.
 | `S` | Start / stop live Wi-Fi scan |
 | `M` | Switch Wi-Fi / RTL-SDR source |
 | `B` | Cycle band or SDR preset |
-| `L` / `Enter` | Channel and AP detail |
+| `L` / `Enter` | Channel detail table |
+| `A` | Access-point list |
+| `H` | Monitor channel-hop dwell |
 | `F` | Freeze / unfreeze |
 | `E` | Export CSV + JSON |
 | `?` | Help |
@@ -112,6 +129,6 @@ includes the full metadata, AP rows, best channel and security counts.
 - BSS Load is optional in beacons. APs that do not advertise it show 0%.
 - Cached `nmcli` data has no BSS Load or channel width; the survey snapshot
   still provides busy/noise.
-- Wi-Fi history updates at scan speed, not FFT speed.
+- Managed Wi-Fi history updates at scan speed, not FFT speed. Monitor mode adds channel hopping and all APs the adapter hears, but it is still not an FFT.
 - RTL-SDR needs USB power and a free dongle. If `rtl_power` is missing, **M**
   reports that the source is unavailable.

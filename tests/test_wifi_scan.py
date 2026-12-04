@@ -185,3 +185,22 @@ def test_parse_iw_scan_derives_5ghz_channel_from_frequency():
     entry = parse_iw_scan(text)[0]
     assert entry.channel == "36"
     assert entry.freq == "5180"
+
+
+def test_parse_phy_bands_detects_24_and_5():
+    text = ("Wiphy phy0\n"
+            "\tBand 1:\n"
+            "\t\tFrequencies:\n"
+            "\t\t\t* 2412 MHz [1]\n"
+            "\t\t\t* 2437 MHz [6]\n"
+            "\tBand 2:\n"
+            "\t\tFrequencies:\n"
+            "\t\t\t* 5180 MHz [36]\n"
+            "\t\t\t* 5745 MHz [149]\n")
+    from cinder.hardware.wifi import parse_phy_bands
+    assert parse_phy_bands(text) == {"2.4", "5"}
+
+
+def test_parse_phy_bands_24_only():
+    from cinder.hardware.wifi import parse_phy_bands
+    assert parse_phy_bands("Band 1:\n* 2412 MHz [1]\n") == {"2.4"}

@@ -201,3 +201,39 @@ def test_export_writes_csv_and_json_with_busy_columns(tmp_path: Path):
     assert payload["rows"]
     assert "busy" in payload["rows"][0]["meta"]
     session.stop()
+
+
+def test_recon_entries_from_snapshot():
+    from types import SimpleNamespace
+    from cinder.hardware import spectrum
+
+    ap = SimpleNamespace(bssid="02:11:22:33:44:55", ssid="FIELD-LAB",
+                         channel="6", frequency="2437", dbm=-44,
+                         security="WPA2", vendor="M5Stack",
+                         clients={"aa:bb:cc:dd:ee:ff"})
+    entries = spectrum.recon_entries({"aps": [ap]})
+    assert len(entries) == 1
+    assert entries[0].ssid == "FIELD-LAB"
+    assert entries[0].channel == "6"
+    assert entries[0].clients == 1
+
+
+def test_session_bands_follow_adapter():
+    session = spectrum.SpectrumSession(sim=True)
+    session.wifi.bands = {"2.4"}
+    assert session.bands() == ["2.4"]
+    session.wifi.bands = {"2.4", "5"}
+    assert session.bands() == ["2.4", "5"]
+
+
+def test_cycle_dwell_and_ap_lines():
+    from cinder.screens.spectrum import _ap_lines
+
+    session = spectrum.SpectrumSession(sim=True)
+    first = session.wifi.dwell
+    assert session.cycle_dwell() != first
+    row = session.latest()
+    assert row is not None
+    text = "\n".join(_ap_lines(row))
+    assert "access points" in text
+    assert "FIELD-LAB" in text

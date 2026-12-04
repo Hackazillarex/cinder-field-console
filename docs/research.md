@@ -142,3 +142,33 @@ service expands the root filesystem once.
 Only hardware knowledge and build conventions were reused. No DarkCard
 application code, no earlier `wifite-studio` code, and no Hak5 code, branding,
 menu assets or payloads are part of CINDER.
+
+## 8. Wi-Fi band and monitor-mode limits
+
+Checked again in December 2026 before changing Spectrum:
+
+- M5Stack's official CardputerZero specification lists **2.4 GHz Wi-Fi
+  802.11 b/g/n** only. It does not list a 5 GHz band.
+  <https://docs.m5stack.com/en/CardputerZero>
+- The radio is the Infineon/Cypress **CYW43439** (BCM43439 family). Infineon
+  describes it as **single-band 2.4 GHz, Wi-Fi 4 (802.11n)**.
+  <https://www.infineon.com/part/CYW43439>
+- The stock Linux `brcmfmac` driver does not advertise monitor mode for this
+  class of Broadcom/Cypress part. `iw list` lacks a `monitor` interface mode.
+  Monitor/injection requires a patched firmware (Nexmon) or a different
+  adapter. Nexmon support for BCM43439 was not found in this pass, so CINDER
+  does not claim it.
+- A USB monitor adapter (for example Realtek 8812AU/8821AU) is required for
+  passive monitor capture, channel hopping and, if the adapter supports it,
+  5 GHz. The internal radio can still do a managed `iw scan` on 2.4 GHz.
+
+Consequences for Cinder:
+
+- **Wi-Fi Spectrum** uses monitor + channel hopping when a monitor adapter is
+  available. Otherwise it uses the internal managed scan and exposes only
+  2.4 GHz.
+- Radio Recon already follows this split: monitor capture when possible,
+  managed AP scan otherwise.
+- Attack Lab / SCALPEL deauth, PMKID and WPS paths stay unavailable on the
+  internal radio because it cannot monitor/inject.
+- 5 GHz in Spectrum is shown only when the active PHY reports 5 GHz support.

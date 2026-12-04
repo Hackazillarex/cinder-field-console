@@ -77,11 +77,14 @@ class SpectrumScreen(Screen):
         self.session = session
         self._last_tick = 0.0
         self._child = False
+        self._start_job = None
         self._sync_subtitle()
 
     def _sync_subtitle(self) -> None:
         source = "WI-FI" if self.session.source == "wifi" else "RTL-SDR"
-        if self.session.frozen:
+        if self._start_job is not None:
+            state = "starting"
+        elif self.session.frozen:
             state = "frozen"
         elif self.session.running():
             state = "live"
@@ -89,11 +92,12 @@ class SpectrumScreen(Screen):
             state = "live history" if self.session.live_seen else "cached"
         else:
             state = "stopped"
-        self.subtitle = f"{source} {self.session.band} · {state}"
+        mode = self.session.wifi.mode if self.session.source == "wifi" else "sdr"
+        self.subtitle = f"{source} {self.session.band} · {state} · {mode}"
 
     def hints(self):
         return [("s", "Live"), ("b", "Band"), ("l", "Channels"),
-                ("?", "More")]
+                ("a", "APs"), ("?", "More")]
 
     def on_enter(self) -> None:
         if self.session.source == "wifi" and not self.session.running():
@@ -106,6 +110,12 @@ class SpectrumScreen(Screen):
             # so returning does not wipe the waterfall.
             self._child = False
             return
+        if self._start_job is not None:
+            try:
+                self._start_job.cancel()
+            except Exception:
+                pass
+            self._start_job = None
         self.session.stop()
 
     def _push_child(self, screen) -> None:
@@ -123,8 +133,9 @@ class SpectrumScreen(Screen):
             self._do_start()
 
     def _do_start(self) -> None:
-        ok, why = self.session.start()
-        self.app.toast(why[:72] if not ok else f"spectrum: {why}")
+        self._start_job = self.app.start_job(
+            "Spectrum start", lambda job: self.session.start(), timeout=60)
+        self.app.toast("starting monitor/scan…")
         self._sync_subtitle()
         self.app.invalidate()
 
@@ -147,6 +158,9 @@ class SpectrumScreen(Screen):
                 "Spectrum / Channels"))
             return True
         if key == "s":
+            if self._start_job is not None:
+                self.app.toast("already starting")
+                return True
             if self.session.running():
                 self.session.stop()
                 self.app.toast("spectrum stopped")
@@ -154,6 +168,20 @@ class SpectrumScreen(Screen):
                 self._start()
             self._sync_subtitle()
             self.app.invalidate()
+            return True
+        if key == "h":
+            dwell = self.session.cycle_dwell()
+            self.app.toast(f"hop dwell {dwell:.2f}s")
+            self.app.invalidate()
+            return True
+        if key == "a":
+            latest = self.session.latest()
+            if latest is None or latest.meta.get("kind") != "wifi":
+                self.app.toast("no Wi-Fi APs yet")
+                return True
+            self._push_child(TextScreen(
+                self.app, "Access points", _ap_lines(latest),
+                "Spectrum / APs"))
             return True
         if key == "m":
             before = self.session.source
@@ -194,6 +222,19 @@ class SpectrumScreen(Screen):
         return False
 
     def on_tick(self, now: float) -> bool:
+        if self._start_job is not None:
+            if not self._start_job.done:
+                return True
+            job, self._start_job = self._start_job, None
+            if job.error:
+                self.app.toast(job.error[:70])
+            else:
+                result = job.result if isinstance(job.result, tuple) else (False, "")
+                ok, why = result
+                self.app.toast(why[:70] if not ok else why[:70])
+            self._sync_subtitle()
+            self.app.invalidate()
+            return True
         if now - self._last_tick < 0.55:
             return False
         self._last_tick = now
@@ -291,7 +332,11 @@ class SpectrumScreen(Screen):
             c.text((x0, y0 + 12), c.fit(stats["error"], x1 - x0 - 8,
                                        theme.SMALL_FONT),
                    theme.SMALL_FONT, theme.RED)
-        self.right_hint = f"{stats['source']} {stats['band']}"
+        if stats["source"] == "wifi":
+            self.right_hint = (f"{stats['mode']} {stats['iface']} "
+                               f"{stats['dwell']:.2f}s")
+        else:
+            self.right_hint = f"{stats['source']} {stats['band']}"
         draw_bottom_bar(c, self)
 
 
@@ -329,6 +374,34 @@ class SpectrumScreen(Screen):
         c.line((x0, base, x1, base), fill=theme.LINE)
 
 
+def _ap_lines(row: spectrum.SpectrumRow) -> list[str]:
+    meta = row.meta
+    rows = meta.get("ap_rows") or []
+    lines = [
+        f"# {row.band} access points ({len(rows)})",
+        f"source {meta.get('iface', '-')} · mode {meta.get('mode', '-')}",
+        "",
+        "  dBm ch  security width cli ssid",
+    ]
+    if not rows:
+        lines.append("  no APs visible")
+    for ap in rows:
+        width = f"{ap.get('width')}M" if ap.get("width") else "-"
+        lines.append(
+            f"{ap.get('dbm', 0):>5.0f} {str(ap.get('channel', '?')):<3} "
+            f"{str(ap.get('security', 'open')):<8} {width:<5} "
+            f"{ap.get('clients', 0):>3} {str(ap.get('ssid', ''))[:17]}")
+        if ap.get("bssid"):
+            lines.append(f"      {ap['bssid']}")
+    lines += [
+        "",
+        "A monitor adapter shows every AP it hears.",
+        "The internal radio is 2.4 GHz only and uses",
+        "a managed scan; it cannot hop in monitor mode.",
+    ]
+    return lines
+
+
 def _channel_lines(row: spectrum.SpectrumRow) -> list[str]:
     meta = row.meta
     channels = list(meta.get("channels") or [])
@@ -340,6 +413,7 @@ def _channel_lines(row: spectrum.SpectrumRow) -> list[str]:
     widths = list(meta.get("widths") or [])
     lines = [
         f"# {row.band}",
+        f"source {meta.get('iface', '-')} · mode {meta.get('mode', '-')}",
         ("airtime from iw survey dump" if meta.get("metric") == "airtime"
          else "signal only; driver did not report survey counters"),
         f"best ch {meta.get('best_channel', '-')}  "
@@ -405,9 +479,15 @@ def _help_lines() -> list[str]:
         "survey snapshot, so you see Wi-Fi immediately.",
         "S starts a live scan (active, confirmed).",
         "",
+        "With a monitor-capable USB adapter, live mode",
+        "uses channel hopping and can see 5 GHz. The",
+        "internal radio is 2.4 GHz managed-only; it",
+        "cannot monitor and has no 5 GHz band.",
+        "",
         "The footer shows noise, busy %, the best",
         "channel and any interference candidates.",
-        "L opens the channel/AP detail table.",
+        "L opens channel detail; A opens the AP list;",
+        "H changes the monitor hop dwell.",
         "",
         "# RTL-SDR source",
         "If rtl_power is installed and a compatible",
@@ -416,8 +496,9 @@ def _help_lines() -> list[str]:
         "868, 915 and 2.4G. Receive-only.",
         "",
         "# Keys",
-        "S live   B band   L channels   F freeze",
-        "M source  E export CSV+JSON  Esc back",
+        "S live   B band   L channels   A APs",
+        "H hop    F freeze  M source    E export",
+        "? help   Esc back",
         "",
         "Exports go to /var/lib/cinder/spectrum.",
         "The built-in radio cannot show a true FFT;",

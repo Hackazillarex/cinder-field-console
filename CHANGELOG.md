@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.30.0 — 2026-12-04
+
+### Added
+
+- **Monitor-mode Spectrum with channel hopping** when a monitor-capable USB
+  adapter is present. Cinder starts a monitor capture, hops the configured
+  channels and feeds every AP it hears into the same waterfall.
+- **AP list** with **A**: every detected SSID, channel, dBm, security, width,
+  client count and BSSID. The per-channel view aggregates APs; this is the
+  full list.
+- **Hop dwell control** with **H** (0.15/0.35/0.75/1.5 s).
+- **Adapter-aware bands**: 5 GHz appears only when the active PHY reports it.
+  The internal radio is correctly shown as 2.4 GHz managed-only.
+- Spectrum startup is now a background job, so enabling monitor mode or
+  falling back to managed scan does not freeze the UI.
+- `docs/research.md` records the official CardputerZero/CYW43439 2.4 GHz spec
+  and the brcmfmac monitor-mode limit, with sources.
+
+### Fixed
+
+- Wi-Fi Spectrum no longer pretends the internal BCM43439 has 5 GHz or monitor
+  mode. 5 GHz and monitor capture require a compatible USB adapter.
+- The AP list now explains why multiple APs can share one channel bar.
+
+### Tests
+
+- Added PHY band parsing, monitor-snapshot conversion, adapter-band selection,
+  hop-dwell and AP-list tests.
+
 ## 0.29.0 — 2026-12-04
 
 ### Added

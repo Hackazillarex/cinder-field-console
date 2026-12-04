@@ -144,9 +144,14 @@ and a passive `iw survey dump` snapshot as soon as it opens, so you see
 
 It blends AP signal strength with real **channel airtime busy %**, noise floor,
 AP/client counts, BSS Load, channel width and security. It recommends the best
-1/6/11 channel, flags interference and congested channels, and **L** opens a
-scrollable channel/AP detail table. **S** starts a live scan (confirmed),
-**B** switches band, **F** freezes and **E** exports CSV+JSON.
+1/6/11 channel, flags interference and congested channels, **L** opens the
+channel table and **A** lists every AP. **S** starts a live scan (confirmed),
+**B** switches band, **H** changes the monitor hop dwell, **F** freezes and
+**E** exports CSV+JSON.
+
+The internal radio is **2.4 GHz managed-only** and cannot monitor or see 5 GHz.
+With a monitor-capable USB adapter, live mode uses monitor capture and channel
+hopping, and 5 GHz appears only if that adapter reports it.
 
 If `rtl_power` and an RTL-SDR dongle are installed, **M** switches to a real
 frequency sweep for FM, airband, 433/868/915 MHz or 2.4 GHz. See
