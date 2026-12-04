@@ -590,8 +590,14 @@ class App:
                     target = os.readlink(f"/proc/{pid}/fd/{fd}")
                 except OSError:
                     continue
-                if target == "/dev/fb0":
+                if target in ("/dev/fb0", "/dev/fb_lcd"):
                     return pid
+                try:
+                    if (os.path.realpath(target)
+                            == os.path.realpath("/dev/fb0")):
+                        return pid
+                except OSError:
+                    pass
         return None
 
     def launch_fullscreen(self, argv: list[str], name: str = "") -> bool:

@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -237,7 +238,7 @@ def build_canvas(frame: Image.Image | None, install: ktox.Install | None,
         ("ESC    back", (196, 205, 198)),
         ("TAB    home", (196, 205, 198)),
         ("BS     stop", (196, 205, 198)),
-        ("Ctrl+Q quit", (255, 120, 96)),
+        ("Ctrl+Q/EscEsc close", (255, 120, 96)),
     ]
     y = 20
     for text, colour in lines:
@@ -351,9 +352,67 @@ def build_install_canvas(job: InstallJob | None, error: str = "") -> Image.Image
         draw.text((10, HEIGHT - 26), (error or job.error or "install failed")[:52],
                   font=tiny, fill=(235, 90, 76))
     footer = "Esc cancel" if not job.done else (
-        "starting KTOX..." if job.result else "OK retry    Esc exit")
+        "starting KTOX..." if job.result else "Any key retry   Esc exit")
     draw.text((10, HEIGHT - 12), footer, font=tiny, fill=(255, 120, 96))
     return canvas
+
+
+def _force_exit_later(proc, seconds: float = 8.0) -> None:
+    """Last-resort watchdog: never leave Cinder paused forever."""
+    def _watch():
+        time.sleep(seconds)
+        try:
+            if proc is not None and proc.poll() is None:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except OSError:
+                    proc.kill()
+        except OSError:
+            pass
+        _app_log("watchdog forced exit")
+        os._exit(0)
+
+    threading.Thread(target=_watch, name="ktox-watchdog", daemon=True).start()
+
+
+def _app_log(line: str) -> None:
+    try:
+        with LOG_PATH.open("a", encoding="utf-8") as fh:
+            fh.write(time.strftime("%H:%M:%S") + " app: " + line + "\n")
+    except OSError:
+        pass
+
+
+def _stop_process(proc) -> None:
+    if proc is None:
+        return
+    try:
+        pgid = os.getpgid(proc.pid)
+    except OSError:
+        pgid = None
+    try:
+        if pgid is not None:
+            os.killpg(pgid, signal.SIGTERM)
+        else:
+            proc.terminate()
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=3)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        if pgid is not None:
+            os.killpg(pgid, signal.SIGKILL)
+        else:
+            proc.kill()
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 def _start_ktox(install: ktox.Install, shim_dir: Path,
@@ -451,12 +510,15 @@ def _run(install: ktox.Install | None, no_start: bool, frame_path: Path,
     last_mtime = 0
     last_render = 0.0
     last_frame_time = 0.0
+    last_esc = 0.0
+    exit_at = 0.0
     fps = 0.0
     stop = False
     try:
         while not stop:
             for event in keyboard.poll(0.05):
-                if event.ctrl and event.key == "q":
+                if event.ctrl and event.key in ("q", "c"):
+                    _app_log(f"exit requested (ctrl+{event.key})")
                     stop = True
                     break
                 if state == "offer":
@@ -477,9 +539,19 @@ def _run(install: ktox.Install | None, no_start: bool, frame_path: Path,
                     if event.key == "esc" and job is not None:
                         job.cancel()
                 elif state == "run":
-                    button = map_key(event)
-                    if button:
-                        send_button(button, input_sock)
+                    if event.key == "esc":
+                        now = time.monotonic()
+                        if now - last_esc <= 0.8:
+                            _app_log("exit requested (double esc)")
+                            stop = True
+                            break
+                        last_esc = now
+                        send_button("KEY1", input_sock)
+                    else:
+                        last_esc = 0.0
+                        button = map_key(event)
+                        if button:
+                            send_button(button, input_sock)
 
             if state == "install" and job is not None and job.done:
                 if job.result:
@@ -489,6 +561,7 @@ def _run(install: ktox.Install | None, no_start: bool, frame_path: Path,
                         started = False
                         status = "starting KTOX"
                         error = ""
+                        exit_at = 0.0
                     else:
                         state = "offer"
                         error = "install finished but KTOX was not found"
@@ -530,6 +603,12 @@ def _run(install: ktox.Install | None, no_start: bool, frame_path: Path,
             if proc is not None and proc.poll() is not None:
                 status = f"KTOX exited {proc.returncode}"
                 error = _log_tail(120).splitlines()[-1] if _log_tail() else ""
+                if exit_at == 0.0:
+                    exit_at = time.monotonic() + 2.0
+                    _app_log(f"KTOX process exited {proc.returncode}")
+                if time.monotonic() >= exit_at:
+                    _app_log("auto-exit after KTOX exit")
+                    stop = True
             frame = None
             try:
                 stat = frame_path.stat()
@@ -553,32 +632,39 @@ def _run(install: ktox.Install | None, no_start: bool, frame_path: Path,
                 except Exception as exc:
                     error = f"display: {exc}"[:60]
                 last_render = now
-    finally:
-        if job is not None and not job.done:
-            job.cancel()
-        if proc is not None:
+        if stop:
             try:
-                proc.terminate()
-                proc.wait(timeout=4)
-            except (OSError, subprocess.TimeoutExpired):
+                closing = Image.new("RGB", (WIDTH, HEIGHT), (7, 10, 11))
+                cdraw = ImageDraw.Draw(closing)
+                cdraw.text((WIDTH // 2, HEIGHT // 2), "Closing KTOX...",
+                           font=_font(14), fill=(255, 120, 96), anchor="mm")
+                display.present(SimpleNamespace(image=closing))
+            except Exception:
+                pass
+    finally:
+        watchdog = _force_exit_later(proc, 8.0) if stop else None
+        try:
+            if job is not None and not job.done:
+                job.cancel()
+            _app_log("cleanup")
+            _stop_process(proc)
+            if log is not None:
                 try:
-                    proc.kill()
+                    log.close()
                 except OSError:
                     pass
-        if log is not None:
             try:
-                log.close()
-            except OSError:
+                keyboard.close()
+            except Exception:
                 pass
-        try:
-            keyboard.close()
-        except Exception:
-            pass
-        try:
-            display.close()
-        except Exception:
-            pass
-        shutil.rmtree(shim_dir, ignore_errors=True)
+            try:
+                display.close()
+            except Exception:
+                pass
+            shutil.rmtree(shim_dir, ignore_errors=True)
+        finally:
+            if watchdog is not None:
+                watchdog.set()
     return 0
 
 

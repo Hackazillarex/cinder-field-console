@@ -90,7 +90,8 @@ The native app runs KTOX's **own 128×128 menu** fullscreen on the Cardputer:
 | Esc | KEY1 (back) |
 | Tab | KEY2 (home) |
 | Backspace / Delete | KEY3 (stop/exit payload) |
-| Ctrl+Q | exit the native app |
+| Ctrl+Q / Ctrl+C | exit the native app |
+| Esc Esc | exit the native app (first Esc is KTOX back) |
 
 The native app requires root and uses `sudo -n` when launched as the `kali`
 user. If passwordless sudo is not configured, launch it from a root session or
@@ -99,6 +100,11 @@ use the KTOX WebUI instead.
 It is a **menu/remote-control bridge**. Text-heavy prompts and full payload
 output still belong in the KTOX WebUI or an SSH session. KTOX remains outside
 Cinder's radio arbiter.
+
+Closing the app kills the whole KTOX process group, not just the parent. If
+KTOX exits on its own, the app auto-closes back to Cinder after two seconds.
+An 8-second watchdog force-exits and kills the KTOX group if a cleanup ever
+stalls, so Cinder cannot stay paused behind a dead app.
 
 ## Open the KTOX WebUI
 

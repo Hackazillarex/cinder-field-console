@@ -109,3 +109,48 @@ def test_ensure_app_entry(tmp_path, monkeypatch):
     assert ktox.ensure_app_entry()
     assert launcher.is_file()
     assert (desktop_root / "ktox.desktop").is_file()
+
+
+def test_stop_process_kills_the_process_group():
+    import subprocess
+    import sys
+
+    proc = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"],
+        start_new_session=True,
+    )
+    ktox_app._stop_process(proc)
+    assert proc.poll() is not None
+
+
+def test_run_exits_on_ctrl_q(tmp_path, monkeypatch):
+    import cinder.input.evdev_source as evdev
+    import cinder.ui.canvas as canvas
+    from cinder.input.keys import KeyEvent as Event
+
+    class FakeKeyboard:
+        available = True
+
+        def __init__(self):
+            self.events = [Event("q", ctrl=True)]
+
+        def poll(self, timeout=0.1):
+            return [self.events.pop(0)] if self.events else []
+
+        def close(self):
+            pass
+
+    class FakeDisplay:
+        def __init__(self, sim=False):
+            self.closed = False
+
+        def present(self, frame):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(evdev, "EvdevKeyboard", FakeKeyboard)
+    monkeypatch.setattr(canvas, "Display", FakeDisplay)
+    assert ktox_app._run(None, True, tmp_path / "frame.jpg",
+                         tmp_path / "input.sock") == 0

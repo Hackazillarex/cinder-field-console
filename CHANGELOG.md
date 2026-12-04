@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.23.1 — 2026-12-03
+
+### Fixed
+
+- **KTOX now closes on Ctrl+Q.** The app also accepts Ctrl+C and a double Esc
+  (the first Esc is KTOX back). This prevents the device being left on the
+  KTOX frame with Cinder paused.
+- Closing kills the entire KTOX process group, not just the parent, so payload
+  children cannot keep the session alive.
+- If the KTOX process exits on its own, the app auto-closes back to Cinder after
+  two seconds.
+- An 8-second watchdog force-exits and SIGKILLs the KTOX group if cleanup
+  stalls.
+- Exit/cleanup events are written to `/tmp/ktox-app.log`, and a
+  **Closing KTOX...** screen is shown immediately after Ctrl+Q.
+- Cinder recognizes both `/dev/fb0` and `/dev/fb_lcd` when pausing for a
+  fullscreen app, so the KTOX frame cannot be drawn over by a second owner.
+- The first-run install offer starts on any key (the “no OK” screen).
+
 ## 0.23.0 — 2026-12-03
 
 ### Changed
