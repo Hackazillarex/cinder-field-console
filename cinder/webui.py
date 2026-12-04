@@ -264,7 +264,7 @@ class FrameMirror:
                 return self._cache, version
             snapshot = self.image.copy()
         buffer = io.BytesIO()
-        snapshot.save(buffer, format="PNG")
+        snapshot.save(buffer, format="PNG", compress_level=1)
         data = buffer.getvalue()
         with self.lock:
             if version == self.version:
@@ -513,6 +513,10 @@ class VirtualWebUI:
         self.hits = 0
         self.keys_sent = 0
         self._auth_lock = threading.Lock()
+        self._addr_lock = threading.Lock()
+        self._addr_cache: list[str] = []
+        self._addr_at = 0.0
+        self.last_client = 0.0
         self.sessions: dict[str, float] = {}
         self._login_failures: dict[str, list[float]] = {}
         self._login_locked: dict[str, float] = {}
@@ -673,7 +677,15 @@ class VirtualWebUI:
     def addresses(self) -> list[str]:
         if self.host not in ("", "0.0.0.0", "::"):
             return [self.host]
-        return local_addresses()
+        now = time.monotonic()
+        with self._addr_lock:
+            if now - self._addr_at < 20.0 and self._addr_cache:
+                return list(self._addr_cache)
+        found = local_addresses()
+        with self._addr_lock:
+            self._addr_at = now
+            self._addr_cache = list(found)
+        return found
 
     @property
     def lan_ready(self) -> bool:
@@ -696,6 +708,7 @@ class VirtualWebUI:
         return self.urls[0]
 
     def status(self) -> dict:
+        self.last_client = time.monotonic()
         title = ""
         breadcrumb = ""
         try:
@@ -792,69 +805,128 @@ main{
   max-width:1240px;margin:0 auto;padding:18px;align-items:start;
 }
 @media(max-width:1000px){main{grid-template-columns:1fr}}
-.device-wrap{display:flex;justify-content:center}
+.device-wrap{display:flex;justify-content:center;perspective:1200px}
 .device{
-  width:100%;max-width:760px;padding:16px 18px 18px;border-radius:18px;
-  background:linear-gradient(160deg,#1b2327,#0c1113 60%);
-  border:1px solid #33454b;
-  box-shadow:0 30px 70px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  width:100%;max-width:780px;padding:15px 16px 12px;border-radius:22px;
+  background:linear-gradient(155deg,#333c40 0%,#171d20 38%,#0a0e10 100%);
+  border:1px solid #3b484d;
+  box-shadow:0 34px 80px rgba(0,0,0,.65), 0 2px 0 #000,
+             inset 0 1px 0 rgba(255,255,255,.09),
+             inset 0 -2px 12px rgba(0,0,0,.8);
   position:relative;
 }
-.device:after{ /* speaker/vent dots */
-  content:"";position:absolute;right:20px;bottom:14px;width:74px;height:7px;
-  background-image:radial-gradient(circle,#2c3a3f 1.1px,transparent 1.2px);
-  background-size:7px 7px;opacity:.9;
+.screw{
+  position:absolute;width:7px;height:7px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#5d6a6f,#1a2023 70%);
+  box-shadow:inset 0 0 0 1px #080b0c;opacity:.85;pointer-events:none;
 }
-.device-top{
-  display:flex;align-items:center;gap:8px;justify-content:space-between;
-  color:var(--faint);font-size:9px;letter-spacing:1.6px;text-transform:uppercase;
-  padding:0 4px 10px;
+.screw.tl{left:8px;top:8px}.screw.tr{right:8px;top:8px}
+.screw.bl{left:8px;bottom:8px}.screw.br{right:8px;bottom:8px}
+.power-btn{
+  position:absolute;right:16px;top:-4px;width:28px;height:7px;border-radius:3px;
+  background:linear-gradient(#263034,#12181a);border:1px solid #3a474d;
+  box-shadow:0 2px 0 #000;pointer-events:none;
 }
-.led{width:7px;height:7px;border-radius:50%;background:var(--accent);
-  box-shadow:0 0 8px var(--accent);display:inline-block;margin-right:6px}
-.vol{color:var(--faint)}
-.bezel{
-  position:relative;border-radius:9px;padding:11px;
-  background:linear-gradient(#050808,#0b1112);
-  border:1px solid #2a3a3f;box-shadow:inset 0 2px 12px #000;
+.case-top{
+  background:linear-gradient(#12181b,#090d0f);border:1px solid #2a363b;
+  border-radius:14px;padding:9px 10px 8px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),
+             inset 0 -8px 18px rgba(0,0,0,.55);
+}
+.brand-row{
+  display:flex;align-items:center;gap:7px;padding:0 2px 7px;
+  color:#8a9a93;font-size:8.5px;letter-spacing:1.5px;text-transform:uppercase;
+}
+.m5-logo{
+  display:inline-grid;place-items:center;width:19px;height:13px;border-radius:2px;
+  background:#e04b38;color:#fff;font:700 7px/1 ui-monospace,monospace;
+  letter-spacing:0;box-shadow:0 1px 0 #000;
+}
+.brand-name{color:#d6e2da;letter-spacing:1.8px}
+.brand-name b{color:#fff;font-weight:700}
+.model{margin-left:auto;color:#5d6d66;font-size:7.5px;letter-spacing:1px}
+.screen-bezel{
+  background:linear-gradient(#030505,#0a0f11);border:1px solid #29363b;
+  border-radius:7px;padding:8px;
+  box-shadow:inset 0 2px 18px #000, 0 1px 0 rgba(255,255,255,.04);
+}
+.screen-glass{
+  position:relative;border-radius:3px;overflow:hidden;background:#000;
+  border:1px solid #1a2629;
 }
 #lcd{
   display:block;width:100%;height:auto;aspect-ratio:320/170;
-  image-rendering:pixelated;background:#000;border-radius:3px;
-  border:1px solid #1d2b2e;
+  image-rendering:pixelated;background:#000;
+}
+.glass{
+  position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(135deg,rgba(255,255,255,.075),transparent 34%,
+             transparent 68%,rgba(255,255,255,.022));
+  mix-blend-mode:screen;
 }
 .offline{
-  position:absolute;inset:11px;display:flex;align-items:center;justify-content:center;
-  background:rgba(3,6,7,.82);color:var(--dim);font-size:12px;letter-spacing:.08em;
-  border-radius:3px;text-align:center;padding:18px;pointer-events:none;
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(3,6,7,.84);color:var(--dim);font-size:12px;
+  letter-spacing:.08em;border-radius:3px;text-align:center;padding:18px;
+  pointer-events:none;
 }
 .offline.hidden{display:none}
-.device-bottom{
-  display:flex;justify-content:space-between;color:var(--faint);
-  font-size:8.5px;letter-spacing:1.6px;text-transform:uppercase;padding:9px 5px 12px;
+.status-row{
+  display:flex;align-items:center;gap:5px;padding:7px 3px 0;
+  color:#68786f;font-size:7px;letter-spacing:1.3px;text-transform:uppercase;
+}
+.led{
+  width:5px;height:5px;border-radius:50%;display:inline-block;
+}
+.led.pwr{background:#78e0b1;box-shadow:0 0 7px #78e0b1}
+.led.wifi{background:#e2b45a;box-shadow:0 0 6px #e2b45a}
+.led.bt{background:#5aa6e2;box-shadow:0 0 6px #5aa6e2}
+.grille{
+  margin-left:auto;width:76px;height:9px;opacity:.85;
+  background-image:radial-gradient(circle,#2c3a3f 1px,transparent 1.2px);
+  background-size:6px 6px;
+}
+.case-bottom{
+  margin-top:9px;background:linear-gradient(#151c1f,#0a0f11);
+  border:1px solid #2b383d;border-radius:12px;padding:8px 9px 7px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+}
+.keyboard-top{
+  display:flex;justify-content:space-between;color:#56665f;font-size:7px;
+  letter-spacing:1.4px;text-transform:uppercase;padding:0 3px 7px;
 }
 .keypad{display:grid;gap:6px}
 .krow{display:grid;gap:6px}
 .key{
-  appearance:none;border:1px solid #2d3d43;border-radius:5px;
-  background:linear-gradient(#1a2428,#11181b);
-  color:var(--text);font:11px/1 ui-monospace,monospace;letter-spacing:.05em;
-  min-height:38px;padding:0 2px;cursor:pointer;
-  box-shadow:0 2px 0 #050809, inset 0 1px 0 rgba(255,255,255,.05);
+  appearance:none;border:1px solid #35444a;border-radius:6px;
+  background:linear-gradient(180deg,#2b3539 0%,#1a2225 52%,#111719 100%);
+  color:#d7e2dc;font:10px/1 ui-monospace,monospace;letter-spacing:.04em;
+  min-height:40px;padding:0 2px;cursor:pointer;
+  border-bottom:2px solid #080c0e;
+  box-shadow:0 2px 0 #050809, 0 3px 5px rgba(0,0,0,.5),
+             inset 0 1px 0 rgba(255,255,255,.12);
   transition:transform .04s ease, border-color .12s ease, color .12s ease,
              box-shadow .12s ease, background .12s ease;
   user-select:none;touch-action:manipulation;
 }
-.key:hover{border-color:var(--accent-dim);color:var(--accent)}
-.key.down,.key:active{transform:translateY(1px);box-shadow:0 0 0 #000;
-  background:#0c1315;border-color:var(--accent)}
-.key.mod{color:var(--dim);font-size:10px}
+.key:hover{border-color:#4a6a66;color:#8fe0d2;
+  background:linear-gradient(#314044,#1d272b)}
+.key.down,.key:active{
+  transform:translateY(2px);border-bottom-width:0;
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.55), 0 0 0 #000;
+  background:#101719;border-color:var(--accent);
+}
+.key.mod{color:#9aac9f;font-size:9px;background:linear-gradient(#232c30,#12181b)}
 .key.latched{color:var(--accent);border-color:var(--accent);
   background:#10201f;box-shadow:0 0 10px rgba(54,201,178,.15)}
 .key.ok{color:var(--accent);border-color:var(--accent-dim)}
-.key.util{font-size:10px;color:var(--dim)}
-.key.space{color:var(--dim);font-size:10px}
+.key.util{font-size:9px;color:#93a39b;background:linear-gradient(#232c30,#12181b)}
+.key.space{color:#93a39b;font-size:9px}
 .key.layer{color:#8fd8cc;border-color:#244b47;background:#0d1a1b}
+.case-footer{
+  display:flex;justify-content:space-between;color:#4e5e57;font-size:7px;
+  letter-spacing:1.4px;text-transform:uppercase;padding:8px 3px 0;
+}
 .side{display:grid;gap:14px;align-content:start}
 .panel{
   border:1px solid var(--line);background:linear-gradient(#101619,#0b1012);
@@ -940,18 +1012,39 @@ main{
 <main>
   <section class="device-wrap">
     <div class="device">
-      <div class="device-top">
-        <span><i class="led"></i>FIELD CONSOLE</span>
-        <span class="vol">VOL &middot; BT &middot; USB</span>
+      <i class="screw tl"></i><i class="screw tr"></i>
+      <i class="screw bl"></i><i class="screw br"></i>
+      <span class="power-btn"></span>
+      <div class="case-top">
+        <div class="brand-row">
+          <span class="m5-logo">M5</span>
+          <span class="brand-name">Cardputer <b>Zero</b></span>
+          <span class="model">CP0 &middot; 320&times;170</span>
+        </div>
+        <div class="screen-bezel">
+          <div class="screen-glass">
+            <canvas id="lcd" width="320" height="170"
+                    aria-label="Live Cinder device screen"></canvas>
+            <div class="glass"></div>
+            <div class="offline" id="offline">waiting for the device frame&hellip;</div>
+          </div>
+        </div>
+        <div class="status-row">
+          <i class="led pwr"></i>PWR
+          <i class="led wifi"></i>WiFi
+          <i class="led bt"></i>BT
+          <span class="grille"></span>
+        </div>
       </div>
-      <div class="bezel">
-        <img id="lcd" width="320" height="170" alt="Live Cinder device screen">
-        <div class="offline" id="offline">waiting for the device frame&hellip;</div>
+      <div class="case-bottom">
+        <div class="keyboard-top">
+          <span>56-key qwerty</span><span>ESC &middot; OK &middot; FN</span>
+        </div>
+        <div class="keypad" id="keypad"></div>
+        <div class="case-footer">
+          <span>M5STACK</span><span>FIELD CONSOLE</span><span>320 &times; 170</span>
+        </div>
       </div>
-      <div class="device-bottom">
-        <span>M5STACK CARDPUTER ZERO</span><span>320 &times; 170</span>
-      </div>
-      <div class="keypad" id="keypad"></div>
     </div>
   </section>
   <aside class="side">
@@ -1011,6 +1104,8 @@ main{
 <script>
 const lock = document.getElementById('lock');
 const lcd = document.getElementById('lcd');
+const lcdCtx = lcd.getContext('2d');
+lcdCtx.imageSmoothingEnabled = false;
 const offline = document.getElementById('offline');
 const state = document.getElementById('state');
 const meta = document.getElementById('meta');
@@ -1018,9 +1113,9 @@ const flashEl = document.getElementById('flash');
 const latches = new Set();
 let layer = 'base';
 let seq = -1;
+let drawnSeq = -1;
 let online = false;
 let pollTimer = null;
-let lastPointerAt = 0;
 
 const ROWS = {
   base: [
@@ -1064,23 +1159,11 @@ function renderKeys(){
       if (kind === 'space') button.textContent = 'SPACE';
       else if (label === '\\') button.innerHTML = '&#92;';
       else button.textContent = label;
-      let startX = 0, startY = 0, moved = false;
-      button.addEventListener('pointerdown', (event) => {
+      button.addEventListener('pointerdown', () => {
         button.classList.add('down');
-        startX = event.clientX || 0;
-        startY = event.clientY || 0;
-        moved = false;
       });
-      button.addEventListener('pointermove', (event) => {
-        if (Math.abs((event.clientX || 0) - startX) > 12 ||
-            Math.abs((event.clientY || 0) - startY) > 12) {
-          moved = true;
-        }
-      });
-      button.addEventListener('pointerup', (event) => {
+      button.addEventListener('pointerup', () => {
         button.classList.remove('down');
-        lastPointerAt = Date.now();
-        if (!moved && event.button === 0) tap(key, kind);
       });
       button.addEventListener('pointercancel', () => {
         button.classList.remove('down');
@@ -1088,9 +1171,7 @@ function renderKeys(){
       button.addEventListener('pointerleave', () => button.classList.remove('down'));
       button.addEventListener('click', (event) => {
         event.preventDefault();
-        // A pointerup already handled the tap; this click is its synthetic
-        // follow-up. Keep click for keyboard/assistive activation.
-        if (Date.now() - lastPointerAt > 400) tap(key, kind);
+        tap(key, kind);
       });
       div.appendChild(button);
     }
@@ -1160,6 +1241,9 @@ async function send(key, mods){
 }
 
 function tap(key, kind){
+  if (navigator.vibrate) {
+    try { navigator.vibrate(8); } catch (_) {}
+  }
   if (kind.startsWith('layer:')) {
     layer = kind.slice(6);
     renderKeys();
@@ -1293,7 +1377,7 @@ async function poll(){
     }
     if (status.screen !== seq) {
       seq = status.screen;
-      lcd.src = '/frame.png?seq=' + seq;
+      drawFrame(seq);
     }
   } catch (err) {
     online = false;
@@ -1303,7 +1387,29 @@ async function poll(){
     offline.classList.remove('hidden');
     offline.textContent = 'device link lost \u2014 check that Cinder is still running';
   }
-  pollTimer = setTimeout(poll, online ? 300 : 1600);
+  pollTimer = setTimeout(poll, online ? 150 : 1600);
+}
+
+function drawFrame(nextSeq, force=false){
+  const url = '/frame.png?seq=' + encodeURIComponent(nextSeq) +
+              (force ? '&t=' + Date.now() : '');
+  const image = new Image();
+  image.onload = () => {
+    if (!force && nextSeq < drawnSeq) return;
+    try {
+      lcdCtx.imageSmoothingEnabled = false;
+      lcdCtx.drawImage(image, 0, 0, 320, 170);
+      drawnSeq = nextSeq;
+      offline.classList.add('hidden');
+    } catch (_) {}
+  };
+  image.onerror = () => {
+    if (!lock.classList.contains('hidden')) return;
+    offline.classList.remove('hidden');
+    offline.textContent = 'frame unavailable';
+    seq = -1;
+  };
+  image.src = url;
 }
 
 function boot(){
@@ -1319,7 +1425,7 @@ document.getElementById('base').addEventListener('click', () => setLayer('base')
 document.getElementById('sym').addEventListener('click', () => setLayer('sym'));
 document.getElementById('fn').addEventListener('click', () => setLayer('fn'));
 document.getElementById('reload').addEventListener('click', () => {
-  lcd.src = '/frame.png?t=' + Date.now();
+  drawFrame(seq, true);
 });
 document.getElementById('panic').addEventListener('click', async () => {
   if (!confirm('Stop all running jobs and release the radio?')) return;
@@ -1340,11 +1446,6 @@ document.getElementById('logout').addEventListener('click', async () => {
   } catch (_) {}
   seq = -1;
   showLock('Signed out.');
-});
-lcd.addEventListener('error', () => {
-  if (!lock.classList.contains('hidden')) return;
-  offline.classList.remove('hidden');
-  offline.textContent = 'frame unavailable';
 });
 document.getElementById('loginGo').addEventListener('click', submitPassword);
 document.getElementById('passwordInput').addEventListener('keydown', (event) => {

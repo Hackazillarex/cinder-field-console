@@ -100,10 +100,12 @@ arrows, `F1`–`F12`, `Home`, `End`, `PageUp`, `PageDown`, `Insert`, `Delete`)
 are mapped directly. Letters and punctuation use the same key names and Shift
 state as the physical TCA8418 keyboard, so text prompts behave normally.
 
-On a phone, each key uses pointer events with a normal click fallback. A tap
-sends the key on release; a drag/scroll started on a key does not send it.
-The **last key** accepted from the browser is shown under the keypad so you can
-see whether input reached the device.
+On a phone, a normal click/tap sends the key; pointer events are only for the
+pressed-key visual. The **last key** accepted from the browser is shown under
+the keypad so you can see whether input reached the device.
+
+On Home, **UP/DN** change category and **LT/RT** pick a card. In lists, UP/DN
+move the selection. Dialogs accept both UP/DN and LEFT/RIGHT.
 
 `Z`/`X`/`C`/`F` still act as arrows on menus, exactly like the device. Text
 fields keep those letters and accept `Alt+Z/X/C/F` for cursor movement.
@@ -118,9 +120,14 @@ Two small hooks keep the page honest:
 - `InputManager.poll()` drains attached virtual sources alongside evdev, so web
   keys and physical keys reach the same screen stack.
 
-The page polls `/api/status` and reloads `/frame.png` only when the frame
-sequence changes. Cinder redraws at least twice per second when idle and
-immediately on input or job output.
+The page polls `/api/status` every 150 ms and draws `/frame.png` into a
+double-buffered `<canvas>` when the frame sequence changes. Cinder redraws
+immediately on input or job output, every 0.5 s when idle, and at about 10 fps
+while a browser is connected.
+
+LAN addresses are cached for 20 seconds, so status polling does not run
+`hostname -I` on every request. PNGs use fast compression and the canvas keeps
+the previous frame visible while the next one loads.
 
 If a native full-screen app takes over `/dev/fb0`, Cinder pauses drawing and
 the mirrored frame stops updating until that app exits. This is the same

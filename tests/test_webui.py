@@ -6,6 +6,7 @@ import http.cookiejar
 import json
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -423,4 +424,70 @@ def test_web_keys_drive_home_and_list_navigation(tmp_path):
     finally:
         if ui is not None:
             ui.stop()
+        app.shutdown()
+
+
+def test_page_uses_canvas_and_cardputer_shell(tmp_path):
+    from cinder.app import App
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    ui = None
+    try:
+        app.push_initial()
+        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1")
+        ui.start()
+        base = f"http://127.0.0.1:{ui.port}"
+        with urllib.request.urlopen(base + "/", timeout=5) as reply:
+            page = reply.read().decode("utf-8")
+        assert '<canvas id="lcd"' in page
+        assert "Cardputer <b>Zero</b>" in page
+        assert "56-key qwerty" in page
+        assert "drawFrame(" in page
+        assert "addEventListener('click'" in page
+        assert "lastPointerAt" not in page
+    finally:
+        if ui is not None:
+            ui.stop()
+        app.shutdown()
+
+
+def test_status_caches_lan_addresses(tmp_path, monkeypatch):
+    from cinder.app import App
+    import cinder.webui as webui
+
+    calls = []
+
+    def fake_addresses():
+        calls.append(1)
+        return ["10.0.0.5"]
+
+    monkeypatch.setattr(webui, "local_addresses", fake_addresses)
+    app = App(sim=True, data_dir=tmp_path / "data")
+    ui = None
+    try:
+        app.push_initial()
+        ui = VirtualWebUI(app.paths, app, port=0, host="0.0.0.0")
+        assert ui.status()["addresses"] == ["10.0.0.5"]
+        assert ui.status()["addresses"] == ["10.0.0.5"]
+        assert len(calls) == 1
+    finally:
+        if ui is not None:
+            ui.stop()
+        app.shutdown()
+
+
+def test_dialog_accepts_up_down():
+    from cinder.app import App
+    from cinder.input.keys import KeyEvent
+    from cinder.screens.dialogs import DialogScreen
+
+    app = App(sim=True, data_dir=Path("/tmp/opencode/dialog-test"))
+    try:
+        dialog = DialogScreen(app, "Test", "Body", "OK", lambda: None)
+        assert dialog.choice == 0
+        dialog.on_key(KeyEvent("up"))
+        assert dialog.choice == 1
+        dialog.on_key(KeyEvent("down"))
+        assert dialog.choice == 0
+    finally:
         app.shutdown()

@@ -311,8 +311,8 @@ def build_install_canvas(job: InstallJob | None, error: str = "") -> Image.Image
                   fill=(235, 225, 216))
         y += 20
         for line in (
-            "OK / Enter downloads and installs",
-            "github.com/wickednull/KTOX_Pi.",
+            "Press any key to download and",
+            "install github.com/wickednull/KTOX_Pi.",
             "It clones the suite, installs",
             "packages and adds the KTOX app.",
             "",
@@ -324,8 +324,8 @@ def build_install_canvas(job: InstallJob | None, error: str = "") -> Image.Image
         if error:
             draw.text((10, HEIGHT - 26), error[:52], font=tiny,
                       fill=(235, 90, 76))
-        draw.text((10, HEIGHT - 12), "OK install    Esc exit", font=tiny,
-                  fill=(255, 120, 96))
+        draw.text((10, HEIGHT - 12), "PRESS ANY KEY to install   Esc exit",
+                  font=tiny, fill=(255, 120, 96))
         return canvas
 
     draw.text((10, y), "Installing KTOX...", font=small,
@@ -460,7 +460,9 @@ def _run(install: ktox.Install | None, no_start: bool, frame_path: Path,
                     stop = True
                     break
                 if state == "offer":
-                    if event.key in ("enter", "space", "kpenter"):
+                    if event.key == "esc":
+                        stop = True
+                    elif event.key:
                         job = InstallJob()
                         try:
                             INSTALL_LOG.unlink()
@@ -471,8 +473,6 @@ def _run(install: ktox.Install | None, no_start: bool, frame_path: Path,
                         worker.start()
                         state = "install"
                         error = ""
-                    elif event.key == "esc":
-                        stop = True
                 elif state == "install":
                     if event.key == "esc" and job is not None:
                         job.cancel()

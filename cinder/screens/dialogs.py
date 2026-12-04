@@ -32,7 +32,7 @@ class DialogScreen(Screen):
         return [("left/right", "Choose"), ("enter", "Select"), ("esc", "Cancel")]
 
     def on_key(self, event) -> bool:
-        if event.key in ("left", "right", "tab"):
+        if event.key in ("left", "right", "tab", "up", "down"):
             self.choice = 1 - self.choice
             self.app.invalidate()
             return True

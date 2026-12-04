@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.23.0 — 2026-12-03
+
+### Changed
+
+- Rebuilt the virtual Cardputer page as a **Cardputer Zero device**: M5 badge,
+  model plate, recessed glass screen, power button, screws, status LEDs,
+  speaker grille and a deeper keycap keyboard.
+- The screen is now a double-buffered `<canvas>` instead of a reloading
+  `<img>`, so frames do not flicker or reflow.
+
+### Fixed
+
+- **UP/DN now work reliably.** Keypad activation is click-only again; the
+  pointer drag threshold that could drop normal thumb taps is gone.
+- Dialogs accept **UP/DN** as well as LEFT/RIGHT.
+- Status polling no longer runs `hostname -I`/`ip` on every request; LAN
+  addresses are cached for 20 seconds.
+- The mirror redraws at ~10 fps while a browser is connected (instead of the
+  device's 2 fps idle rate), and PNGs use fast compression.
+- The browser polls status every 150 ms and keeps the previous frame on screen
+  while the next one loads, removing stutter.
+- The KTOX install offer accepts **any key** (the “no OK” first-run screen).
+
+### Added
+
+- Canvas frame-ordering guard so late frames cannot overwrite newer ones.
+- Haptic tick on supported phones.
+- Updated screenshot and web UI tests.
+
 ## 0.22.0 — 2026-12-03
 
 ### Changed
