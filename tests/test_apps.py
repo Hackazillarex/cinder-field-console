@@ -68,7 +68,7 @@ def test_apps_and_store_screens_construct(tmp_path):
 
 
 def test_system_apps_are_not_hidden_and_planes_launch_argv(tmp_path, monkeypatch):
-    launch = tmp_path / "applaunch"
+    launch = tmp_path / "APPLaunch"
     system = tmp_path / "system"
     launch.mkdir()
     system.mkdir()
@@ -78,9 +78,13 @@ def test_system_apps_are_not_hidden_and_planes_launch_argv(tmp_path, monkeypatch
     (system / "planes.desktop").write_text(
         "[Desktop Entry]\nType=Application\nName=Planes Overhead\n"
         "Exec=/usr/bin/planes-overhead %U\n", encoding="utf-8")
+    (system / "calculator.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Calculator\n"
+        "Exec=/usr/bin/calculator\n", encoding="utf-8")
     monkeypatch.setattr(apps, "_roots", lambda: [launch, system])
     names = {row.name for row in apps.installed_apps()}
     assert {"RaspyJack", "Planes Overhead"} <= names
+    assert "Calculator" not in names
     entry = apps.find_app("planes")
     assert entry is not None and entry.source == "system"
     assert apps.launch_argv(entry) == ["/usr/bin/planes-overhead"]

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.25.3 — 2026-12-03
+
+### Fixed
+
+- Restored the **Apps** filter. System-installed desktop apps no longer flood
+  the Apps list when APPLaunch apps exist.
+- Device-native system apps — **Planes Overhead** and **RaspyJack** — stay
+  visible through a small allowlist, so Planes is still discoverable and the
+  direct tile keeps working.
+- Added a regression test that a generic system app (Calculator) stays out of
+  Apps while Planes remains listed.
+
 ## 0.25.2 — 2026-12-03
 
 ### Fixed

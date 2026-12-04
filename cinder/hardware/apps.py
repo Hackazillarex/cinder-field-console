@@ -26,6 +26,18 @@ class AppEntry:
         return f"{self.category}  {self.source}"
 
 
+# System desktop entries are normally hidden once APPLaunch entries exist, so
+# Cinder's Apps screen is not flooded with the whole desktop.  These are the
+# native, device-facing apps that must still be listed even when installed as
+# system packages.
+NATIVE_SYSTEM_APPS = ("planes", "planes-overhead", "raspyjack")
+
+
+def _is_native_system_app(entry: "AppEntry") -> bool:
+    haystack = f"{entry.name} {entry.desktop}".lower()
+    return any(token in haystack for token in NATIVE_SYSTEM_APPS)
+
+
 def _roots() -> list[Path]:
     home = Path.home()
     return [
@@ -84,6 +96,11 @@ def installed_apps() -> list[AppEntry]:
                 desktop=path.name,
                 path=fields.get("Path", ""),
             ))
+    if any(app.source == "APPLaunch" for app in out):
+        # Keep APPLaunch and local apps, but drop general desktop apps.  Still
+        # surface the device-native system apps such as Planes Overhead.
+        out = [app for app in out
+               if app.source != "system" or _is_native_system_app(app)]
     out.sort(key=lambda app: (app.category.lower(), app.name.lower()))
     return out
 
