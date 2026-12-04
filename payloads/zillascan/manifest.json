@@ -1,0 +1,16 @@
+{
+  "id": "zillascan",
+  "name": "ZillaScan",
+  "version": "1.0.0",
+  "author": "Hackazillarex",
+  "description": "Multi-mode recon scanner: recon, discovery, red team, and extinction modes.",
+  "category": "recon",
+  "risk": "active",
+  "timeout": 600,
+  "entry": "main.py",
+  "requires": ["zillascan"],
+  "args": [
+    {"name": "target", "label": "Target domain or IP", "default": ""},
+    {"name": "mode", "label": "Mode (recon/discovery/redteam/extinction)", "default": "recon"}
+  ]
+}

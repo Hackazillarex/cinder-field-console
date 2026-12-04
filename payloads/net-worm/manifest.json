@@ -1,0 +1,18 @@
+{
+  "id": "net-worm",
+  "name": "Net Worm",
+  "version": "1.0.0",
+  "author": "Hackazillarex",
+  "description": "SSH brute force with reverse shell deployment to compromised hosts. Linux cron + Windows PowerShell payloads.",
+  "category": "network",
+  "risk": "active",
+  "timeout": 600,
+  "entry": "main.py",
+  "requires": ["nmap", "sshpass"],
+  "args": [
+    {"name": "iface", "label": "Interface (wlan0/eth0)", "default": "wlan0"},
+    {"name": "listener_ip", "label": "Listener IP", "default": "10.0.0.222"},
+    {"name": "listener_port", "label": "Listener port", "default": "4444"},
+    {"name": "creds", "label": "Credentials (user:pass space-separated, or 'default')", "default": "default"}
+  ]
+}

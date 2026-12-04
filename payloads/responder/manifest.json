@@ -1,0 +1,16 @@
+{
+  "id": "responder",
+  "name": "Responder",
+  "version": "1.0.0",
+  "author": "Hackazillarex",
+  "description": "LLMNR/NBT-NS/mDNS poisoner for capturing NTLMv2 hashes on the local network.",
+  "category": "network",
+  "risk": "active",
+  "timeout": 600,
+  "entry": "main.py",
+  "requires": [],
+  "args": [
+    {"name": "iface", "label": "Interface (wlan0/eth0)", "default": "wlan0"},
+    {"name": "mode", "label": "Mode (default/aggressive)", "default": "default"}
+  ]
+}
