@@ -114,7 +114,9 @@ printed keys overlaid at their exact positions. It is the same framebuffer,
 menus, jobs, confirmations and radio state — not a second console.
 
 On the device, open **Settings → Virtual web UI** to start it, then
-**Web UI address** to read the URL and password status. Or start it from the CLI:
+**Web UI address** to read the URL and password status. The web header also has
+**SETTINGS** for shell colour, loot ZIP export and the Kali terminal page. Or
+start it from the CLI:
 
 ```sh
 python3 -m cinder --webui --webui-port 8081

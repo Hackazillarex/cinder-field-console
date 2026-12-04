@@ -20,13 +20,17 @@ import hmac
 import html
 import io
 import json
+import os
 import queue
 import re
 import secrets
+import shutil
 import socket
 import subprocess
+import tempfile
 import threading
 import time
+import zipfile
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
@@ -36,6 +40,7 @@ from PIL import Image, ImageDraw, ImageFont
 from . import theme
 from .input.keys import BASE_CHAR, SHIFT_CHAR, KeyEvent, char_for
 from .version import __version__
+from .webterm import WebTerminal
 
 MAX_BODY = 4096
 MODIFIERS = ("shift", "ctrl", "alt")
@@ -238,6 +243,65 @@ def _placeholder_frame() -> Image.Image:
     return image
 
 
+def loot_archive(paths, max_bytes: int = 512 * 1024 * 1024) -> Path:
+    """Build a temporary ZIP of Cinder's local loot tree."""
+    root = Path(paths.data) / "loot"
+    cache = Path(paths.cache)
+    try:
+        cache.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        cache = Path(tempfile.gettempdir())
+    fd, name = tempfile.mkstemp(prefix="cinder-loot-", suffix=".zip",
+                                dir=str(cache))
+    os.close(fd)
+    target = Path(name)
+    count = 0
+    total = 0
+    truncated = False
+    entries: list[str] = []
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED,
+                         compresslevel=6) as zf:
+        if root.is_dir():
+            try:
+                paths_iter = sorted(path for path in root.rglob("*")
+                                    if path.is_file())
+            except OSError:
+                paths_iter = []
+            for path in paths_iter:
+                try:
+                    if path.is_symlink():
+                        continue
+                    resolved = path.resolve()
+                    if root.resolve() not in resolved.parents:
+                        continue
+                    size = path.stat().st_size
+                    if total + size > max_bytes:
+                        truncated = True
+                        break
+                    rel = path.relative_to(root).as_posix()
+                except (OSError, ValueError):
+                    continue
+                try:
+                    zf.write(path, "loot/" + rel)
+                except OSError:
+                    continue
+                entries.append(f"{rel}\t{size}")
+                total += size
+                count += 1
+        manifest = [
+            "Cinder loot export",
+            "generated: " + time.strftime("%Y-%m-%d %H:%M:%S"),
+            "host: " + socket.gethostname(),
+            f"files: {count}",
+            f"bytes: {total}",
+            f"truncated: {truncated}",
+            "",
+            "path\tbytes",
+        ] + entries
+        zf.writestr("MANIFEST.txt", "\n".join(manifest) + "\n")
+    return target
+
+
 class FrameMirror:
     """Latest device frame, copied under a lock and cached as PNG."""
 
@@ -399,6 +463,20 @@ class WebHandler(BaseHTTPRequestHandler):
             # The shell is public. Frames, status and keys need a session, so
             # a bare LAN URL shows the Cardputer with a password prompt.
             return self._send(200, _dashboard_html(ui))
+        if path == "/terminal":
+            if not self._allowed():
+                return self._send(302, b"", "text/plain; charset=utf-8",
+                                  {"Location": "/"})
+            return self._send(200, _terminal_html())
+        if path == "/export/loot.zip":
+            if not self._allowed():
+                return self._send(401, "unauthorized\n",
+                                  "text/plain; charset=utf-8")
+            return self._serve_loot()
+        if path == "/api/terminal/state":
+            if not self._allowed():
+                return self._json(401, {"ok": False, "error": "unauthorized"})
+            return self._json(200, ui.terminal_state())
         if not self._allowed():
             return self._send(401, "unauthorized\n", "text/plain; charset=utf-8")
         if path in ("/frame.png", "/screen.png"):
@@ -434,11 +512,31 @@ class WebHandler(BaseHTTPRequestHandler):
             return self._json(401, {"ok": False, "error": "unauthorized"})
         # Drain the body on routes that do not consume it so the HTTP/1.1
         # connection stays in sync.
-        if path != "/api/key" and 0 < length <= MAX_BODY:
+        if path not in ("/api/key", "/api/terminal/input") and 0 < length <= MAX_BODY:
             try:
                 self.rfile.read(length)
             except OSError:
                 pass
+        if path == "/api/terminal/start":
+            ok = self.server.ui.start_terminal()
+            return self._json(200 if ok else 500,
+                              {"ok": ok, **self.server.ui.terminal_state()})
+        if path == "/api/terminal/input":
+            if length <= 0 or length > 8192:
+                return self._json(400, {"ok": False, "error": "bad body"})
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                data = payload.get("data") if isinstance(payload, dict) else None
+                if not isinstance(data, str) or len(data) > 8192:
+                    raise ValueError("data must be a short string")
+            except (ValueError, TypeError, UnicodeDecodeError) as exc:
+                return self._json(400, {"ok": False, "error": str(exc)})
+            ok = self.server.ui.terminal_write(data)
+            return self._json(200 if ok else 503,
+                              {"ok": ok, "error": "" if ok else "terminal stopped"})
+        if path == "/api/terminal/stop":
+            self.server.ui.stop_terminal()
+            return self._json(200, {"ok": True})
         if path == "/api/panic":
             self.server.ui.keys.feed(KeyEvent(key="x", ctrl=True))
             return self._json(200, {"ok": True, "action": "panic"})
@@ -460,6 +558,32 @@ class WebHandler(BaseHTTPRequestHandler):
         self.server.ui.keys_sent += 1
         return self._json(200, {"ok": True, "key": event.key,
                                 "mods": [m for m in MODIFIERS if getattr(event, m)]})
+
+    def _serve_loot(self):
+        try:
+            archive = loot_archive(self.server.ui.paths)
+        except Exception as exc:
+            return self._send(500, f"export failed: {exc}\n",
+                              "text/plain; charset=utf-8")
+        try:
+            size = archive.stat().st_size
+            name = time.strftime("cinder-loot-%Y%m%d-%H%M%S.zip")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Content-Disposition",
+                             f'attachment; filename="{name}"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with archive.open("rb") as fh:
+                shutil.copyfileobj(fh, self.wfile)
+        except (OSError, BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            try:
+                archive.unlink()
+            except OSError:
+                pass
 
     def _login(self, length: int):
         if length <= 0 or length > MAX_BODY:
@@ -528,6 +652,7 @@ class VirtualWebUI:
         self._addr_cache: list[str] = []
         self._addr_at = 0.0
         self.last_client = 0.0
+        self.terminal: WebTerminal | None = None
         self.sessions: dict[str, float] = {}
         self._login_failures: dict[str, list[float]] = {}
         self._login_locked: dict[str, float] = {}
@@ -651,8 +776,34 @@ class VirtualWebUI:
                   fallback_from=self.fallback_from)
         return True
 
+    def start_terminal(self) -> bool:
+        if self.terminal is None:
+            self.terminal = WebTerminal()
+        return self.terminal.start()
+
+    def terminal_state(self) -> dict:
+        if self.terminal is None:
+            self.start_terminal()
+        if self.terminal is None:
+            return {"ok": False, "text": "", "running": False}
+        return {"ok": True, **self.terminal.snapshot()}
+
+    def terminal_write(self, data: str) -> bool:
+        if self.terminal is None:
+            self.start_terminal()
+        return bool(self.terminal and self.terminal.write(data))
+
+    def stop_terminal(self) -> None:
+        terminal, self.terminal = self.terminal, None
+        if terminal is not None:
+            try:
+                terminal.close()
+            except Exception:
+                pass
+
     def stop(self) -> None:
         self.running = False
+        self.stop_terminal()
         self._detach()
         self.keys.close()
         server, self.server = self.server, None
@@ -768,6 +919,168 @@ def _dashboard_html(ui: VirtualWebUI) -> str:
             .replace("__VERSION__", html.escape(__version__)))
 
 
+_TERMINAL_HTML = r"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Cinder // Kali Terminal</title>
+<style>
+:root{--bg:#07090a;--panel:#101518;--line:#26333a;--accent:#36c9b2;
+      --text:#dbe6df;--dim:#7d938a;--red:#d16b5c;--black:#050707}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:13px/1.45 ui-monospace,DejaVu Sans Mono,monospace;display:flex;
+  flex-direction:column;min-height:100vh}
+header{display:flex;align-items:center;gap:14px;padding:10px 14px;
+  border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+h1{margin:0;font-size:14px;letter-spacing:2px;color:var(--accent)}
+a{color:var(--dim);text-decoration:none;font-size:11px}
+a:hover{color:var(--accent)}
+#status{margin-left:auto;color:var(--dim);font-size:11px}
+main{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px 12px 14px;gap:8px}
+#screen{margin:0;flex:1;min-height:240px;overflow:auto;padding:12px;
+  background:var(--black);border:1px solid var(--line);border-radius:6px;
+  white-space:pre-wrap;word-break:break-word;color:#cfe8df;font:12px/1.35 ui-monospace,monospace}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap}
+button{font:11px ui-monospace,monospace;color:var(--text);background:#141c1f;
+  border:1px solid var(--line);border-radius:4px;min-height:32px;padding:0 9px;
+  cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+#linebar{display:flex;gap:6px}
+#cmd{flex:1;min-height:40px;padding:0 10px;border:1px solid var(--line);
+  border-radius:5px;background:#070c0e;color:var(--text);
+  font:13px ui-monospace,monospace;outline:none}
+#cmd:focus{border-color:var(--accent)}
+#linebar button{min-height:40px;padding:0 14px;color:var(--accent);
+  border-color:var(--accent-dim);background:#10201f}
+.note{color:var(--dim);font-size:10.5px;margin:0}
+.note b{color:var(--text)}
+</style>
+</head>
+<body>
+<header>
+  <a href="/">&larr; CARDPUTER</a>
+  <h1>CINDER // KALI TERMINAL</h1>
+  <span id="status">starting&hellip;</span>
+</header>
+<main>
+  <pre id="screen">Connecting to the Kali shell&hellip;</pre>
+  <div class="toolbar">
+    <button data-send="ctrl-c">CTRL+C</button>
+    <button data-send="ctrl-d">CTRL+D</button>
+    <button data-send="tab">TAB</button>
+    <button data-send="esc">ESC</button>
+    <button data-send="up">&uarr;</button>
+    <button data-send="down">&darr;</button>
+    <button data-send="left">&larr;</button>
+    <button data-send="right">&rarr;</button>
+    <button id="clear">CLEAR</button>
+    <button id="restart">RESTART</button>
+  </div>
+  <form id="linebar" autocomplete="off">
+    <input id="cmd" type="text" autocomplete="off" autocapitalize="off"
+           autocorrect="off" spellcheck="false"
+           placeholder="type a command and press Enter">
+    <button type="submit">RUN</button>
+  </form>
+  <p class="note">Real PTY shell running as <b>kali</b> on the card. Line-based
+    input; full-screen TUIs may not render perfectly. Ctrl+C, Tab, Esc and
+    arrow buttons send raw terminal keys. Cinder v__VERSION__.</p>
+</main>
+<script>
+const screen = document.getElementById('screen');
+const status = document.getElementById('status');
+const cmd = document.getElementById('cmd');
+let last = '';
+let follow = true;
+const SPECIAL = {
+  'ctrl-c': '\u0003', 'ctrl-d': '\u0004', 'tab': '\t', 'esc': '\u001b',
+  'up': '\u001b[A', 'down': '\u001b[B', 'left': '\u001b[D',
+  'right': '\u001b[C'
+};
+async function post(path, payload){
+  const r = await fetch(path, {method:'POST', credentials:'same-origin',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload||{})});
+  if (r.status === 401) { location = '/'; return null; }
+  return r;
+}
+async function send(data){
+  if (!data) return;
+  try { await post('/api/terminal/input', {data:data}); } catch (_) {}
+}
+async function start(){
+  try { await post('/api/terminal/start', {}); } catch (_) {}
+  poll();
+}
+async function poll(){
+  try {
+    const r = await fetch('/api/terminal/state', {cache:'no-store',
+      credentials:'same-origin'});
+    if (r.status === 401) { location = '/'; return; }
+    const s = await r.json();
+    const text = s.text || '';
+    if (text !== last) {
+      last = text;
+      screen.textContent = text || ' ';
+      if (follow) screen.scrollTop = screen.scrollHeight;
+    }
+    status.textContent = s.running ? 'kali shell // running' : 'shell stopped';
+  } catch (_) {
+    status.textContent = 'connection lost';
+  }
+  setTimeout(poll, 150);
+}
+cmd.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    send(cmd.value + '\r');
+    cmd.value = '';
+  } else if (event.ctrlKey && event.key.length === 1) {
+    event.preventDefault();
+    const code = event.key.toLowerCase().charCodeAt(0) - 96;
+    if (code > 0 && code < 27) send(String.fromCharCode(code));
+  } else if (event.key === 'Tab' || event.key === 'Escape'
+             || event.key.startsWith('Arrow')) {
+    event.preventDefault();
+    const key = event.key === 'Tab' ? 'tab' : event.key === 'Escape' ? 'esc'
+      : event.key.replace('Arrow', '').toLowerCase();
+    send(SPECIAL[key] || '');
+  }
+});
+document.getElementById('linebar').addEventListener('submit', (event) => {
+  event.preventDefault();
+  send(cmd.value + '\r');
+  cmd.value = '';
+});
+document.querySelectorAll('[data-send]').forEach((button) => {
+  button.addEventListener('click', () => send(SPECIAL[button.dataset.send] || ''));
+});
+document.getElementById('clear').addEventListener('click', () => {
+  screen.textContent = ''; last = '';
+});
+document.getElementById('restart').addEventListener('click', async () => {
+  await post('/api/terminal/stop', {});
+  last = '';
+  await start();
+});
+screen.addEventListener('scroll', () => {
+  follow = screen.scrollTop + screen.clientHeight >= screen.scrollHeight - 24;
+});
+screen.addEventListener('click', () => cmd.focus());
+start();
+</script>
+</body>
+</html>
+"""
+
+
+def _terminal_html() -> str:
+    return _TERMINAL_HTML.replace("__VERSION__", html.escape(__version__))
+
+
 _HTML = r"""<!doctype html>
 <html lang="en">
 <head>
@@ -811,6 +1124,12 @@ body:before{
   box-shadow:0 0 12px rgba(54,201,178,.12)}
 .pill.bad{color:var(--red);border-color:#5c2b25}
 .meta{margin-left:auto;color:var(--dim);font-size:11px;text-align:right}
+.topbtn{
+  margin-left:10px;min-height:26px;padding:0 9px;border-radius:5px;
+  border:1px solid var(--line);background:#121a1d;color:var(--dim);
+  font:10px ui-monospace,monospace;letter-spacing:.08em;cursor:pointer;
+}
+.topbtn:hover{border-color:var(--accent-dim);color:var(--accent)}
 main{
   display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;
   max-width:1600px;margin:0 auto;padding:18px;align-items:start;
@@ -916,6 +1235,41 @@ main{
 }
 #flash.show{opacity:1;transform:translateX(-50%) translateY(0)}
 #flash.bad{border-color:#5c2b25;color:var(--red)}
+.settings{
+  position:fixed;inset:0;z-index:50;display:flex;align-items:center;
+  justify-content:center;padding:20px;background:rgba(3,6,7,.82);
+  backdrop-filter:blur(2px);
+}
+.settings.hidden{display:none}
+.settings-card{
+  width:min(520px,100%);border:1px solid var(--line);border-radius:12px;
+  background:linear-gradient(#101619,#0b1012);padding:20px;
+  box-shadow:0 24px 60px rgba(0,0,0,.65);
+}
+.settings-card h2{
+  margin:0 0 6px;color:var(--accent);font-size:11px;letter-spacing:2px;
+  text-transform:uppercase;
+}
+.setting-block{border-top:1px solid var(--line);padding:12px 0}
+.setting-block .k{
+  display:block;color:var(--dim);font-size:10px;letter-spacing:1.2px;
+  text-transform:uppercase;margin-bottom:8px;
+}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatch{
+  width:38px;height:28px;border-radius:5px;border:2px solid transparent;
+  cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.18);
+}
+.swatch.active{border-color:var(--text);box-shadow:0 0 0 1px #000,
+  inset 0 1px 0 rgba(255,255,255,.22)}
+.hue{display:flex;align-items:center;gap:10px;color:var(--dim);
+  font-size:10.5px;margin-top:10px}
+.hue input{flex:1;accent-color:var(--accent)}
+.setting-links{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}
+.setting-links .act{display:flex;align-items:center;justify-content:center;
+  text-decoration:none;text-align:center}
+.settings-card .note{color:var(--dim);font-size:10.5px;line-height:1.5;
+  margin:10px 0}
 .lock{
   position:fixed;inset:0;z-index:30;display:flex;align-items:center;
   justify-content:center;padding:20px;background:rgba(3,6,7,.86);
@@ -955,6 +1309,7 @@ main{
 <header class="top">
   <div class="brand">CINDER <span>// VIRTUAL CARDPUTER</span></div>
   <div class="pill" id="state">connecting</div>
+  <button class="topbtn" id="settings-open" type="button">SETTINGS</button>
   <div class="meta" id="meta">v__VERSION__</div>
 </header>
 <main>
@@ -1024,6 +1379,27 @@ main{
       <b>Settings &rarr; Web UI password</b>. The page header must say
       <b>CINDER // VIRTUAL CARDPUTER</b>; if you see DARKCARD, you are on the
       old port 8080 service (Cinder uses 8081).</p>
+  </div>
+</div>
+<div class="settings hidden" id="settings">
+  <div class="settings-card">
+    <h2>Cardputer settings</h2>
+    <div class="setting-block">
+      <span class="k">Shell colour</span>
+      <div class="swatches" id="swatches"></div>
+      <label class="hue">Hue
+        <input type="range" id="hue" min="0" max="360" step="5" value="0">
+      </label>
+    </div>
+    <div class="setting-links">
+      <a class="act" href="/export/loot.zip">EXPORT LOOT (.zip)</a>
+      <a class="act" href="/terminal" target="_blank"
+         rel="noopener">KALI TERMINAL</a>
+    </div>
+    <p class="note">Loot export includes handshakes, captures, PCAPs and portal
+      loot from <b>/var/lib/cinder/loot</b>. The terminal is a real Kali shell
+      as <b>kali</b>. Shell colour is saved in this browser.</p>
+    <button class="act" id="settings-close" type="button">CLOSE</button>
   </div>
 </div>
 <div id="flash"></div>
@@ -1278,6 +1654,7 @@ for (let i = 1; i <= 12; i++) NAMED['F' + i] = 'f' + i;
 window.addEventListener('keydown', (event) => {
   // While the sign-in overlay is up, let the password field have the keys.
   if (!lock.classList.contains('hidden')) return;
+  if (!settingsModal.classList.contains('hidden')) return;
   if (event.ctrlKey && event.key.toLowerCase() === 'q') {
     event.preventDefault();
     flash('ctrl+q is reserved for the device', true);
@@ -1412,6 +1789,53 @@ function drawFrame(nextSeq, force=false){
   };
   image.src = url;
 }
+
+const settingsModal = document.getElementById('settings');
+const settingsOpen = document.getElementById('settings-open');
+const settingsClose = document.getElementById('settings-close');
+const shellImage = document.querySelector('.device-shell');
+const hueInput = document.getElementById('hue');
+const swatches = document.getElementById('swatches');
+const SHELL_PRESETS = [
+  ['Graphite', 0], ['Olive', 55], ['Teal', 150],
+  ['Blue', 190], ['Violet', 250], ['Crimson', 330]
+];
+let shellHue = parseInt(localStorage.getItem('cinder.shellHue') || '0', 10);
+if (!Number.isFinite(shellHue)) shellHue = 0;
+
+function shellFilter(hue){
+  return hue ? 'sepia(.55) saturate(1.7) hue-rotate(' + hue +
+               'deg) brightness(.96)' : 'none';
+}
+function renderSwatches(){
+  swatches.innerHTML = '';
+  for (const [name, hue] of SHELL_PRESETS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch' + (shellHue === hue ? ' active' : '');
+    b.title = name;
+    b.setAttribute('aria-label', name);
+    b.style.background = hue ? 'hsl(' + hue + ' 35% 40%)' : '#4a5052';
+    b.addEventListener('click', () => applyShell(hue));
+    swatches.appendChild(b);
+  }
+}
+function applyShell(hue, save=true){
+  shellHue = Math.max(0, Math.min(360, parseInt(hue, 10) || 0));
+  if (shellImage) shellImage.style.filter = shellFilter(shellHue);
+  if (hueInput) hueInput.value = shellHue;
+  renderSwatches();
+  if (save) {
+    try { localStorage.setItem('cinder.shellHue', String(shellHue)); } catch (_) {}
+  }
+}
+settingsOpen.addEventListener('click', () => settingsModal.classList.remove('hidden'));
+settingsClose.addEventListener('click', () => settingsModal.classList.add('hidden'));
+settingsModal.addEventListener('click', (event) => {
+  if (event.target === settingsModal) settingsModal.classList.add('hidden');
+});
+hueInput.addEventListener('input', () => applyShell(hueInput.value));
+applyShell(shellHue, false);
 
 function boot(){
   renderKeys();

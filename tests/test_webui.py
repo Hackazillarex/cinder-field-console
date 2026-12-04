@@ -496,3 +496,103 @@ def test_dialog_accepts_up_down():
         assert dialog.choice == 0
     finally:
         app.shutdown()
+
+
+def test_settings_export_and_terminal_links(tmp_path):
+    from cinder.app import App
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    ui = None
+    try:
+        app.push_initial()
+        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1")
+        ui.start()
+        base = f"http://127.0.0.1:{ui.port}"
+        with urllib.request.urlopen(base + "/", timeout=5) as reply:
+            page = reply.read().decode("utf-8")
+        assert 'id="settings"' in page
+        assert "/export/loot.zip" in page
+        assert "/terminal" in page
+        assert "shellFilter" in page
+        opener, _ = _login(base)
+        with opener.open(base + "/terminal", timeout=5) as reply:
+            terminal = reply.read().decode("utf-8")
+        assert "KALI TERMINAL" in terminal
+    finally:
+        if ui is not None:
+            ui.stop()
+        app.shutdown()
+
+
+def test_loot_archive_and_http_export(tmp_path):
+    import io
+    import zipfile
+
+    from cinder.app import App
+    from cinder.webui import loot_archive
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    ui = None
+    try:
+        loot = app.paths.data / "loot" / "handshakes"
+        loot.mkdir(parents=True, exist_ok=True)
+        (loot / "capture.pcap").write_bytes(b"pcap")
+        (app.paths.data / "loot" / "notes.txt").write_text("loot")
+        archive = loot_archive(app.paths)
+        try:
+            with zipfile.ZipFile(archive) as zf:
+                names = set(zf.namelist())
+            assert "loot/handshakes/capture.pcap" in names
+            assert "loot/notes.txt" in names
+            assert "MANIFEST.txt" in names
+        finally:
+            archive.unlink()
+
+        app.push_initial()
+        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1")
+        ui.start()
+        base = f"http://127.0.0.1:{ui.port}"
+        opener, _ = _login(base)
+        with opener.open(base + "/export/loot.zip", timeout=5) as reply:
+            data = reply.read()
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            assert "loot/handshakes/capture.pcap" in zf.namelist()
+    finally:
+        if ui is not None:
+            ui.stop()
+        app.shutdown()
+
+
+def test_web_terminal_runs_a_shell(tmp_path):
+    import time as _time
+
+    from cinder.app import App
+
+    app = App(sim=True, data_dir=tmp_path / "data")
+    ui = None
+    try:
+        app.push_initial()
+        ui = VirtualWebUI(app.paths, app, port=0, host="127.0.0.1")
+        ui.start()
+        base = f"http://127.0.0.1:{ui.port}"
+        opener, _ = _login(base)
+        with _post_json(opener, base, "/api/terminal/start", {}) as reply:
+            assert json.loads(reply.read())["ok"]
+        with _post_json(opener, base, "/api/terminal/input",
+                         {"data": "echo cinder-webterm\r"}) as reply:
+            assert json.loads(reply.read())["ok"]
+        text = ""
+        deadline = _time.monotonic() + 8
+        while _time.monotonic() < deadline:
+            with opener.open(base + "/api/terminal/state", timeout=5) as reply:
+                text = json.loads(reply.read()).get("text", "")
+            if "cinder-webterm" in text:
+                break
+            _time.sleep(0.15)
+        assert "cinder-webterm" in text
+        with _post_json(opener, base, "/api/terminal/stop", {}) as reply:
+            assert json.loads(reply.read())["ok"]
+    finally:
+        if ui is not None:
+            ui.stop()
+        app.shutdown()

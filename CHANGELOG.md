@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.25.0 — 2026-12-03
+
+### Added
+
+- **Web SETTINGS menu** with Cardputer shell colour presets (Graphite, Olive,
+  Teal, Blue, Violet, Crimson) and a hue slider. Saved per browser; only the
+  shell is tinted, not the live screen.
+- **EXPORT LOOT (.zip)** button and `/export/loot.zip`: session-gated ZIP of
+  `/var/lib/cinder/loot` with a manifest, covering handshakes, PMKID captures,
+  PCAPs, portal credentials and other loot.
+- **Kali terminal page** at `/terminal` with a real PTY shell as `kali`,
+  line-based input, Ctrl+C/D, Tab, Esc, arrow toolbar, clear and restart.
+- Terminal API: `/api/terminal/start`, `/state`, `/input`, `/stop`.
+- Settings and terminal screenshots plus docs.
+
+### Security
+
+- Loot export and terminal routes require the web session.
+- The terminal runs as `kali`, not root, and is documented as equivalent to
+  physical keyboard access.
+
 ## 0.24.1 — 2026-12-03
 
 ### Fixed

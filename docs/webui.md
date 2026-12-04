@@ -52,6 +52,39 @@ The default port is `8081`. The separate DarkCard package runs
 the Wi-Fi Ops dashboard uses `8090`. If 8081 is busy, Cinder tries 8082-8084
 and the Settings screen shows the actual port.
 
+## Settings, shell colour and loot export
+
+The header has a **SETTINGS** button. It opens a drawer with:
+
+- **Shell colour** — Graphite, Olive, Teal, Blue, Violet and Crimson presets,
+  plus a hue slider. The tint is applied to the Cardputer shell only (not the
+  live screen) and is remembered in that browser.
+- **EXPORT LOOT (.zip)** — downloads everything under
+  `/var/lib/cinder/loot/` as a ZIP with a `MANIFEST.txt`: handshakes, PMKID
+  captures, PCAPs, portal credentials and other local loot.
+- **KALI TERMINAL** — opens the browser terminal page.
+
+![Web settings](screenshots/26-web-settings.png)
+
+The loot export is session-gated. It contains sensitive captures and
+credentials; treat the ZIP like the device itself.
+
+## Kali terminal page
+
+**SETTINGS → KALI TERMINAL** opens `/terminal`, a real PTY-backed Kali shell on
+the card. It runs as the `kali` user with the Kali tool path, the same user as
+the on-device terminal.
+
+![Web terminal](screenshots/27-web-terminal.png)
+
+The input is line-based: type a command and press Enter. The toolbar sends
+Ctrl+C, Ctrl+D, Tab, Esc and arrow keys directly. Full-screen/ncurses programs
+may render imperfectly; use SSH for those.
+
+The terminal is session-gated and closes when the web UI stops. It is a real
+shell on the card, so the password/token grants the same access as the physical
+keyboard.
+
 ## Security model
 
 The service binds `0.0.0.0` so a phone can reach it. The page and
@@ -147,6 +180,12 @@ behaviour as the physical panel.
 | GET | `/api/status` | Version, port, screen sequence, title, frame age, uptime |
 | POST | `/api/key` | `{"key": "enter", "mods": ["shift"]}` |
 | POST | `/api/panic` | `Ctrl+X` panic stop |
+| GET | `/export/loot.zip` | Export the local loot tree as ZIP |
+| GET | `/terminal` | Kali PTY terminal page |
+| GET | `/api/terminal/state` | Terminal text/running state |
+| POST | `/api/terminal/start` | Start/restart the shell |
+| POST | `/api/terminal/input` | `{"data": "..."}` raw terminal input |
+| POST | `/api/terminal/stop` | Stop the shell |
 
 POST bodies are limited to 4 KiB. Unknown keys, unknown modifiers and
 `Ctrl+Q` return HTTP 400. A missing or expired session returns HTTP 401; a
@@ -210,5 +249,6 @@ connect from the device itself or use a reachable interface address manually.
 caching, password hashing/defaults, login/logout and session-gated routes, key
 injection into `InputManager`, the panic endpoint, login rate limiting,
 unknown routes, the Settings password entry, the public sign-in shell,
-LAN-address filtering and busy-port fallback. The live page is also checked
-with a headless browser during release verification.
+LAN-address filtering, address caching, canvas shell, loot ZIP export, the
+Kali terminal PTY and busy-port fallback. The live page is also checked with a
+headless browser during release verification.
