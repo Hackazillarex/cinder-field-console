@@ -126,6 +126,7 @@ stat /opt/cinder/assets/portals/bruce/NOTICE.md
 stat /opt/cinder/assets/portals/bruce/LICENSE
 stat /opt/cinder/assets/themes/cinder-default/theme.json
 stat /opt/cinder/assets/themes/pager-amber/theme.json
+stat /opt/cinder/assets/cp0-dark.png
 stat /opt/cinder/cinder/hardware/pineap.py
 stat /opt/cinder/cinder/hardware/cracking.py
 stat /opt/cinder/cinder/hardware/wifiops.py

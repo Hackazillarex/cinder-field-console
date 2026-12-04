@@ -27,6 +27,7 @@ import socket
 import subprocess
 import threading
 import time
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -88,6 +89,7 @@ _ALIASES = {
     "back": "esc",
     "escape": "esc",
     "del": "delete",
+    "bs": "backspace",
     "pgup": "pageup",
     "pgdn": "pagedown",
     "spacebar": "space",
@@ -383,6 +385,15 @@ class WebHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path or "/"
         if path == "/favicon.ico":
             return self._send(204, b"", "image/x-icon")
+        if path == "/device-shell.png":
+            asset = Path(self.server.ui.paths.app) / "assets" / "cp0-dark.png"
+            try:
+                data = asset.read_bytes()
+            except OSError:
+                return self._send(404, "not found\n",
+                                  "text/plain; charset=utf-8")
+            return self._send(200, data, "image/png",
+                              {"Cache-Control": "public, max-age=3600"})
         ui = self.server.ui
         if path in ("/", "/index.html"):
             # The shell is public. Frames, status and keys need a session, so
@@ -802,98 +813,40 @@ body:before{
 .meta{margin-left:auto;color:var(--dim);font-size:11px;text-align:right}
 main{
   display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;
-  max-width:1240px;margin:0 auto;padding:18px;align-items:start;
+  max-width:1600px;margin:0 auto;padding:18px;align-items:start;
 }
-@media(max-width:1000px){main{grid-template-columns:1fr}}
-.device-wrap{display:flex;justify-content:center;perspective:1200px}
-.device{
-  width:100%;max-width:780px;padding:15px 16px 12px;border-radius:22px;
-  background:linear-gradient(155deg,#333c40 0%,#171d20 38%,#0a0e10 100%);
-  border:1px solid #3b484d;
-  box-shadow:0 34px 80px rgba(0,0,0,.65), 0 2px 0 #000,
-             inset 0 1px 0 rgba(255,255,255,.09),
-             inset 0 -2px 12px rgba(0,0,0,.8);
-  position:relative;
+@media(max-width:1180px){main{grid-template-columns:1fr}}
+.device-wrap{display:flex;justify-content:center}
+.device{position:relative;width:100%;max-width:1260px;margin:0 auto;line-height:0;
+  filter:drop-shadow(0 30px 45px rgba(0,0,0,.55))}
+.device-shell{display:block;width:100%;height:auto;user-select:none;
+  -webkit-user-drag:none}
+.device-layer{position:absolute;inset:0;line-height:normal}
+.screen{
+  position:absolute;left:24.6032%;top:5.1852%;width:50.7937%;height:41.9753%;
+  background:#000;border-radius:2px;overflow:hidden;
+  box-shadow:0 0 0 2px #050705,0 0 14px rgba(0,0,0,.85);
 }
-.screw{
-  position:absolute;width:7px;height:7px;border-radius:50%;
-  background:radial-gradient(circle at 35% 35%,#5d6a6f,#1a2023 70%);
-  box-shadow:inset 0 0 0 1px #080b0c;opacity:.85;pointer-events:none;
-}
-.screw.tl{left:8px;top:8px}.screw.tr{right:8px;top:8px}
-.screw.bl{left:8px;bottom:8px}.screw.br{right:8px;bottom:8px}
-.power-btn{
-  position:absolute;right:16px;top:-4px;width:28px;height:7px;border-radius:3px;
-  background:linear-gradient(#263034,#12181a);border:1px solid #3a474d;
-  box-shadow:0 2px 0 #000;pointer-events:none;
-}
-.case-top{
-  background:linear-gradient(#12181b,#090d0f);border:1px solid #2a363b;
-  border-radius:14px;padding:9px 10px 8px;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),
-             inset 0 -8px 18px rgba(0,0,0,.55);
-}
-.brand-row{
-  display:flex;align-items:center;gap:7px;padding:0 2px 7px;
-  color:#8a9a93;font-size:8.5px;letter-spacing:1.5px;text-transform:uppercase;
-}
-.m5-logo{
-  display:inline-grid;place-items:center;width:19px;height:13px;border-radius:2px;
-  background:#e04b38;color:#fff;font:700 7px/1 ui-monospace,monospace;
-  letter-spacing:0;box-shadow:0 1px 0 #000;
-}
-.brand-name{color:#d6e2da;letter-spacing:1.8px}
-.brand-name b{color:#fff;font-weight:700}
-.model{margin-left:auto;color:#5d6d66;font-size:7.5px;letter-spacing:1px}
-.screen-bezel{
-  background:linear-gradient(#030505,#0a0f11);border:1px solid #29363b;
-  border-radius:7px;padding:8px;
-  box-shadow:inset 0 2px 18px #000, 0 1px 0 rgba(255,255,255,.04);
-}
-.screen-glass{
-  position:relative;border-radius:3px;overflow:hidden;background:#000;
-  border:1px solid #1a2629;
-}
-#lcd{
-  display:block;width:100%;height:auto;aspect-ratio:320/170;
-  image-rendering:pixelated;background:#000;
-}
-.glass{
-  position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(135deg,rgba(255,255,255,.075),transparent 34%,
-             transparent 68%,rgba(255,255,255,.022));
-  mix-blend-mode:screen;
-}
+#lcd{display:block;width:100%;height:100%;image-rendering:pixelated;background:#000}
 .offline{
   position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   background:rgba(3,6,7,.84);color:var(--dim);font-size:12px;
-  letter-spacing:.08em;border-radius:3px;text-align:center;padding:18px;
-  pointer-events:none;
+  letter-spacing:.08em;text-align:center;padding:18px;pointer-events:none;
 }
 .offline.hidden{display:none}
-.status-row{
-  display:flex;align-items:center;gap:5px;padding:7px 3px 0;
-  color:#68786f;font-size:7px;letter-spacing:1.3px;text-transform:uppercase;
+#device-keys button{
+  position:absolute;padding:0;margin:0;min-height:0;background:transparent;
+  border:1px solid transparent;border-radius:4px;color:transparent;
+  font-size:0;cursor:pointer;
 }
-.led{
-  width:5px;height:5px;border-radius:50%;display:inline-block;
+#device-keys button:hover,#device-keys button:focus-visible{
+  border-color:rgba(54,201,178,.9);background:rgba(54,201,178,.14);outline:none;
 }
-.led.pwr{background:#78e0b1;box-shadow:0 0 7px #78e0b1}
-.led.wifi{background:#e2b45a;box-shadow:0 0 6px #e2b45a}
-.led.bt{background:#5aa6e2;box-shadow:0 0 6px #5aa6e2}
-.grille{
-  margin-left:auto;width:76px;height:9px;opacity:.85;
-  background-image:radial-gradient(circle,#2c3a3f 1px,transparent 1.2px);
-  background-size:6px 6px;
+#device-keys button.active{
+  border-color:rgba(54,201,178,.95);background:rgba(54,201,178,.24);
 }
-.case-bottom{
-  margin-top:9px;background:linear-gradient(#151c1f,#0a0f11);
-  border:1px solid #2b383d;border-radius:12px;padding:8px 9px 7px;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
-}
-.keyboard-top{
-  display:flex;justify-content:space-between;color:#56665f;font-size:7px;
-  letter-spacing:1.4px;text-transform:uppercase;padding:0 3px 7px;
+#device-keys button.ok:hover,#device-keys button.ok:focus-visible{
+  border-color:rgba(219,230,223,.9);background:rgba(219,230,223,.12);
 }
 .keypad{display:grid;gap:6px}
 .krow{display:grid;gap:6px}
@@ -923,10 +876,6 @@ main{
 .key.util{font-size:9px;color:#93a39b;background:linear-gradient(#232c30,#12181b)}
 .key.space{color:#93a39b;font-size:9px}
 .key.layer{color:#8fd8cc;border-color:#244b47;background:#0d1a1b}
-.case-footer{
-  display:flex;justify-content:space-between;color:#4e5e57;font-size:7px;
-  letter-spacing:1.4px;text-transform:uppercase;padding:8px 3px 0;
-}
 .side{display:grid;gap:14px;align-content:start}
 .panel{
   border:1px solid var(--line);background:linear-gradient(#101619,#0b1012);
@@ -997,7 +946,6 @@ main{
   main{padding:10px;gap:12px}
   .top{padding:9px 12px}
   .brand{font-size:12px;letter-spacing:1.6px}
-  .device{padding:12px 12px 14px;border-radius:14px}
   .key{min-height:34px;font-size:10px}
   .krow{gap:5px}.keypad{gap:5px}
 }
@@ -1011,39 +959,16 @@ main{
 </header>
 <main>
   <section class="device-wrap">
-    <div class="device">
-      <i class="screw tl"></i><i class="screw tr"></i>
-      <i class="screw bl"></i><i class="screw br"></i>
-      <span class="power-btn"></span>
-      <div class="case-top">
-        <div class="brand-row">
-          <span class="m5-logo">M5</span>
-          <span class="brand-name">Cardputer <b>Zero</b></span>
-          <span class="model">CP0 &middot; 320&times;170</span>
+    <div class="device" id="device">
+      <img class="device-shell" src="/device-shell.png"
+           alt="Cardputer Zero shell">
+      <div class="device-layer">
+        <div class="screen">
+          <canvas id="lcd" width="320" height="170"
+                  aria-label="Live Cinder device screen"></canvas>
+          <div class="offline" id="offline">waiting for the device frame&hellip;</div>
         </div>
-        <div class="screen-bezel">
-          <div class="screen-glass">
-            <canvas id="lcd" width="320" height="170"
-                    aria-label="Live Cinder device screen"></canvas>
-            <div class="glass"></div>
-            <div class="offline" id="offline">waiting for the device frame&hellip;</div>
-          </div>
-        </div>
-        <div class="status-row">
-          <i class="led pwr"></i>PWR
-          <i class="led wifi"></i>WiFi
-          <i class="led bt"></i>BT
-          <span class="grille"></span>
-        </div>
-      </div>
-      <div class="case-bottom">
-        <div class="keyboard-top">
-          <span>56-key qwerty</span><span>ESC &middot; OK &middot; FN</span>
-        </div>
-        <div class="keypad" id="keypad"></div>
-        <div class="case-footer">
-          <span>M5STACK</span><span>FIELD CONSOLE</span><span>320 &times; 170</span>
-        </div>
+        <div id="device-keys" aria-label="Cardputer Zero keypad"></div>
       </div>
     </div>
   </section>
@@ -1062,6 +987,7 @@ main{
         <button class="act" id="sym">SYM</button>
         <button class="act" id="fn">FN</button>
       </div>
+      <div class="keypad" id="keypad" style="margin-top:9px"></div>
     </section>
     <section class="panel">
       <h2>Session</h2>
@@ -1139,6 +1065,66 @@ const ROWS = {
   ]
 };
 
+const DEVICE_KEYS = [
+  ["1","1",8,195,50,47],["2","2",65,195,50,47],
+  ["3","3",122,195,50,47],["4","4",179,195,50,47],
+  ["5","5",236,195,50,47],["6","6",293,195,50,47],
+  ["7","7",350,195,50,47],["8","8",407,195,50,47],
+  ["9","9",464,195,50,47],["0","0",521,195,50,47],
+  ["BS","bs",578,195,50,47],
+  ["SYM","sym",8,244,50,47,"mod"],["Q","q",65,244,50,47],
+  ["W","w",122,244,50,47],["E","e",179,244,50,47],
+  ["R","r",236,244,50,47],["T","t",293,244,50,47],
+  ["Y","y",350,244,50,47],["U","u",407,244,50,47],
+  ["I","i",464,244,50,47],["O","o",521,244,50,47],
+  ["P","p",578,244,50,47],
+  ["SHIFT","shift",8,293,50,47,"mod"],["A","a",65,293,50,47],
+  ["S","s",122,293,50,47],["D","d",179,293,50,47],
+  ["F","f",236,293,50,47],["G","g",293,293,50,47],
+  ["H","h",350,293,50,47],["J","j",407,293,50,47],
+  ["K","k",464,293,50,47],["L","l",521,293,50,47],
+  ["OK","ok",578,293,50,47,"ok"],
+  ["FN","fn",8,342,50,47,"mod"],["CTRL","ctrl",65,342,50,47,"mod"],
+  ["ALT","alt",122,342,50,47,"mod"],["Z","z",179,342,50,47],
+  ["X","x",236,342,50,47],["C","c",293,342,50,47],
+  ["V","v",350,342,50,47],["B","b",407,342,50,47],
+  ["N","n",464,342,50,47],["M","m",521,342,50,47],
+  ["SPACE","space",578,342,50,47],
+  ["ESC","esc",8,142,67,52],["TAB","tab",575,142,48,52]
+];
+const SYM_MAP = {
+  "1":"!","2":"@","3":"#","4":"$","5":"%","6":"^","7":"&","8":"*",
+  "9":"(","0":")","q":"~","w":"`","e":"_","r":"-","t":"+","y":"=",
+  "u":"[","i":"]","o":"{","p":"}","a":";","s":":","d":",","g":"\"",
+  "h":"<","j":">","k":"\\","l":"|","z":"'","x":".","c":"/"
+};
+const deviceKeypad = document.getElementById('device-keys');
+
+function renderDeviceKeys(){
+  if (!deviceKeypad) return;
+  deviceKeypad.replaceChildren();
+  for (const [label, key, x, y, w, h, kind] of DEVICE_KEYS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.left = (x / 630 * 100).toFixed(4) + '%';
+    b.style.top = (y / 405 * 100).toFixed(4) + '%';
+    b.style.width = (w / 630 * 100).toFixed(4) + '%';
+    b.style.height = (h / 405 * 100).toFixed(4) + '%';
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    if (kind === 'ok') b.classList.add('ok');
+    if (kind === 'mod' && latches.has(key)) b.classList.add('active');
+    if ((key === 'sym' || key === 'fn') && layer === key) {
+      b.classList.add('active');
+    }
+    b.addEventListener('click', (event) => {
+      event.preventDefault();
+      tap(key, kind);
+    });
+    deviceKeypad.appendChild(b);
+  }
+}
+
 function renderKeys(){
   const pad = document.getElementById('keypad');
   pad.innerHTML = '';
@@ -1178,6 +1164,7 @@ function renderKeys(){
     pad.appendChild(div);
   }
   renderChips();
+  renderDeviceKeys();
 }
 
 function renderChips(){
@@ -1249,15 +1236,28 @@ function tap(key, kind){
     renderKeys();
     return;
   }
+  if (key === 'sym' || key === 'fn') {
+    layer = (layer === key) ? 'base' : key;
+    renderKeys();
+    return;
+  }
   if (kind === 'mod') {
     if (latches.has(key)) latches.delete(key); else latches.add(key);
     renderKeys();
     return;
   }
+  let sendKey = key;
+  if (layer === 'sym') {
+    sendKey = SYM_MAP[key] || key;
+  } else if (layer === 'fn' && /^[1-9]$/.test(key)) {
+    sendKey = 'f' + key;
+  } else if (layer === 'fn' && key === '0') {
+    sendKey = 'f10';
+  }
   const mods = ['shift','ctrl','alt'].filter((mod) => latches.has(mod));
-  send(key, mods);
+  send(sendKey, mods);
   latches.clear();
-  if (layer !== 'base' && kind !== 'layer') layer = 'base';
+  if (layer !== 'base') layer = 'base';
   renderKeys();
   if (document.activeElement && document.activeElement.blur) {
     document.activeElement.blur();

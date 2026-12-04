@@ -109,8 +109,9 @@ python3 -m venv /tmp/cinder-venv
 ## Virtual Cardputer web UI
 
 Cinder can show the live device screen in a browser and take key input from it.
-The page is a virtual Cardputer Zero — same framebuffer, same menus, jobs,
-confirmations and radio state — not a second console.
+The page uses the real Cardputer Zero shell artwork with the live screen and
+printed keys overlaid at their exact positions. It is the same framebuffer,
+menus, jobs, confirmations and radio state — not a second console.
 
 On the device, open **Settings → Virtual web UI** to start it, then
 **Web UI address** to read the URL and password status. Or start it from the CLI:

@@ -87,13 +87,16 @@ not trusted. Do not reuse a sensitive password here.
 
 ## Keypad
 
-The virtual keypad has the Cardputer layout:
+The page uses the actual **Cardputer Zero shell** (`assets/cp0-dark.png`, the
+project’s DarkCard render) with the live screen and transparent key hit areas
+overlaid at the printed positions.
+Tap the printed keys on the shell. A second on-screen keypad in the side panel
+remains available for arrows, modifiers and the symbol/function layers.
 
-- `ESC`, `TAB`, arrow keys and `BS`
-- number row, QWERTY, ASDF and ZXCV rows
-- `SHIFT`, `CTRL` and `ALT` latch for the next key
+- the printed `ESC`, `TAB`, number, QWERTY, ASDF and ZXCV keys on the shell
 - `SYM` switches to the symbol layer, `FN` to function/navigation keys
-- `SPACE`, `ENT` and `OK`
+- `SHIFT`, `CTRL` and `ALT` latch for the next key
+- `SPACE`, `OK` and the side keypad's arrow keys
 
 A computer keyboard works at the same time. Named keys (`Enter`, `Escape`,
 arrows, `F1`–`F12`, `Home`, `End`, `PageUp`, `PageDown`, `Insert`, `Delete`)

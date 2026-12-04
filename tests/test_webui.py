@@ -440,11 +440,15 @@ def test_page_uses_canvas_and_cardputer_shell(tmp_path):
         with urllib.request.urlopen(base + "/", timeout=5) as reply:
             page = reply.read().decode("utf-8")
         assert '<canvas id="lcd"' in page
-        assert "Cardputer <b>Zero</b>" in page
-        assert "56-key qwerty" in page
+        assert 'src="/device-shell.png"' in page
+        assert 'id="device-keys"' in page
         assert "drawFrame(" in page
         assert "addEventListener('click'" in page
         assert "lastPointerAt" not in page
+        with urllib.request.urlopen(base + "/device-shell.png", timeout=5) as reply:
+            shell = reply.read()
+        assert shell.startswith(b"\x89PNG")
+        assert len(shell) > 10000
     finally:
         if ui is not None:
             ui.stop()

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.24.0 — 2026-12-03
+
+### Changed
+
+- The virtual Cardputer now uses the **real Cardputer Zero shell image**
+  (`cp0-dark.png`) from the DarkCard UI, with the live 320×170 screen and
+  transparent key hit areas overlaid at the exact printed positions.
+- The side keypad remains for arrows, modifiers and the symbol/function layers.
+- Restored the side `#keypad` container that the shell redesign had dropped;
+  this also fixes the page script stopping before the shell keys rendered.
+- Added `bs` as a backspace alias.
+
+### Added
+
+- `/device-shell.png` serves the shell artwork.
+- Shell key overlay coordinates and hit areas match DarkCard’s
+  `DEVICE_KEYS` layout.
+- SYM/FN mapping for the printed shell keys.
+
 ## 0.23.1 — 2026-12-03
 
 ### Fixed
