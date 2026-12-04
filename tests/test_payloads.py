@@ -130,3 +130,31 @@ def test_import_valid_directory(tmp_path):
     ok, message = store.import_path(str(src))
     assert ok, message
     assert (tmp_path / "data" / "payloads" / "good" / "main.py").exists()
+
+
+def test_remote_shell_active_payload_dry_run(tmp_path):
+    from cinder.config import Settings
+    from cinder.jobs import Job
+    from cinder.payloads.runner import PayloadRunner
+
+    paths = make_paths(tmp_path)
+    store = PayloadStore(paths)
+    payload = next(p for p in store.scan() if p.id == "remote-shell")
+    assert payload.valid
+    assert payload.risk == "active"
+    assert {"host", "port", "shell"} <= {arg["name"] for arg in payload.args}
+
+    runner = PayloadRunner(paths, Settings())
+    job = Job("remote-shell dry run", lambda _job: None)
+    code = runner.run(payload, job, dry_run=True,
+                      args={"host": "10.0.0.2", "port": "4444",
+                            "shell": "bash"})
+    assert code == 0
+    assert any("dry-run: would connect" in line for line in job.lines)
+
+    blocked = Job("remote-shell unconfirmed", lambda _job: None)
+    code = runner.run(payload, blocked, dry_run=False, allow_active=False,
+                      args={"host": "10.0.0.2", "port": "4444",
+                            "shell": "bash"})
+    assert code == 4
+    assert any("not confirmed" in line for line in blocked.lines)

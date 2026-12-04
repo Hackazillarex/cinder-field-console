@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.26.0 — 2026-12-03
+
+### Added
+
+- **Remote shell (callback)** payload under **Payloads → Network**. It opens
+  an interactive PTY shell back to an operator-controlled listener.
+- Args: listener host, listener port and `bash`/`sh`.
+- The payload requires the normal active confirmation and checks the callback
+  host against Cinder's scope allowlist before connecting.
+- 300-second limit, cancellation cleanup, dry-run support and an explicit
+  “authorized callback” log line.
+- `docs/remote-shell.md` with listener, scope, firewall and safety steps.
+
+### Security
+
+- No persistence, hidden accounts, bind listener or obfuscation.
+- Runs as the payload user (`kali`), not root.
+- Active confirmation and scope checks are required before any connection.
+
 ## 0.25.3 — 2026-12-03
 
 ### Fixed

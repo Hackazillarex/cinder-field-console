@@ -1,0 +1,17 @@
+{
+  "id": "remote-shell",
+  "name": "Remote shell (callback)",
+  "version": "1.0.0",
+  "author": "CINDER",
+  "description": "Open an interactive shell callback to an authorized listener. Active.",
+  "category": "network",
+  "risk": "active",
+  "timeout": 300,
+  "entry": "main.py",
+  "requires": [],
+  "args": [
+    {"name": "host", "label": "Listener IP or host", "default": "10.0.0.2"},
+    {"name": "port", "label": "Listener port", "default": "4444"},
+    {"name": "shell", "label": "Shell (bash or sh)", "default": "bash"}
+  ]
+}
