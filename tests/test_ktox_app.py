@@ -1,0 +1,79 @@
+"""KTOX native app: key mapping, frame composition, shims and App shortcut."""
+
+from __future__ import annotations
+
+import json
+import socket
+
+from PIL import Image
+
+from cinder import ktox_app
+from cinder.hardware import ktox
+from cinder.hardware.ktox import Install
+from cinder.input.keys import KeyEvent
+
+
+def test_map_key_and_send_button(tmp_path):
+    assert ktox_app.map_key(KeyEvent("up")) == "UP"
+    assert ktox_app.map_key(KeyEvent("down")) == "DOWN"
+    assert ktox_app.map_key(KeyEvent("enter")) == "OK"
+    assert ktox_app.map_key(KeyEvent("esc")) == "KEY1"
+    assert ktox_app.map_key(KeyEvent("z")) == "LEFT"
+    assert ktox_app.map_key(KeyEvent("c")) == "RIGHT"
+    assert ktox_app.map_key(KeyEvent("q", ctrl=True)) == ""
+    assert ktox_app.map_key(KeyEvent("z", shift=True)) == ""
+
+    path = tmp_path / "input.sock"
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    server.bind(str(path))
+    try:
+        assert ktox_app.send_button("UP", path)
+        press = json.loads(server.recv(4096))
+        release = json.loads(server.recv(4096))
+        assert press["button"] == "UP" and press["state"] == "press"
+        assert release["button"] == "UP" and release["state"] == "release"
+    finally:
+        server.close()
+
+
+def test_build_canvas_and_shims(tmp_path):
+    install = Install(root=tmp_path, version="1.0")
+    frame = Image.new("RGB", (128, 128), (20, 0, 0))
+    canvas = ktox_app.build_canvas(frame, install, "running", 6.0)
+    assert canvas.size == (320, 170)
+    empty = ktox_app.build_canvas(None, install, "waiting", 0.0, "error")
+    assert empty.size == (320, 170)
+    assert empty.getpixel((10, 80)) != (7, 10, 11)
+
+    shim = ktox_app.write_shims(tmp_path / "shim", install.root)
+    assert (shim / "RPi" / "GPIO.py").is_file()
+    assert (shim / "LCD_1in44.py").is_file()
+    assert (shim / "LCD_Config.py").is_file()
+    text = (shim / "rj_input.py").read_text(encoding="utf-8")
+    assert "get_virtual_button" in text
+
+
+def test_snapshot_mode(tmp_path):
+    install = Install(root=tmp_path)
+    output = tmp_path / "snapshot.png"
+    assert ktox_app._snapshot(install, output, tmp_path / "missing.jpg") == 0
+    with Image.open(output) as image:
+        assert image.size == (320, 170)
+
+
+def test_install_app_shortcut(tmp_path, monkeypatch):
+    launcher = tmp_path / "bin" / "ktox-app"
+    desktop_root = tmp_path / "APPLaunch" / "applications"
+    desktop_root.parent.mkdir(parents=True)
+    monkeypatch.setattr(ktox, "APP_LAUNCHER", launcher)
+    monkeypatch.setattr(ktox, "APP_DESKTOP_DIRS",
+                        (desktop_root, tmp_path / "applications"))
+    ok, message = ktox.install_app_shortcut()
+    assert ok, message
+    assert launcher.is_file()
+    assert "cinder.ktox_app" in launcher.read_text(encoding="utf-8")
+    desktop = desktop_root / "ktox.desktop"
+    text = desktop.read_text(encoding="utf-8")
+    assert "Name=KTOX" in text
+    assert f"Exec={launcher}" in text
+    assert "Categories=Network;Security;" in text

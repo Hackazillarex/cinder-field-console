@@ -41,6 +41,8 @@ class KtoxScreen(ListScreen):
             self.set_items([
                 MenuItem("KTOX not installed", "install from GitHub",
                          status="unavailable", icon="shield"),
+                MenuItem("Install Apps shortcut", "adds KTOX to Apps",
+                         status="available", icon="code"),
                 MenuItem("Install / update", "git clone + install.sh",
                          status="available", icon="code"),
                 MenuItem("Safety / radio", "authorized use only",
@@ -67,6 +69,8 @@ class KtoxScreen(ListScreen):
                      status="available", icon="code"),
             MenuItem("Loot", f"{len(loot)} file(s)",
                      status="available", icon="logs"),
+            MenuItem("Install Apps shortcut", "adds KTOX to Apps",
+                     status="available", icon="code"),
             MenuItem("Install / update", "GitHub source",
                      status="available", icon="code"),
             MenuItem("Safety / radio", "required reading",
@@ -88,6 +92,10 @@ class KtoxScreen(ListScreen):
                 "",
                 "Cinder app by the Cinder project.",
             ], "Tools / KTOX / GitHub"))
+        elif item.label == "Install Apps shortcut":
+            ok, message = ktox.install_app_shortcut()
+            self.app.toast(message[:44])
+            self._build()
         elif item.label == "Install / update":
             self.app.push(TextScreen(self.app, "Install KTOX",
                                      ktox.install_lines(),

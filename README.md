@@ -234,11 +234,13 @@ instead of faking success. See [docs/wifiops.md](docs/wifiops.md).
 [KTOX / KTOx_Pi](https://github.com/wickednull/KTOX_Pi) suite by wickednull.
 The app detects an installed copy, starts/stops KTOX's `ktox-device` and
 `ktox-webui` services, shows the token URL, lists module entry points and
-browses its loot. KTOX's own WebUI is the virtual pager and runs on port
-**8080**; Cinder's web UI is **8081**, so both can run together. KTOX is not
-bundled and runs outside Cinder's radio arbiter, so the app refuses to start
-while Cinder owns the radio and warns you to stop KTOX before resuming Cinder
-Wi-Fi work. See [docs/ktox.md](docs/ktox.md).
+browses its loot. **Install Apps shortcut** adds KTOX to the Apps/APPLaunch
+list and launches KTOX's own 128×128 menu fullscreen on the Cardputer, with the
+keypad mapped to its joystick/buttons. KTOX's own WebUI is the virtual pager
+and runs on port **8080**; Cinder's web UI is **8081**, so both can run
+together. KTOX is not bundled and runs outside Cinder's radio arbiter, so the
+app refuses to start while Cinder owns the radio and warns you to stop KTOX
+before resuming Cinder Wi-Fi work. See [docs/ktox.md](docs/ktox.md).
 
 **Wi-Fi → Radio adapters** shows USB/driver/monitor/AP/default roles and stores
 a preferred monitor adapter. The default-route interface is refused for

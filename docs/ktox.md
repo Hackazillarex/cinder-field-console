@@ -16,6 +16,7 @@ shows the token URL, lists its module entry points and browses its loot.
 - Stops the KTOX units and leaves loot on disk.
 - Shows the KTOX WebUI URL and the `.webui_token` value.
 - Lists KTOX's module entry points and browses `loot/` with text previews.
+- Installs a **native KTOX app** shortcut for the Apps/APPLaunch list.
 
 Cinder does not reimplement KTOX, patch it or copy its 80k-line codebase. The
 bridge calls the installed suite and its systemd services.
@@ -45,6 +46,43 @@ installs its Python/tool dependencies. Check with:
 ```sh
 systemctl status ktox-device ktox-webui
 ```
+
+## Add KTOX to Apps (native app)
+
+**Tools → KTOX → Install Apps shortcut** writes:
+
+```text
+/usr/local/bin/ktox-app
+/usr/share/APPLaunch/applications/ktox.desktop
+```
+
+KTOX then appears in **Apps** beside RaspyJack and other APPLaunch apps. Launch
+it from **Apps → KTOX** or from the device's launcher.
+
+The native app runs KTOX's **own 128×128 menu** fullscreen on the Cardputer:
+
+- It starts `ktox_device_root.py` with tiny GPIO/LCD/`rj_input` shims.
+- KTOX writes frames to `/dev/shm/ktox_last.jpg`; the app scales them to
+  320×170 and draws a small status/help panel.
+- The Cardputer keys are sent to KTOX's Unix input socket
+  (`/dev/shm/ktox_input.sock`).
+
+| Cardputer key | KTOX button |
+|---|---|
+| Arrow keys / Z X C F | UP, DOWN, LEFT, RIGHT |
+| Enter / Space | OK |
+| Esc | KEY1 (back) |
+| Tab | KEY2 (home) |
+| Backspace / Delete | KEY3 (stop/exit payload) |
+| Ctrl+Q | exit the native app |
+
+The native app requires root and uses `sudo -n` when launched as the `kali`
+user. If passwordless sudo is not configured, launch it from a root session or
+use the KTOX WebUI instead.
+
+It is a **menu/remote-control bridge**. Text-heavy prompts and full payload
+output still belong in the KTOX WebUI or an SSH session. KTOX remains outside
+Cinder's radio arbiter.
 
 ## Open the KTOX WebUI
 

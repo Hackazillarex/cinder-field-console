@@ -1,0 +1,436 @@
+"""KTOX native app: run KTOX's menu on the Cardputer screen.
+
+This is the fullscreen app installed by **Tools → KTOX → Install Apps
+shortcut**.  It starts KTOX's headless device loop with small GPIO/LCD shims,
+mirrors its 128×128 menu into Cinder's 320×170 framebuffer, and sends the
+Cardputer keys to KTOX's Unix input socket.
+
+It is intentionally a menu/remote-control app.  Text-heavy prompts and full
+payload output belong in KTOX's own WebUI or over SSH.  All active use must be
+authorized; KTOX runs outside Cinder's radio arbiter.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+from PIL import Image, ImageDraw, ImageFont
+
+from .hardware import ktox
+
+FRAME_PATH = Path("/dev/shm/ktox_last.jpg")
+INPUT_SOCK = Path("/dev/shm/ktox_input.sock")
+LOG_PATH = Path("/tmp/ktox-app.log")
+WIDTH = 320
+HEIGHT = 170
+
+DIRECT_BUTTONS = {
+    "up": "UP", "down": "DOWN", "left": "LEFT", "right": "RIGHT",
+    "enter": "OK", "kpenter": "OK", "space": "OK",
+    "esc": "KEY1", "tab": "KEY2",
+    "backspace": "KEY3", "delete": "KEY3",
+}
+ALIAS_BUTTONS = {"z": "LEFT", "x": "DOWN", "c": "RIGHT", "f": "UP"}
+
+_GPIO_SHIM = '''\
+BCM = "BCM"
+IN = "IN"
+PUD_UP = "PUD_UP"
+OUT = "OUT"
+
+
+def setmode(*args, **kwargs):
+    pass
+
+
+def setwarnings(*args, **kwargs):
+    pass
+
+
+def setup(*args, **kwargs):
+    pass
+
+
+def output(*args, **kwargs):
+    pass
+
+
+def input(pin):
+    return 1
+
+
+def cleanup(*args, **kwargs):
+    pass
+'''
+
+_LCD_SHIM = '''\
+SCAN_DIR_DFT = 0
+
+
+class LCD:
+    width = 128
+    height = 128
+
+    def LCD_Init(self, *args, **kwargs):
+        pass
+
+    def LCD_ShowImage(self, image, x=0, y=0):
+        pass
+
+    def LCD_Clear(self, *args, **kwargs):
+        pass
+'''
+
+_CONFIG_SHIM = '''\
+def Driver_Delay_ms(value):
+    pass
+'''
+
+_INPUT_SHIM = '''\
+"""Minimal rj_input bridge used by KTOX's headless device loop."""
+import sys
+
+sys.path.insert(0, {ktox_root!r})
+sys.path.insert(0, {ktox_pi!r})
+
+try:
+    from ktox_input import (      # noqa: F401
+        get_virtual_button,
+        get_held_buttons,
+        restart_listener,
+    )
+except Exception:
+    def get_virtual_button():
+        return None
+
+    def get_held_buttons():
+        return set()
+
+    def restart_listener():
+        pass
+'''
+
+
+def write_shims(directory: Path, ktox_root: Path) -> Path:
+    """Create the fake GPIO/LCD and rj_input modules in ``directory``."""
+    directory = Path(directory)
+    rpi = directory / "RPi"
+    rpi.mkdir(parents=True, exist_ok=True)
+    (rpi / "__init__.py").write_text("", encoding="utf-8")
+    (rpi / "GPIO.py").write_text(_GPIO_SHIM, encoding="utf-8")
+    (directory / "LCD_1in44.py").write_text(_LCD_SHIM, encoding="utf-8")
+    (directory / "LCD_Config.py").write_text(_CONFIG_SHIM, encoding="utf-8")
+    (directory / "rj_input.py").write_text(
+        _INPUT_SHIM.format(ktox_root=str(ktox_root),
+                           ktox_pi=str(Path(ktox_root) / "ktox_pi")),
+        encoding="utf-8",
+    )
+    return directory
+
+
+def map_key(event) -> str:
+    """Map a Cinder KeyEvent to a KTOX remote button, or ``""``."""
+    if event is None:
+        return ""
+    if event.ctrl and event.key == "q":
+        return ""
+    if event.ctrl or event.alt:
+        return ""
+    if event.key in DIRECT_BUTTONS:
+        return DIRECT_BUTTONS[event.key]
+    if not event.shift:
+        return ALIAS_BUTTONS.get(event.key, "")
+    return ""
+
+
+def send_button(button: str, path: Path | str = INPUT_SOCK) -> bool:
+    """Send a press/release pair to KTOX's Unix datagram input bridge."""
+    if not button:
+        return False
+    target = str(path)
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            for state in ("press", "release"):
+                payload = json.dumps({
+                    "type": "input", "button": button, "state": state,
+                }).encode("utf-8")
+                sock.sendto(payload, target)
+        return True
+    except OSError:
+        return False
+
+
+def _font(size: int):
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def build_canvas(frame: Image.Image | None, install: ktox.Install | None,
+                 status: str, fps: float = 0.0,
+                 error: str = "") -> Image.Image:
+    """Compose the 320×170 app frame around KTOX's 128×128 menu."""
+    canvas = Image.new("RGB", (WIDTH, HEIGHT), (7, 10, 11))
+    draw = ImageDraw.Draw(canvas)
+    small = _font(10)
+    tiny = _font(9)
+    draw.rectangle((0, 0, WIDTH, 14), fill=(18, 4, 4))
+    draw.text((5, 2), "KTOX", font=small, fill=(255, 92, 70))
+    draw.text((52, 3), status[:38], font=tiny, fill=(174, 184, 176))
+    draw.text((WIDTH - 52, 3), f"{fps:4.1f} fps", font=tiny,
+              fill=(112, 124, 118))
+    draw.rectangle((0, 14, WIDTH, 15), fill=(96, 20, 16))
+
+    if frame is not None:
+        try:
+            scaled = frame.convert("RGB").resize((140, 140), Image.NEAREST)
+            canvas.paste(scaled, (6, 18))
+            draw.rectangle((5, 17, 147, 159), outline=(66, 20, 18))
+        except Exception:
+            frame = None
+    if frame is None:
+        draw.rectangle((6, 18, 146, 158), fill=(12, 8, 8),
+                       outline=(66, 20, 18))
+        draw.text((18, 78), "waiting for KTOX", font=small,
+                  fill=(160, 90, 80))
+        draw.text((18, 92), "menu frames...", font=tiny, fill=(100, 70, 66))
+
+    x = 154
+    lines = [
+        ("KTOX remote", (255, 120, 96)),
+        (f"frame  {'live' if frame is not None else 'none'}", (140, 156, 148)),
+        (f"input  {'ready' if INPUT_SOCK.exists() else 'waiting'}",
+         (140, 156, 148)),
+        ("", (0, 0, 0)),
+        ("UP/DN  move", (196, 205, 198)),
+        ("LT/RT  move", (196, 205, 198)),
+        ("OK     select", (196, 205, 198)),
+        ("ESC    back", (196, 205, 198)),
+        ("TAB    home", (196, 205, 198)),
+        ("BS     stop", (196, 205, 198)),
+        ("Ctrl+Q quit", (255, 120, 96)),
+    ]
+    y = 20
+    for text, colour in lines:
+        if text:
+            draw.text((x, y), text[:24], font=tiny, fill=colour)
+        y += 12
+    if install is not None:
+        draw.text((x, 152), str(install.root)[:24], font=tiny,
+                  fill=(70, 82, 78))
+    if error:
+        draw.text((6, 160), error[:52], font=tiny, fill=(230, 90, 76))
+    return canvas
+
+
+def _start_ktox(install: ktox.Install, shim_dir: Path,
+                frame_path: Path) -> tuple[subprocess.Popen, object]:
+    script = install.root / "ktox_device_root.py"
+    if not script.is_file():
+        script = install.root / "ktox_device.py"
+    env = os.environ.copy()
+    paths = [str(shim_dir), str(install.root),
+             str(install.root / "ktox_pi")]
+    if env.get("PYTHONPATH"):
+        paths.append(env["PYTHONPATH"])
+    env["PYTHONPATH"] = os.pathsep.join(paths)
+    env.update({
+        "RJ_FRAME_MIRROR": "1",
+        "RJ_FRAME_PATH": str(frame_path),
+        "RJ_FRAME_FPS": "10",
+        "RJ_INPUT_SOCK": str(INPUT_SOCK),
+        "RJ_WS_HOST": "127.0.0.1",
+        "RJ_WS_PORT": "8765",
+        "PYTHONUNBUFFERED": "1",
+    })
+    for stale in (frame_path, INPUT_SOCK):
+        try:
+            stale.unlink()
+        except OSError:
+            pass
+    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    log = LOG_PATH.open("ab")
+    proc = subprocess.Popen(
+        [sys.executable, str(script)], cwd=str(install.root), env=env,
+        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    return proc, log
+
+
+def _log_tail(limit: int = 1200) -> str:
+    try:
+        text = LOG_PATH.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return text[-limit:].strip()
+
+
+def _snapshot(install: ktox.Install | None, output: Path,
+              frame_path: Path) -> int:
+    frame = None
+    try:
+        with Image.open(frame_path) as image:
+            frame = image.convert("RGB")
+    except Exception:
+        pass
+    canvas = build_canvas(frame, install, "snapshot", 0.0)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(output)
+    print(output)
+    return 0
+
+
+def _run(install: ktox.Install | None, no_start: bool, frame_path: Path,
+         input_sock: Path) -> int:
+    global INPUT_SOCK
+    INPUT_SOCK = input_sock
+    try:
+        from .input.evdev_source import EvdevKeyboard
+        from .ui.canvas import Display
+    except Exception as exc:  # pragma: no cover - hardware path
+        print(f"ktox-app: cannot load framebuffer/keyboard: {exc}",
+              file=sys.stderr)
+        return 1
+    try:
+        display = Display(sim=False)
+    except Exception as exc:
+        print(f"ktox-app: cannot open framebuffer: {exc}", file=sys.stderr)
+        return 1
+    keyboard = EvdevKeyboard()
+    if not keyboard.available:
+        print("ktox-app: Cardputer keyboard not found", file=sys.stderr)
+        try:
+            display.close()
+        except Exception:
+            pass
+        return 1
+    proc = None
+    log = None
+    status = "starting KTOX"
+    error = ""
+    shim_dir = Path(tempfile.mkdtemp(prefix="ktox-app-"))
+    last_mtime = 0
+    last_render = 0.0
+    last_frame_time = 0.0
+    fps = 0.0
+    stop = False
+    try:
+        if not no_start:
+            if install is None:
+                status = "KTOX not installed"
+                error = "install KTOX and reopen this app"
+            else:
+                write_shims(shim_dir, install.root)
+                proc, log = _start_ktox(install, shim_dir, frame_path)
+        else:
+            status = "using existing KTOX"
+        while not stop:
+            for event in keyboard.poll(0.05):
+                if event.ctrl and event.key == "q":
+                    stop = True
+                    break
+                button = map_key(event)
+                if button:
+                    send_button(button, input_sock)
+            if proc is not None and proc.poll() is not None:
+                status = f"KTOX exited {proc.returncode}"
+                error = _log_tail(120).splitlines()[-1] if _log_tail() else ""
+            frame = None
+            try:
+                stat = frame_path.stat()
+                if stat.st_mtime_ns != last_mtime:
+                    last_mtime = stat.st_mtime_ns
+                    with Image.open(frame_path) as image:
+                        frame = image.convert("RGB")
+                    now = time.monotonic()
+                    if last_frame_time:
+                        fps = min(30.0, 1.0 / max(0.001, now - last_frame_time))
+                    last_frame_time = now
+                    if status.startswith("starting"):
+                        status = "running"
+            except (OSError, ValueError):
+                frame = None
+            now = time.monotonic()
+            if frame is not None or now - last_render > 0.5:
+                canvas = build_canvas(frame, install, status, fps, error)
+                try:
+                    display.present(SimpleNamespace(image=canvas))
+                except Exception as exc:
+                    error = f"display: {exc}"[:60]
+                last_render = now
+    finally:
+        if proc is not None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=4)
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+        if log is not None:
+            try:
+                log.close()
+            except OSError:
+                pass
+        try:
+            keyboard.close()
+        except Exception:
+            pass
+        try:
+            display.close()
+        except Exception:
+            pass
+        shutil.rmtree(shim_dir, ignore_errors=True)
+    return 0
+
+
+def _reexec_sudo() -> None:
+    sudo = shutil.which("sudo")
+    if not sudo:
+        raise SystemExit("ktox-app: root is required and sudo is not installed")
+    pythonpath = os.environ.get("PYTHONPATH", "")
+    argv = [sudo, "-n"]
+    if pythonpath:
+        argv.append("PYTHONPATH=" + pythonpath)
+    argv.extend([sys.executable, "-m", "cinder.ktox_app"])
+    argv.extend(sys.argv[1:])
+    os.execvp(sudo, argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--snapshot", type=Path, default=None,
+                        help="render one app frame to a PNG and exit")
+    parser.add_argument("--frame", type=Path, default=FRAME_PATH,
+                        help="KTOX frame path")
+    parser.add_argument("--input-sock", type=Path, default=INPUT_SOCK,
+                        help="KTOX input socket")
+    parser.add_argument("--no-start", action="store_true",
+                        help="use an already-running KTOX device loop")
+    parser.add_argument("--no-sudo", action="store_true",
+                        help="do not re-exec through sudo")
+    args = parser.parse_args(argv)
+    install = ktox.discover()
+    if args.snapshot is not None:
+        return _snapshot(install, args.snapshot, args.frame)
+    if os.geteuid() != 0 and not args.no_sudo:
+        _reexec_sudo()
+        return 1
+    return _run(install, args.no_start, args.frame, args.input_sock)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

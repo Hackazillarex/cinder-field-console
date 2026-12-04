@@ -134,6 +134,7 @@ stat /opt/cinder/cinder/webui.py
 stat /opt/cinder/docs/webui.md
 stat /opt/cinder/cinder/hardware/ktox.py
 stat /opt/cinder/cinder/screens/ktox.py
+stat /opt/cinder/cinder/ktox_app.py
 stat /opt/cinder/docs/ktox.md
 stat /etc/systemd/system/cinder.service
 stat /etc/systemd/system/cinder-zerodesk-install.service

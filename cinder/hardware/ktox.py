@@ -315,6 +315,48 @@ def tool_status() -> dict[str, bool]:
     return found
 
 
+APP_LAUNCHER = Path("/usr/local/bin/ktox-app")
+APP_DESKTOP_DIRS = (
+    Path("/usr/share/APPLaunch/applications"),
+    Path("/usr/share/applications"),
+)
+
+
+def install_app_shortcut() -> tuple[bool, str]:
+    """Create the KTOX launcher and desktop entry used by Apps/APPLaunch."""
+    root = Path(__file__).resolve().parents[2]
+    try:
+        APP_LAUNCHER.parent.mkdir(parents=True, exist_ok=True)
+        APP_LAUNCHER.write_text(
+            "#!/bin/sh\n"
+            f'export PYTHONPATH="{root}${{PYTHONPATH:+:$PYTHONPATH}}"\n'
+            'exec /usr/bin/python3 -m cinder.ktox_app "$@"\n',
+            encoding="utf-8",
+        )
+        APP_LAUNCHER.chmod(0o755)
+        desktop_dir = next(
+            (path for path in APP_DESKTOP_DIRS if path.parent.exists()),
+            APP_DESKTOP_DIRS[-1],
+        )
+        desktop_dir.mkdir(parents=True, exist_ok=True)
+        target = desktop_dir / "ktox.desktop"
+        target.write_text(
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=KTOX\n"
+            "Comment=KTOX network and purple-team suite\n"
+            f"Exec={APP_LAUNCHER}\n"
+            "Icon=utilities-terminal\n"
+            "Terminal=false\n"
+            "Categories=Network;Security;\n",
+            encoding="utf-8",
+        )
+        target.chmod(0o644)
+        return True, f"KTOX added to Apps ({desktop_dir.name})"
+    except OSError as exc:
+        return False, f"app shortcut: {exc}"
+
+
 def capability() -> Capability:
     install = discover()
     if install is None:

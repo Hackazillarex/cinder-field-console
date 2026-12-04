@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.20.0 — 2026-12-03
+
+### Added
+
+- **KTOX native app** (`cinder.ktox_app`) that runs KTOX's own 128×128 menu
+  fullscreen on the Cardputer display, like an APPLaunch app.
+- A tiny GPIO/LCD/rj_input shim lets KTOX's device loop run headless and feed
+  `/dev/shm/ktox_last.jpg` frames.
+- Cardputer keys map to KTOX's UP/DOWN/LEFT/RIGHT, OK, KEY1, KEY2 and KEY3
+  buttons through KTOX's Unix input socket.
+- **Tools → KTOX → Install Apps shortcut** writes `/usr/local/bin/ktox-app`
+  and a `ktox.desktop` entry so KTOX appears in **Apps** and can be launched
+  beside RaspyJack.
+- The app shows a waiting/status panel, frame rate, input readiness and the
+  KTOX install path; Ctrl+Q exits and Cinder redraws.
+- `tests/test_ktox_app.py`, docs and build-image checks.
+
+### Notes
+
+- The native app is a menu/remote-control bridge. Text-heavy KTOX prompts and
+  full payload output still belong in KTOX's WebUI or SSH.
+- It requires root and KTOX installed separately; KTOX remains MIT-licensed and
+  outside Cinder's radio arbiter.
+
 ## 0.19.0 — 2026-12-03
 
 ### Added
