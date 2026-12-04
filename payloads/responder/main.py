@@ -107,6 +107,54 @@ def main() -> int:
 
     api.log(f"using: {responder_path}")
 
+    # Responder reads Responder.conf from its own dir — no --config flag.
+    # That dir is usually root-owned, so we copy Responder into our writable
+    # data_dir and write a minimal conf there (only SMB+HTTP+DNS enabled)
+    # to stay under CINDER's 128-fd / thread limit.
+    import shutil
+
+    responder_src_dir = os.path.dirname(responder_path)
+    local_responder_dir = os.path.join(str(api.data_dir()), "Responder")
+
+    if not os.path.isdir(local_responder_dir):
+        api.log("copying Responder to writable data dir...")
+        shutil.copytree(responder_src_dir, local_responder_dir)
+        api.log(f"+ copied to {local_responder_dir}")
+
+    local_responder_py = os.path.join(local_responder_dir, "Responder.py")
+    if not os.path.isfile(local_responder_py):
+        api.log("!Responder.py not found in local copy")
+        return 2
+
+    # Overwrite the conf in our writable copy
+    conf_path = os.path.join(local_responder_dir, "Responder.conf")
+    responder_conf = """[Responder Core]
+; Only enable what we need — CINDER caps threads and open files
+SQL = Off
+SMB = On
+RDP = Off
+Kerberos = Off
+FTP = Off
+POP = Off
+SMTP = Off
+IMAP = Off
+HTTP = On
+HTTPS = Off
+DNS = On
+LDAP = Off
+DCERPC = Off
+WinRM = Off
+SNMP = Off
+MQTT = Off
+"""
+    with open(conf_path, "w") as f:
+        f.write(responder_conf)
+    api.log(f"wrote minimal config → {conf_path}")
+
+    # Use our local copy from here on
+    responder_path = local_responder_py
+    responder_dir = local_responder_dir
+
     # Build command
     cmd = ["python3", responder_path, "-I", iface]
     if mode == "aggressive":
@@ -180,7 +228,6 @@ def main() -> int:
         api.write_text("responder_output.txt", "\n".join(output_lines) + "\n")
 
     # Collect hash files from Responder's log directory
-    responder_dir = os.path.dirname(responder_path)
     log_dirs = [
         os.path.join(responder_dir, "logs"),
         "/opt/Responder/logs",
