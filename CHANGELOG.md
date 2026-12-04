@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.27.1 — 2026-12-04
+
+### Fixed
+
+- **Logic monitor no longer asks for a chip and line.** Cinder discovers the
+  GPIO pins with `gpioinfo` and shows a list of unused input pins.
+- Lines already claimed by the display, keyboard, IR or another driver are
+  filtered out, and the picker explains when no readable pins are available.
+- Added a synthetic **Demo trace** so the screen can be tried without wiring
+  anything.
+- Starting a pin now reads it once first. If it fails, the screen shows the
+  real error and offers **P** (pick another pin) or **D** (demo), instead of a
+  blank trace.
+- The main entry is **Tools → Logic**; **Tools → GPIO → Pin monitor** is the
+  same picker.
+
+### Tests
+
+- Added libgpiod v1/v2 `gpioinfo` parsing, demo-screen and pin-picker tests.
+
 ## 0.27.0 — 2026-12-04
 
 ### Added

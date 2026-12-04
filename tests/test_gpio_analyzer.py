@@ -65,16 +65,58 @@ def test_parse_i2cdetect_in_use_rows():
     assert rows == [(0x3C, "in use")]
 
 
-def test_logic_monitor_screen_constructs(tmp_path):
+def test_parse_gpioinfo_v1_and_v2():
+    v1 = (
+        "gpiochip0 - 54 lines:\n"
+        "\tline   0:      unnamed       unused   input  active-high\n"
+        "\tline  17:      unnamed  \"gpio-ir-tx\"  output  active-high [used]\n"
+        "\tline  27:      \"GPIO27\"       unused   input  active-high\n"
+    )
+    pins = gpio_analyzer.parse_gpioinfo(v1)
+    assert [(pin.chip, pin.line) for pin in pins] == [
+        ("gpiochip0", 0), ("gpiochip0", 17), ("gpiochip0", 27)]
+    assert pins[0].readable
+    assert not pins[1].readable
+    assert "gpio-ir-tx" in pins[1].display
+    assert pins[2].display == "GPIO27"
+
+    v2 = (
+        "gpiochip0 [pinctrl-bcm2835] (54 lines):\n"
+        "  line   0: \"GPIO0\" input\n"
+        "  line   1: \"GPIO1\" output\n"
+    )
+    pins = gpio_analyzer.parse_gpioinfo(v2)
+    assert pins[0].readable
+    assert not pins[1].readable
+
+
+def test_logic_monitor_demo_constructs(tmp_path):
     from cinder.app import App
     from cinder.screens.gpio_analyzer import LogicMonitorScreen
 
     app = App(sim=True, data_dir=tmp_path)
     try:
-        screen = LogicMonitorScreen(app, "gpiochip0", 17)
+        screen = LogicMonitorScreen(app, demo=True)
         app.push(screen)
         app.draw()
         assert app.canvas.image.size == (320, 170)
+        assert screen.start_error == ""
+        app.pop()
+    finally:
+        app.shutdown()
+
+
+def test_pin_picker_constructs_with_demo(tmp_path):
+    from cinder.app import App
+    from cinder.screens.gpio_analyzer import PinPickerScreen
+
+    app = App(sim=True, data_dir=tmp_path)
+    try:
+        screen = PinPickerScreen(app)
+        app.push(screen)
+        app.draw()
+        assert app.canvas.image.size == (320, 170)
+        assert screen.all_items[0].meta.get("demo")
         app.pop()
     finally:
         app.shutdown()

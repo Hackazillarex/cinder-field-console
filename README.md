@@ -141,10 +141,12 @@ AP and the quietest channel. If `rtl_power` and an RTL-SDR dongle are
 installed, **M** switches to a real frequency sweep for FM, airband,
 433/868/915 MHz or 2.4 GHz. See [docs/spectrum.md](docs/spectrum.md).
 
-**Tools → GPIO → Logic monitor** draws a read-only trace of one GPIO line for
-buttons, relays, sensors and bus-idle checks. It is deliberately a slow
-userspace monitor, not a UART decoder, and it never writes a pin. The same
-screen has a named I2C inventory. See [docs/gpio-analyzer.md](docs/gpio-analyzer.md).
+**Tools → Logic** draws a read-only trace of a discovered GPIO pin for buttons,
+relays, sensors and bus-idle checks. Pick a pin from the list — there is no
+chip/line prompt — or use the synthetic **Demo trace**. It is deliberately a
+slow userspace monitor, not a UART decoder, and it never writes a pin. The GPIO
+screen also has a named I2C inventory. See
+[docs/gpio-analyzer.md](docs/gpio-analyzer.md).
 
 | | |
 |---|---|

@@ -207,7 +207,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **265 passed, 0 failed**.
+Result: **268 passed, 0 failed**.
 
 Static check:
 
@@ -216,7 +216,7 @@ Static check:
 # All checks passed!
 ```
 
-### What the 265 tests cover
+### What the 268 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
@@ -241,7 +241,7 @@ Static check:
 | `tests/test_wifiops.py` | 7 | PineAP pool/config, NAT/filter rules, capture discovery/cracking parsers, WPS commands/parsers, EAP config, dashboard HTTP/token/download, Wi-Fi Ops screen construction |
 | `tests/test_recon.py` | 14 | Radiotap/802.11 parsing, AP/client/probe tables, managed `iw scan` fallback, NetworkManager fallback/merge, managed interface pick, monitor detection via `iw`, Prepare monitor item, managed start fallback, cached AP mode, channel plans, JSON export, recon screens and graph |
 | `tests/test_spectrum.py` | 7 | Wi-Fi channel aggregation, RTL-SDR CSV parsing, session source/band switching, export and waterfall rendering |
-| `tests/test_gpio_analyzer.py` | 6 | GPIO edge/frequency/duty math, start/stop, trace window, I2C output parsing and logic-monitor screen |
+| `tests/test_gpio_analyzer.py` | 8 | GPIO v1/v2 `gpioinfo` parsing, demo/picker screens, edge/frequency/duty math, start/stop, trace window and I2C output parsing |
 | `tests/test_notify_github.py` | 5 | Push/release Discord embeds, commit de-duplication, missing-secret skip and dry-run |
 | `tests/test_release_notify.py` | 3 | Changelog section extraction, Discord embed fields, webhook validation |
 | `tests/test_payloads.py` | 9 | Built-in manifest validation, create/delete, duplicate names, read-only built-ins, ZIP path traversal, valid import, ported-payload manifests, workflow grouping, remote-shell dry-run/confirmation |
@@ -255,7 +255,7 @@ Static check:
 | `tests/test_badusb.py` | 7 | DuckyScript key mapping, categorized scripts, dry-run parsing, upload validation, local webhook validation/storage, Payloads-module integration |
 | `tests/test_terminal.py` | 4 | PTY key encoding, ANSI stripping, CRLF/UTF-8 buffering, scrollback keys |
 | `tests/test_update.py` | 5 | Default OTA feed, version ordering, checksum verification, manifest validation, artifact-name safety |
-| `tests/test_ui.py` | 24 | Every module constructs and renders at 320×170, category carousel fit/animation, category switching and direct selection, help, updates, capability/recovery screens, live-scan screen, Wi-Fi-first boot |
+| `tests/test_ui.py` | 25 | Every module constructs and renders at 320×170, category carousel fit/animation, category switching and direct selection, help, updates, capability/recovery screens, live-scan screen, Wi-Fi-first boot |
 
 The tests do not require `/dev/fb0`, `/dev/input`, root, a radio or a network
 connection. Network-facing active helpers are either dry-run or expected to be

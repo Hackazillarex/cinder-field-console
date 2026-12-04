@@ -29,7 +29,7 @@ class GPIOScreen(ListScreen):
                      enabled=cap.ok, reason=cap.detail, icon="logs"),
             MenuItem("Read a line", "gpioget", status="available" if cap.ok else "unavailable",
                      enabled=cap.ok, reason=cap.detail, icon="shield"),
-            MenuItem("Logic monitor", "slow live trace, read-only",
+            MenuItem("Pin monitor", "pick a discovered pin",
                      status="available" if cap.ok else "unavailable",
                      enabled=cap.ok, reason=cap.detail, icon="gpio"),
             MenuItem("I2C scan bus 1", "i2cdetect", status="unverified", icon="gpio"),
@@ -53,11 +53,9 @@ class GPIOScreen(ListScreen):
                        lambda job: _lines(job, gpio.line_info()), "GPIO / Lines", timeout=14)
         elif item.label == "Read a line":
             self.app.prompt("Read GPIO", "chip and line, e.g. gpiochip0 17", "", self._read)
-        elif item.label == "Logic monitor":
-            self.app.prompt(
-                "Logic monitor", "chip and line, e.g. gpiochip0 17",
-                f"{gpio_analyzer.DEFAULT_CHIP} {gpio_analyzer.DEFAULT_LINE}",
-                self._monitor)
+        elif item.label == "Pin monitor":
+            from .gpio_analyzer import PinPickerScreen
+            self.app.push(PinPickerScreen(self.app))
         elif item.label == "I2C scan bus 1":
             run_output(self.app, "I2C scan",
                        lambda job: _lines(job, gpio.i2c_scan(1)), "GPIO / I2C", timeout=14)
@@ -105,21 +103,6 @@ class GPIOScreen(ListScreen):
             "gpioget only reads the current level.",
             "It does not change pin direction or state.",
         ], "GPIO / Read"))
-
-    def _monitor(self, text: str) -> None:
-        parts = text.split()
-        if len(parts) != 2:
-            self.app.toast("Use: gpiochip0 17")
-            return
-        chip, raw_line = parts
-        try:
-            line = int(raw_line)
-        except ValueError:
-            self.app.toast("Line must be a number")
-            return
-        from .gpio_analyzer import LogicMonitorScreen
-        self.app.push(LogicMonitorScreen(self.app, chip, line))
-
 
 def _i2c_devices(job) -> int:
     rows, error = gpio_analyzer.i2c_scan(1)

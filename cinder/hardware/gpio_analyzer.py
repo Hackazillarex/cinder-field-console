@@ -16,6 +16,88 @@ from dataclasses import dataclass
 
 from .capability import run, tool
 
+_LINE_RE = re.compile(r"^\s*line\s+(\d+):\s*(.*)$")
+_CHIP_RE = re.compile(r"^(gpiochip\d+)\b")
+
+
+@dataclass(frozen=True)
+class PinInfo:
+    """One line reported by ``gpioinfo``."""
+
+    chip: str
+    line: int
+    name: str = ""
+    consumer: str = ""
+    direction: str = ""
+    used: bool = False
+
+    @property
+    def readable(self) -> bool:
+        return self.direction in ("input", "both") and not self.used
+
+    @property
+    def display(self) -> str:
+        name = self.name if self.name and self.name != "unnamed" else f"GPIO {self.line}"
+        if self.consumer and self.consumer not in ("unused", "-"):
+            return f"{name} ({self.consumer})"
+        return name
+
+    @property
+    def detail(self) -> str:
+        return f"{self.chip} line {self.line}"
+
+
+def parse_gpioinfo(text: str) -> list[PinInfo]:
+    """Parse libgpiod v1 and v2 ``gpioinfo`` output."""
+    pins: list[PinInfo] = []
+    chip = ""
+    for raw in text.splitlines():
+        header = _CHIP_RE.match(raw.strip())
+        if header is not None:
+            chip = header.group(1)
+            continue
+        match = _LINE_RE.match(raw)
+        if match is None:
+            continue
+        line = int(match.group(1))
+        rest = match.group(2)
+        quoted = re.findall(r'"([^"]*)"', rest)
+        direction = next((word for word in ("input", "output", "both")
+                          if re.search(rf"\b{word}\b", rest)), "")
+        used = "[used]" in rest
+        if quoted:
+            name = quoted[0]
+            consumer = quoted[1] if len(quoted) > 1 else ""
+            # libgpiod v1 prints `line 17: unnamed "gpio-ir-tx" output ...`,
+            # so the only quoted string is the consumer, not the name.
+            if len(quoted) == 1 and re.search(r"\bunnamed\b", rest):
+                name, consumer = "unnamed", quoted[0]
+        else:
+            tokens = rest.split()
+            name = tokens[0] if tokens else ""
+            consumer = tokens[1] if len(tokens) > 1 else ""
+        pins.append(PinInfo(chip=chip or "gpiochip0", line=line, name=name,
+                            consumer=consumer, direction=direction, used=used))
+    return pins
+
+
+def list_pins() -> tuple[list[PinInfo], str]:
+    """Return unused input pins, readable first, plus an error string."""
+    if tool("gpioinfo") is None:
+        return [], "gpioinfo is not installed"
+    rc, out, err = run(["gpioinfo"], timeout=8)
+    if rc != 0:
+        return [], (err or out).strip() or f"gpioinfo exit {rc}"
+    pins = parse_gpioinfo(out)
+    if not pins:
+        return [], "gpioinfo reported no GPIO lines"
+    readable = [pin for pin in pins if pin.readable]
+    if not readable:
+        return [], ("No unused input pins were found. The lines may be used by "
+                    "the display, keyboard, IR or another driver.")
+    readable.sort(key=lambda pin: (pin.chip, pin.line))
+    return readable, ""
+
 DEFAULT_CHIP = "gpiochip0"
 DEFAULT_LINE = 17
 DEFAULT_INTERVAL = 0.03
@@ -80,7 +162,8 @@ class PinMonitor:
         self._sim_phase = 0
 
     def _read_gpio(self) -> int:
-        rc, out, err = run(["gpioget", self.chip, str(self.line)], timeout=2)
+        rc, out, err = run(["gpioget", "--numeric", self.chip, str(self.line)],
+                           timeout=2)
         if rc != 0:
             raise RuntimeError((err or out).strip() or f"gpioget exit {rc}")
         text = out.strip().splitlines()
@@ -92,6 +175,15 @@ class PinMonitor:
         self._sim_phase += 1
         return 1 if (self._sim_phase // 7) % 2 else 0
 
+    def probe(self) -> tuple[bool, int | str]:
+        """Read the line once so an unusable pin fails immediately."""
+        if self.sim:
+            return True, self._sim_value()
+        try:
+            return True, int(self.reader())
+        except (OSError, RuntimeError, ValueError) as exc:
+            return False, str(exc)
+
     def start(self) -> tuple[bool, str]:
         ok, why = available(self.sim)
         if not ok:
@@ -100,6 +192,12 @@ class PinMonitor:
         if self._thread is not None and self._thread.is_alive():
             return True, "already running"
         self.reset()
+        if not self.sim:
+            ok, value = self.probe()
+            if not ok:
+                self.error = str(value)
+                return False, self.error
+            self.record(time.monotonic(), int(value))
         self._stop.clear()
         self._started = time.monotonic()
         target = self._loop

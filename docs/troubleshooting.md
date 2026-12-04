@@ -247,14 +247,20 @@ irsend LIST "" ""
 
 ## GPIO read fails
 
+Open **Tools → Logic** and pick a pin from the discovered list. If the list is
+empty, every input line is already claimed or missing; use **Demo trace** to
+check the screen itself. For a manual check:
+
 ```sh
 gpiodetect
 gpioinfo
 gpioget --numeric gpiochip0 17
 ```
 
-Use the exact chip name from `gpiodetect`. Writes are intentionally absent; do
-not work around this with `gpioset` on a live board.
+The monitor filters out lines that `gpioget` cannot open. If a chosen pin fails,
+the screen shows the real error (`EBUSY`, `Permission denied`, output-only, or
+a missing line). Writes are intentionally absent; do not work around this with
+`gpioset` on a live board.
 
 ## A payload will not run
 
