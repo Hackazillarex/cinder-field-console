@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,10 +82,28 @@ def installed_apps() -> list[AppEntry]:
                     else "system"),
                 desktop=path.name,
             ))
-    if any(app.source == "APPLaunch" for app in out):
-        out = [app for app in out if app.source != "system"]
     out.sort(key=lambda app: (app.category.lower(), app.name.lower()))
     return out
+
+
+def find_app(query: str) -> AppEntry | None:
+    """Find an installed app by name, regardless of its desktop source."""
+    needle = str(query or "").strip().lower()
+    if not needle:
+        return None
+    for entry in installed_apps():
+        if needle in entry.name.lower():
+            return entry
+    return None
+
+
+def launch_argv(entry: AppEntry) -> list[str]:
+    """Split a desktop Exec line and drop field codes such as %U."""
+    try:
+        parts = shlex.split(entry.exec)
+    except ValueError:
+        return []
+    return [part for part in parts if not part.startswith("%")]
 
 
 def categories() -> list[str]:

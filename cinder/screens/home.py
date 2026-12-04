@@ -273,6 +273,14 @@ class HomeScreen(Screen):
 
     def open(self, index: int) -> None:
         key = MODULES[index][0]
+        if key == "planes":
+            from ..hardware import apps
+            entry = apps.find_app("planes")
+            if entry is not None:
+                argv = apps.launch_argv(entry)
+                if argv and self.app.launch_fullscreen(argv, entry.name):
+                    return
+                self.app.toast("Planes did not start")
         screen = _make_screen(self.app, key)
         if screen is not None:
             self.app.push(screen)
@@ -561,8 +569,7 @@ def _make_screen(app, key: str):
         from ..hardware import apps as app_store
         from .apps import AppDetailScreen
         from .base import TextScreen
-        entry = next((row for row in app_store.installed_apps()
-                      if "planes" in row.name.lower()), None)
+        entry = app_store.find_app("planes")
         if entry is None:
             return TextScreen(app, "Planes Overhead", [
                 "# not installed",

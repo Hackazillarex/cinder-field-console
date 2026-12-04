@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.25.1 — 2026-12-03
+
+### Fixed
+
+- **Planes Overhead now opens.** Cinder’s app discovery dropped every
+  system-installed `.desktop` entry whenever any APPLaunch app existed, which
+  hid Planes if it was installed under `/usr/share/applications`.
+- **Launch on device** is now enabled for system desktop entries too, not just
+  APPLaunch entries. `Exec` field codes such as `%U` are stripped.
+- The **Planes** home tile now launches Planes Overhead directly instead of
+  opening a details screen first. If launch fails it falls back to details with
+  a toast.
+- When a native full-screen app exits, Cinder shows a **“<name> exited”**
+  toast, making an immediate crash visible instead of looking like nothing
+  happened.
+- Added regression tests for system app discovery, direct Planes launch and the
+  system-app launch action.
+
 ## 0.25.0 — 2026-12-03
 
 ### Added

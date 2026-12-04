@@ -59,6 +59,7 @@ class App:
         self.recon_scanner = None
         self.recon_bands = {"2.4", "5"}
         self.suspended_app = None
+        self.suspended_name = ""
         self.wardrive_session = None
         self.lora_session = None
         self.tracker_monitor = None
@@ -510,8 +511,12 @@ class App:
                         time.sleep(0.05)
                         continue
                     proc, self.suspended_app = self.suspended_app, None
-                    self.log.event("app", "exit", code=proc.returncode)
+                    name, self.suspended_name = self.suspended_name, ""
+                    self.log.event("app", "exit", code=proc.returncode,
+                                   name=name)
                     self.update_rf_state(force=True)
+                    if name:
+                        self.toast(f"{name} exited")
                     self.dirty = True
                 now = time.monotonic()
                 if now - self._last_fb_check >= 1.0:
@@ -638,6 +643,7 @@ class App:
             self.toast(f"launch failed: {exc}")
             return False
         self.suspended_app = proc
+        self.suspended_name = name or argv[0]
         self.log.event("app", "launch", name=name, pid=proc.pid,
                        argv=" ".join(argv))
         self.dirty = True

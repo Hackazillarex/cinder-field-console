@@ -65,3 +65,61 @@ def test_apps_and_store_screens_construct(tmp_path):
             app.pop()
     finally:
         app.shutdown()
+
+
+def test_system_apps_are_not_hidden_and_planes_launch_argv(tmp_path, monkeypatch):
+    launch = tmp_path / "applaunch"
+    system = tmp_path / "system"
+    launch.mkdir()
+    system.mkdir()
+    (launch / "raspy.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=RaspyJack\n"
+        "Exec=/usr/bin/raspyjack\n", encoding="utf-8")
+    (system / "planes.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Planes Overhead\n"
+        "Exec=/usr/bin/planes-overhead %U\n", encoding="utf-8")
+    monkeypatch.setattr(apps, "_roots", lambda: [launch, system])
+    names = {row.name for row in apps.installed_apps()}
+    assert {"RaspyJack", "Planes Overhead"} <= names
+    entry = apps.find_app("planes")
+    assert entry is not None and entry.source == "system"
+    assert apps.launch_argv(entry) == ["/usr/bin/planes-overhead"]
+
+
+def test_system_app_detail_can_launch(tmp_path):
+    from cinder.app import App
+    from cinder.screens.apps import AppDetailScreen
+    from cinder.screens.home import HomeScreen
+
+    entry = apps.AppEntry("Planes Overhead", "/usr/bin/planes-overhead %U",
+                          ["Lifestyle"], "", "system", "planes.desktop")
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        app.replace_root(HomeScreen(app))
+        screen = AppDetailScreen(app, entry)
+        app.push(screen)
+        launch = screen.all_items[0]
+        assert launch.enabled
+        screen.on_activate(launch)
+        assert "simulator" in app.toast_text.lower()
+    finally:
+        app.shutdown()
+
+
+def test_home_planes_tile_launches_directly(tmp_path, monkeypatch):
+    from cinder.app import App
+    from cinder.screens.home import HomeScreen
+
+    entry = apps.AppEntry("Planes Overhead", "/usr/bin/planes-overhead",
+                          ["Lifestyle"], "", "APPLaunch", "planes.desktop")
+    app = App(sim=True, data_dir=tmp_path / "data")
+    try:
+        app.replace_root(HomeScreen(app))
+        home = app.screen
+        monkeypatch.setattr(apps, "find_app", lambda query: entry)
+        home.select_key("planes")
+        home.open(home.index)
+        assert "simulator" in app.toast_text.lower()
+        assert app.screen is home
+    finally:
+        app.shutdown()

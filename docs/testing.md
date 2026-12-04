@@ -207,7 +207,7 @@ Environment for the recorded host run:
 | NumPy | not installed on the host; the image provides it |
 | Command | `/tmp/cinder-venv/bin/python -m pytest -q` |
 
-Result: **238 passed, 0 failed**.
+Result: **241 passed, 0 failed**.
 
 Static check:
 
@@ -216,14 +216,14 @@ Static check:
 # All checks passed!
 ```
 
-### What the 238 tests cover
+### What the 241 tests cover
 
 | File | Tests | Covers |
 |---|---:|---|
 | `tests/test_keys.py` | 4 | Linux keycodes, Shift/Sym characters, modifier handling |
 | `tests/test_scope.py` | 6 | In-scope/out-of-scope IPs, invalid targets, explicit hosts, disabled-scope allow-with-confirmation, persisted Settings toggle |
 | `tests/test_zerodesk.py` | 3 | Address format, not-installed status text, unsupported service action |
-| `tests/test_apps.py` | 3 | Desktop-file parsing/hidden filtering, Apps and Store screen construction, full-screen launch action |
+| `tests/test_apps.py` | 6 | Desktop-file parsing/hidden filtering, Apps and Store screen construction, system/APPLaunch discovery, direct Planes launch and full-screen launch action |
 | `tests/test_wardrive.py` | 5 | WiGLE auth/frequency/CSV rows, credential mode, phone GPS, wardrive screens |
 | `tests/test_aprs.py` | 6 | AX.25 address/frame round trip, APRS position encode/decode, extension bits, invalid callsigns |
 | `tests/test_lora.py` | 9 | 868-923 MHz region fit, settings mode 0600 round trip, callsign/SSID, session text/APRS/TX counters, decode, screens, SX1262 read framing and frequency/bandwidth codes |
