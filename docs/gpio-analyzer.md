@@ -3,50 +3,51 @@
 **Tools → Logic** draws a live, read-only trace of a GPIO pin. It is useful
 for buttons, relays, sensors and checking whether a bus is idle.
 
-You do **not** need to know a chip name or line number. Cinder discovers the
-pins and shows a list.
+You do **not** need to know a chip name or line number. Logic opens in
+**Auto** mode and picks a pin for you.
+
+## Run it
+
+Open **Tools → Logic**. It starts in **Auto** mode:
+
+1. Cinder watches the readable input pins for a moment.
+2. It traces the pin with the most activity.
+3. If nothing is connected or no pin changes, it shows a clearly labelled
+   **DEMO** trace instead of a blank screen.
+
+There is no chip/line prompt and no required selection.
+
+You can override Auto when you want to:
+
+| Key | Action |
+|---|---|
+| `S` | Start / stop the live trace |
+| `R` | Reset the trace |
+| `P` | Pick a specific pin |
+| `A` | Run Auto again after connecting a signal |
+| `D` | Switch to the demo trace |
+| `?` | Help |
+| `Esc` | Back |
+
+**Tools → GPIO → Pin monitor** opens the same pin picker if you want to choose
+a line manually. Most people never need it.
 
 ![Pin picker](screenshots/32-pin-picker.png)
 
 ![GPIO logic monitor](screenshots/31-gpio-logic.png)
 
-## Run it
-
-1. Open **Tools → Logic**.
-2. Pick **Demo trace** to see how the screen works, or pick a discovered pin.
-3. The monitor starts. Press `S` to stop or start again, `R` to reset the
-   trace.
-
-The list contains unused input pins. Pins already claimed by the display,
-keyboard, IR receiver or another driver are filtered out because `gpioget`
-cannot open them. If the list is empty, use **Demo trace** or free a line and
-press `R` to refresh.
-
-You can also open **Tools → GPIO → Pin monitor**; it is the same picker.
-
-## Keys
-
-| Key | Action |
-|---|---|
-| `S` | Start / stop |
-| `R` | Reset the trace |
-| `P` | Pick another pin |
-| `D` | Switch to the demo trace |
-| `?` | Help |
-| `Esc` | Back |
-
 ## When a pin fails
 
-Cinder now reads the pin once before starting. If that fails, the screen shows
-the actual error and common causes:
+Cinder reads a pin once before starting. If that fails, the screen shows the
+actual error and common causes:
 
 - the line is already used by a kernel driver
 - the line is output-only
 - permission was denied
 - the chip or line disappeared
 
-Press `P` to choose another pin, or `D` for the demo. No trace is shown for a
-pin that could not be opened.
+Press `P` to choose another pin, `A` to re-run Auto, or `D` for the demo. No
+trace is shown for a pin that could not be opened.
 
 ## What it is not
 

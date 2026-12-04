@@ -120,3 +120,37 @@ def test_pin_picker_constructs_with_demo(tmp_path):
         app.pop()
     finally:
         app.shutdown()
+
+
+def test_auto_pin_picks_the_most_active(monkeypatch):
+    pins = [
+        gpio_analyzer.PinInfo("gpiochip0", 4, "GPIO4", "", "input"),
+        gpio_analyzer.PinInfo("gpiochip0", 27, "GPIO27", "", "input"),
+    ]
+    monkeypatch.setattr(gpio_analyzer, "list_pins", lambda: (pins, ""))
+    samples = iter([[0, 0], [0, 1], [0, 0], [0, 1]])
+    monkeypatch.setattr(
+        gpio_analyzer, "read_lines",
+        lambda _chip, _lines: dict(zip([4, 27], next(samples))))
+    pin, error = gpio_analyzer.auto_pin(samples=4, interval=0)
+    assert error == ""
+    assert pin == pins[1]
+
+
+def test_auto_pin_falls_back_when_everything_is_quiet(monkeypatch):
+    pins = [gpio_analyzer.PinInfo("gpiochip0", 4, "GPIO4", "", "input")]
+    monkeypatch.setattr(gpio_analyzer, "list_pins", lambda: (pins, ""))
+    monkeypatch.setattr(
+        gpio_analyzer, "read_lines",
+        lambda _chip, _lines: {4: 0})
+    pin, error = gpio_analyzer.auto_pin(samples=3, interval=0)
+    assert pin is None
+    assert "no activity" in error
+
+
+def test_auto_pin_reports_no_readable_pins(monkeypatch):
+    monkeypatch.setattr(gpio_analyzer, "list_pins",
+                        lambda: ([], "no unused input pins"))
+    pin, error = gpio_analyzer.auto_pin(samples=2, interval=0)
+    assert pin is None
+    assert error == "no unused input pins"

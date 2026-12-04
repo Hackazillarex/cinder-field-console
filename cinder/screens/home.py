@@ -602,8 +602,8 @@ def _make_screen(app, key: str):
         from .gpio import GPIOScreen
         return GPIOScreen(app)
     if key == "logic":
-        from .gpio_analyzer import PinPickerScreen
-        return PinPickerScreen(app)
+        from .gpio_analyzer import LogicMonitorScreen
+        return LogicMonitorScreen(app)
     if key == "media":
         from .media import MediaScreen
         return MediaScreen(app)

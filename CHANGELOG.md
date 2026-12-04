@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.27.2 — 2026-12-04
+
+### Fixed
+
+- **Logic no longer needs a pin selection.** **Tools → Logic** opens in
+  **Auto** mode, samples the readable input pins and traces the most active
+  one.
+- If no pin changes, or no readable pin exists, it shows a clearly labelled
+  **DEMO** trace instead of a flat, confusing screen.
+- **P** still opens the picker for a specific pin, **A** re-runs Auto after you
+  connect a signal, and **D** switches to the demo.
+- Auto detection is read-only and samples for well under a second.
+
+### Tests
+
+- Added most-active, quiet-pin and no-readable-pin auto-detection tests.
+
 ## 0.27.1 — 2026-12-04
 
 ### Fixed

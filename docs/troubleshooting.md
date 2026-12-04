@@ -247,9 +247,10 @@ irsend LIST "" ""
 
 ## GPIO read fails
 
-Open **Tools → Logic** and pick a pin from the discovered list. If the list is
-empty, every input line is already claimed or missing; use **Demo trace** to
-check the screen itself. For a manual check:
+Open **Tools → Logic**. It starts in **Auto** mode and picks the most active
+readable pin. If no pin changes, it shows a labelled **Demo** trace; press `A`
+to re-scan after connecting a signal or `P` to pick a pin manually. If the list
+is empty, every input line is claimed or missing. For a manual check:
 
 ```sh
 gpiodetect

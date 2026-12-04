@@ -75,32 +75,84 @@ class LogicMonitorScreen(Screen):
     def __init__(self, app, pin: gpio_analyzer.PinInfo | None = None,
                  demo: bool = False):
         super().__init__(app)
-        self.demo = demo or pin is None
-        self.pin = pin or gpio_analyzer.PinInfo(
-            chip="demo", line=0, name="Demo", direction="input")
-        self.monitor = gpio_analyzer.PinMonitor(
-            chip=self.pin.chip, line=self.pin.line, sim=self.demo or app.sim)
+        self.auto = pin is None and not demo
+        self.demo = demo
+        self.pin = pin
+        self.monitor: gpio_analyzer.PinMonitor | None = None
         self.start_error = ""
-        if self.demo:
-            self.subtitle = "DEMO · synthetic trace · no hardware"
+        self.auto_error = ""
+        self._auto_job = None
+        if demo:
+            self._make_demo("no hardware needed")
+        elif pin is not None:
+            self._make_live(pin)
         else:
-            self.subtitle = f"{self.pin.display} · {self.pin.chip} line {self.pin.line}"
+            self.subtitle = "AUTO · detecting the most active pin…"
+            self.right_hint = "AUTO"
+
+    def _make_live(self, pin: gpio_analyzer.PinInfo, auto: bool = False) -> None:
+        self.demo = False
+        self.auto = False
+        self.pin = pin
+        self.monitor = gpio_analyzer.PinMonitor(
+            chip=pin.chip, line=pin.line, sim=self.app.sim)
+        prefix = "AUTO · " if auto else ""
+        self.subtitle = f"{prefix}{pin.display} · {pin.chip} line {pin.line}"
+        self.right_hint = "AUTO LIVE" if auto else "READ ONLY"
+
+    def _make_demo(self, reason: str) -> None:
+        self.demo = True
+        self.auto = False
+        self.pin = gpio_analyzer.PinInfo(
+            chip="demo", line=0, name="Demo", direction="input")
+        self.monitor = gpio_analyzer.PinMonitor(sim=True)
+        self.subtitle = f"DEMO · {reason}"
+        self.right_hint = "DEMO"
+
+    def _start_auto(self) -> None:
+        self.auto = True
+        self.demo = False
+        self.pin = None
+        self.monitor = None
+        self.start_error = ""
+        self.auto_error = ""
+        self.subtitle = "AUTO · detecting the most active pin…"
+        self.right_hint = "AUTO"
+        self._auto_job = self.app.start_job(
+            "Auto pin", lambda job: gpio_analyzer.auto_pin())
+        self.app.invalidate()
+
+    def _activate(self) -> None:
+        if self.monitor is None:
+            return
+        ok, why = self.monitor.start()
+        self.start_error = "" if ok else why
 
     def hints(self):
-        hints = [("s", "Start/Stop"), ("r", "Reset")]
-        if not self.demo:
-            hints += [("p", "Pin"), ("d", "Demo")]
-        hints.append(("esc", "Back"))
-        return hints
+        if self.monitor is None:
+            return [("a", "Re-scan"), ("p", "Pick"), ("esc", "Back")]
+        if self.demo:
+            return [("s", "Start/Stop"), ("a", "Auto"), ("p", "Pick"),
+                    ("esc", "Back")]
+        return [("s", "Start/Stop"), ("p", "Pick"), ("a", "Auto"),
+                ("esc", "Back")]
 
     def on_enter(self) -> None:
-        ok, why = self.monitor.start()
-        if not ok:
-            self.start_error = why
+        if self.auto:
+            self._start_auto()
+            return
+        self._activate()
         self.right_hint = "DEMO" if self.demo else "READ ONLY"
 
     def on_exit(self) -> None:
-        self.monitor.stop()
+        if self._auto_job is not None:
+            try:
+                self._auto_job.cancel()
+            except Exception:
+                pass
+            self._auto_job = None
+        if self.monitor is not None:
+            self.monitor.stop()
 
     def _pick(self) -> None:
         if len(self.app.stack) <= 1:
@@ -113,14 +165,22 @@ class LogicMonitorScreen(Screen):
         if event.key == "esc":
             self.app.back()
             return True
-        if event.key == "p" and not self.demo:
+        if event.key == "p":
             self._pick()
             return True
         if event.key == "d" and not self.demo:
             self.app.pop()
             self.app.push(LogicMonitorScreen(self.app, demo=True))
             return True
+        if event.key == "a":
+            if self.monitor is not None:
+                self.monitor.stop()
+            self._start_auto()
+            return True
         if event.key == "s":
+            if self.auto or self.monitor is None:
+                self.app.toast("auto-detect is still running")
+                return True
             if self.monitor.running():
                 self.monitor.stop()
                 self.app.toast("monitor stopped")
@@ -130,6 +190,9 @@ class LogicMonitorScreen(Screen):
                 self.app.toast(why[:70] if not ok else "monitor started")
             return True
         if event.key == "r":
+            if self.monitor is None:
+                self.app.toast("nothing to reset yet")
+                return True
             self.monitor.reset()
             self.start_error = ""
             self.app.toast("trace reset")
@@ -141,7 +204,23 @@ class LogicMonitorScreen(Screen):
         return False
 
     def on_tick(self, now: float) -> bool:
-        if not self.monitor.samples:
+        if self._auto_job is not None:
+            if not self._auto_job.done:
+                return True
+            job, self._auto_job = self._auto_job, None
+            if job.error:
+                self._make_demo(job.error[:40])
+            else:
+                result = job.result if isinstance(job.result, tuple) else (None, "")
+                pin, error = result
+                if pin is None:
+                    self._make_demo(error or "no activity detected")
+                else:
+                    self._make_live(pin, auto=True)
+            self._activate()
+            self.app.invalidate()
+            return True
+        if self.monitor is None or not self.monitor.samples:
             return False
         if int(now * 12) == int(getattr(self, "_last_tick", 0) * 12):
             return False
@@ -152,6 +231,10 @@ class LogicMonitorScreen(Screen):
     def draw(self, c: Canvas) -> None:
         draw_top_bar(c, self.app, self)
         self.draw_header(c)
+        if self.monitor is None:
+            self._draw_auto(c)
+            draw_bottom_bar(c, self)
+            return
         if self.start_error:
             self._draw_error(c)
             draw_bottom_bar(c, self)
@@ -208,6 +291,19 @@ class LogicMonitorScreen(Screen):
             c.text((x1, y0 + 2), "DEMO", theme.SMALL_FONT, theme.AMBER,
                    bold=True, anchor="ra")
         draw_bottom_bar(c, self)
+
+    def _draw_auto(self, c: Canvas) -> None:
+        x0, y0, x1, y1 = self.body_rect()
+        c.rect((x0, y0, x1, y1), fill=theme.PANEL, outline=theme.ACCENT_DIM)
+        mid = (x0 + x1) // 2
+        c.text((mid, y0 + 26), "Auto-detecting the most active pin",
+               theme.BODY_FONT, theme.ACCENT, bold=True, anchor="mm")
+        c.text((mid, y0 + 44), "no selection needed", theme.SMALL_FONT,
+               theme.TEXT_DIM, anchor="mm")
+        c.text((mid, y0 + 64), "watching readable input pins for activity…",
+               theme.SMALL_FONT, theme.TEXT_FAINT, anchor="mm")
+        c.text((mid, y0 + 82), "A re-scan   P pick   Esc back",
+               theme.SMALL_FONT, theme.TEXT_FAINT, anchor="mm")
 
     def _draw_error(self, c: Canvas) -> None:
         x0, y0, x1, y1 = self.body_rect()
