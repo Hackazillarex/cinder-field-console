@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..config import save_settings
-from ..hardware import power, system
+from ..hardware import loot, power, system
 from ..ui.widgets import MenuItem
 from ..version import __version__
 from .base import ListScreen, TextScreen
@@ -23,6 +23,7 @@ class SystemScreen(ListScreen):
             MenuItem("Preview boot screen", "ARASAKA rain", status="available",
                      icon="media"),
             MenuItem("Status", "host + power", status="available", icon="shield"),
+            MenuItem("Loot", self._loot_detail(), status="available", icon="logs"),
             MenuItem("Capabilities", "module matrix", status="available", icon="settings"),
             MenuItem("Power / thermal", "battery + temp", status="available", icon="power"),
             MenuItem("Storage", self.app.storage_text(), status="available", icon="logs"),
@@ -60,6 +61,9 @@ class SystemScreen(ListScreen):
         elif item.label == "Storage":
             run_output(self.app, "Storage",
                        lambda job: _lines(job, _storage_lines(self.app)), "System / Storage", timeout=6)
+        elif item.label == "Loot":
+            from .loot import LootScreen
+            self.app.push(LootScreen(self.app))
         elif item.label == "Network addresses":
             run_output(self.app, "Addresses",
                        lambda job: _lines(job, _address_lines()), "System / Network", timeout=6)
@@ -74,6 +78,10 @@ class SystemScreen(ListScreen):
             self.app.system_action("reboot")
         elif item.label == "Power off":
             self.app.system_action("poweroff")
+
+    def _loot_detail(self) -> str:
+        info = loot.summary(self.app.paths)
+        return f"{info['files']} files · {loot.size_text(info['bytes'])}"
 
 
 class UpdatesScreen(ListScreen):

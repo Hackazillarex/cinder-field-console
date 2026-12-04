@@ -28,7 +28,7 @@ At boot, an animated ARASAKA-themed rain splash plays before the dashboard.
   (passive AP/client/probe mapping with a monitor adapter, or an AP-only managed
   scan on the built-in Wi-Fi chip), Bluetooth (active
   BLE/Classic recon, defensive adapter posture, paired inventory and
-  new-device baseline), LoRa, RF Ops, **Spectrum** and Planes. Network, Tools and System hold
+  new-device baseline), LoRa, RF Ops, **Wi-Fi Spectrum** and Planes. Network, Tools and System hold
   the remaining utilities, terminal, payloads, hardware I/O, logs, settings and
   recovery tools.
 - **Pager-style themes** in Settings → Theme: a theme folder contains
@@ -62,6 +62,9 @@ At boot, an animated ARASAKA-themed rain splash plays before the dashboard.
   **SHARD** (both need a monitor adapter), with loot kept in the payload's
   private data directory. SHARD is a separate GPLv3 payload; CINDER itself
   remains MIT. See [docs/ported-payloads.md](docs/ported-payloads.md).
+- **System → Loot** browses the local loot tree, previews text/hex, deletes
+  files with confirmation and shows the on-device path. The web UI can export
+  the whole tree as a ZIP. See [docs/loot.md](docs/loot.md).
 - Over-the-air updates from a self-hosted release feed (see below).
 - Passive by default. Anything that transmits or changes hardware is labelled
   `ACTIVE` and requires explicit confirmation. Scope enforcement is on by
@@ -133,24 +136,23 @@ defaults to `8081`. The Cinder page header says **CINDER // VIRTUAL
 CARDPUTER**. If you see **DARKCARD** or **RaspyJack**, you opened the old 8080
 service; use the exact URL from **Settings → Web UI address**.
 
-## Spectrum and logic monitor
+## Wi-Fi Spectrum
 
-**Field → Spectrum** is a live waterfall. The Wi-Fi source uses the built-in
-radio and needs no extra hardware; it shows channel occupancy, the strongest
-AP and the quietest channel. If `rtl_power` and an RTL-SDR dongle are
-installed, **M** switches to a real frequency sweep for FM, airband,
-433/868/915 MHz or 2.4 GHz. See [docs/spectrum.md](docs/spectrum.md).
+**Field → Wi-Fi Spectrum** is a Wi-Fi channel analyzer. It loads a cached scan
+and a passive `iw survey dump` snapshot as soon as it opens, so you see
+2.4 GHz/5 GHz activity immediately without transmitting.
 
-**Tools → Logic** draws a read-only trace of a discovered GPIO pin for buttons,
-relays, sensors and bus-idle checks. Pick a pin from the list — there is no
-chip/line prompt — or use the synthetic **Demo trace**. It is deliberately a
-slow userspace monitor, not a UART decoder, and it never writes a pin. The GPIO
-screen also has a named I2C inventory. See
-[docs/gpio-analyzer.md](docs/gpio-analyzer.md).
+It blends AP signal strength with real **channel airtime busy %**, noise floor,
+AP/client counts, BSS Load, channel width and security. It recommends the best
+1/6/11 channel, flags interference and congested channels, and **L** opens a
+scrollable channel/AP detail table. **S** starts a live scan (confirmed),
+**B** switches band, **F** freezes and **E** exports CSV+JSON.
 
-| | |
-|---|---|
-| ![Spectrum](docs/screenshots/30-spectrum.png) | ![GPIO logic monitor](docs/screenshots/31-gpio-logic.png) |
+If `rtl_power` and an RTL-SDR dongle are installed, **M** switches to a real
+frequency sweep for FM, airband, 433/868/915 MHz or 2.4 GHz. See
+[docs/spectrum.md](docs/spectrum.md).
+
+![Wi-Fi Spectrum](docs/screenshots/30-spectrum.png)
 
 ## Build an SD image
 
@@ -210,8 +212,8 @@ payloads and logs survive an update.
 - [docs/webui.md](docs/webui.md) — virtual Cardputer screen mirror, browser keypad and password login.
 - [docs/ktox.md](docs/ktox.md) — KTOX installer, native app, WebUI services, token URL and loot.
 - [docs/wifiops.md](docs/wifiops.md) — PineAP pool, cracking, WPS, EAP, chain, PCAP, dashboard and Kismet.
-- [docs/spectrum.md](docs/spectrum.md) — Wi-Fi channel waterfall and optional RTL-SDR sweeps.
-- [docs/gpio-analyzer.md](docs/gpio-analyzer.md) — read-only GPIO logic monitor and named I2C scan.
+- [docs/spectrum.md](docs/spectrum.md) — Wi-Fi airtime/channel analyzer and optional RTL-SDR sweeps.
+- [docs/loot.md](docs/loot.md) — on-device loot browser, previews, deletion and ZIP export.
 - [docs/payload-api.md](docs/payload-api.md) — payload manifest and SDK.
 - [docs/install.md](docs/install.md) — host install, controls and first run.
 - [docs/flashing.md](docs/flashing.md) — image writing and first boot.

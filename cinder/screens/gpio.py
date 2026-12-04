@@ -29,9 +29,7 @@ class GPIOScreen(ListScreen):
                      enabled=cap.ok, reason=cap.detail, icon="logs"),
             MenuItem("Read a line", "gpioget", status="available" if cap.ok else "unavailable",
                      enabled=cap.ok, reason=cap.detail, icon="shield"),
-            MenuItem("Pin monitor", "pick a discovered pin",
-                     status="available" if cap.ok else "unavailable",
-                     enabled=cap.ok, reason=cap.detail, icon="gpio"),
+
             MenuItem("I2C scan bus 1", "i2cdetect", status="unverified", icon="gpio"),
             MenuItem("I2C devices", "named addresses", status="unverified",
                      icon="logs"),
@@ -53,9 +51,7 @@ class GPIOScreen(ListScreen):
                        lambda job: _lines(job, gpio.line_info()), "GPIO / Lines", timeout=14)
         elif item.label == "Read a line":
             self.app.prompt("Read GPIO", "chip and line, e.g. gpiochip0 17", "", self._read)
-        elif item.label == "Pin monitor":
-            from .gpio_analyzer import PinPickerScreen
-            self.app.push(PinPickerScreen(self.app))
+
         elif item.label == "I2C scan bus 1":
             run_output(self.app, "I2C scan",
                        lambda job: _lines(job, gpio.i2c_scan(1)), "GPIO / I2C", timeout=14)

@@ -1,5 +1,100 @@
 # Changelog
 
+## 0.29.0 — 2026-12-04
+
+### Added
+
+- **System → Loot** is now an on-device browser for `/var/lib/cinder/loot`.
+  It lists captures, handshakes, PCAPs, portal captures, Recon exports, Ducky
+  transcripts, payload artifacts and KTOX loot, newest first.
+- Text files open directly; binary files show a bounded hex dump. Nothing is
+  executed or uploaded.
+- **D** deletes a file after confirmation. Deletion is restricted to the loot
+  tree; the root and symlinks are refused.
+- **P** shows the loot path, file count, total size and policy.
+- `docs/loot.md` documents browsing, previews, deletion and the existing web UI
+  ZIP export.
+
+### Tests
+
+- Added loot scoping/summary, text/binary preview, outside-path/symlink
+  refusal, guarded delete, loot screen and System-entry tests.
+
+## 0.28.0 — 2026-12-04
+
+### Added
+
+- **Wi-Fi Spectrum now uses real airtime and noise**, not just AP counts:
+  `iw survey dump` provides per-channel busy %, active time and noise floor.
+- **BSS Load and channel width** are parsed from AP beacons: station count,
+  channel utilization (0–255) and 20/40/80/160 MHz width.
+- **Best-channel recommendation** for 2.4 GHz uses only the non-overlapping
+  1/6/11 candidates and accounts for adjacent-channel overlap. 5 GHz scores
+  every channel.
+- **Interference and congestion flags**: high airtime with no AP is labelled
+  interference; high airtime with APs is labelled congested.
+- **Channel/AP detail** with **L** or **Enter**: per-channel APs, strongest
+  dBm, noise, busy %, BSS Load, clients, width, security mix and top APs.
+- **CSV + JSON export** now includes busy/noise columns and the full channel,
+  AP, best-channel and security metadata.
+- Cached opening now includes a passive survey snapshot, so airtime/noise
+  appear immediately without transmitting.
+
+### Changed
+
+- Waterfall colour blends AP signal with real airtime, so weak APs on busy
+  channels are visible.
+- The footer shows noise, busy %, best channel and interference/congestion.
+- Survey counters refresh every few seconds during a live scan.
+
+### Notes
+
+- `iw survey dump` is driver-dependent. If it is unavailable, the screen falls
+  back to signal-only data and says so.
+- BSS Load is optional in beacons; APs that omit it show 0%.
+- This is still channel occupancy/airtime, not a raw FFT. A true spectrum needs
+  an RTL-SDR dongle.
+
+### Tests
+
+- Added survey/busy/noise merge, BSS Load, width, best-channel, interference,
+  detail rendering and CSV+JSON export tests.
+
+## 0.27.3 — 2026-12-04
+
+### Changed
+
+- **Wi-Fi Spectrum** is now clearly the Wi-Fi feature. It lives under
+  **Field**, is named **Wi-Fi Spectrum**, and loads a cached Wi-Fi scan as soon
+  as it opens so the channel waterfall appears without transmitting.
+- Press **S** to start a live scan; **B** switches 2.4/5 GHz, **F** freezes and
+  **E** exports CSV.
+- Removed the **Logic** card from the main deck. It was a GPIO pin monitor, not
+  a Wi-Fi tool, and it did not belong next to the field radios.
+- Removed the synthetic demo trace. The logic monitor code is no longer exposed
+  in the UI; GPIO keeps its read-only line/I2C inventory.
+
+### Tests
+
+- Added cached Wi-Fi preview coverage and updated the module/deck tests.
+
+## 0.27.2 — 2026-12-04
+
+### Fixed
+
+- **Logic no longer needs a pin selection.** **Tools → Logic** opens in
+  **Auto** mode, samples the readable input pins and traces the most active
+  one.
+- If no pin changes, or no readable pin exists, it shows a clearly labelled
+  **DEMO** trace instead of a flat, confusing screen.
+- **P** still opens the picker for a specific pin, **A** re-runs Auto after you
+  connect a signal, and **D** switches to the demo.
+- Auto detection is read-only and samples for well under a second.
+
+### Tests
+
+- Added most-active, quiet-pin and no-readable-pin auto-detection tests.
+
 ## 0.27.1 — 2026-12-04
 
 ### Fixed

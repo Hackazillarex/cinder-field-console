@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from cinder.hardware import spectrum
 from cinder.hardware.spectrum import SpectrumRow
@@ -79,6 +82,17 @@ def test_sim_session_history_source_and_band():
     assert session.source == "wifi"
 
 
+def test_preview_replaces_history_with_a_cached_row(monkeypatch):
+    session = spectrum.SpectrumSession(sim=True)
+    monkeypatch.setattr(spectrum.wifi, "cached_networks", lambda: [
+        entry("6", -44, "FIELD-LAB"), entry("11", -61, "cinder-demo")])
+    row = session.preview()
+    assert row is not None
+    assert row.meta["cached"] is True
+    assert row.meta["aps"] == 2
+    assert list(session.rows) == [row]
+
+
 def test_sim_sample_and_export(tmp_path: Path):
     session = spectrum.SpectrumSession(SimpleNamespace(data=tmp_path), sim=True)
     session.start()
@@ -117,3 +131,73 @@ def test_waterfall_image_preserves_palette():
     assert right[0] > left[0]
     assert right[1] > left[1]
     assert right[2] > left[2]
+
+
+def test_wifi_row_merges_survey_bss_load_and_interference():
+    from cinder.hardware import wifi
+
+    strong = entry("6", -42, "FIELD-LAB")
+    strong.utilization = 51
+    strong.clients = 2
+    strong.width_mhz = 40
+    weak = entry("6", -70, "lab-guest")
+    surveys = [
+        wifi.Survey(2412, noise=-96, active_ms=1000, busy_ms=90),
+        wifi.Survey(2422, noise=-97, active_ms=1000, busy_ms=700),
+        wifi.Survey(2437, noise=-93, active_ms=1000, busy_ms=650),
+    ]
+    row = spectrum.wifi_row([strong, weak, entry("1", -80)], "2.4", surveys)
+    idx6 = 5
+    assert row.meta["busy"][idx6] == 65.0
+    assert row.meta["noise"][idx6] == -93
+    assert row.meta["bss_load"][idx6] == pytest.approx(51 * 100 / 255)
+    assert row.meta["clients"][idx6] == 2
+    assert row.meta["widths"][idx6] == [40]
+    assert 6 in row.meta["congested"]
+    assert 3 in row.meta["interference"]
+    assert row.meta["best_channel"] in (1, 6, 11)
+    assert row.meta["ap_rows"][0]["ssid"] == "FIELD-LAB"
+
+
+def test_survey_changes_waterfall_bins():
+    from cinder.hardware import wifi
+
+    quiet = spectrum.wifi_row([entry("1", -80)], "2.4", [
+        wifi.Survey(2412, noise=-96, active_ms=1000, busy_ms=0)])
+    busy = spectrum.wifi_row([entry("1", -80)], "2.4", [
+        wifi.Survey(2412, noise=-96, active_ms=1000, busy_ms=900)])
+    assert busy.bins[0] > quiet.bins[0]
+
+
+def test_channel_detail_lines_include_airtime_and_aps():
+    from cinder.screens.spectrum import _channel_lines
+
+    row = spectrum.wifi_row(
+        [entry("6", -42, "FIELD-LAB")], "2.4",
+        [spectrum.wifi.Survey(2437, noise=-93, active_ms=1000, busy_ms=600)])
+    lines = "\n".join(_channel_lines(row))
+    assert "busy" in lines
+    assert "FIELD-LAB" in lines
+    assert "best ch" in lines
+
+
+def test_export_writes_csv_and_json_with_busy_columns(tmp_path: Path):
+    class Job:
+        def __init__(self):
+            self.lines = []
+        def log(self, line):
+            self.lines.append(line)
+        def progress(self, *_args):
+            pass
+
+    session = spectrum.SpectrumSession(SimpleNamespace(data=tmp_path), sim=True)
+    session.start()
+    session.sample()
+    path = session.export(Job())
+    assert path.exists()
+    assert "timestamp,source,band,index,dbm,normalised,busy_pct,noise_dbm" in path.read_text()
+    payload = json.loads(path.with_suffix(".json").read_text())
+    assert payload["source"] == "wifi"
+    assert payload["rows"]
+    assert "busy" in payload["rows"][0]["meta"]
+    session.stop()

@@ -18,8 +18,8 @@ class PinPickerScreen(ListScreen):
 
     title = "Logic monitor"
     breadcrumb = "Tools / Logic"
-    subtitle = "Pick a discovered pin, or watch the demo. No typing."
-    empty_text = "No unused input pins found."
+    subtitle = "Pick a discovered pin if you do not want Auto mode."
+    empty_text = "No readable input pins found."
     key_hints = [("up/down", "Move"), ("enter", "Open"),
                  ("r", "Refresh"), ("esc", "Back")]
 
@@ -27,20 +27,18 @@ class PinPickerScreen(ListScreen):
         self.refresh()
 
     def refresh(self) -> None:
-        self.set_items([_demo_item()], keep=True)
+        self.set_items([], keep=True)
         self.start("Discover GPIO pins", _discover, timeout=14)
 
     def on_loaded(self, result) -> None:
         pins, error = result if isinstance(result, tuple) else (result, "")
-        items = [_demo_item()]
+        items = []
         for pin in pins or []:
             items.append(MenuItem(
                 pin.display,
                 pin.detail,
-                status="available" if pin.readable else "degraded",
+                status="available",
                 icon="gpio",
-                enabled=pin.readable,
-                reason="in use" if not pin.readable else "",
                 meta={"pin": pin},
             ))
         if error:
@@ -49,58 +47,85 @@ class PinPickerScreen(ListScreen):
                 icon="shield", enabled=False, reason=error))
         elif not pins:
             items.append(MenuItem(
-                "No unused input pins", "try Demo; free a line and refresh",
-                status="degraded", icon="gpio", enabled=False,
+                "No readable input pins",
+                "all lines are claimed or missing", status="degraded",
+                icon="gpio", enabled=False,
                 reason="no readable input lines were found"))
         self.set_items(items, keep=True)
 
     def on_activate(self, item: MenuItem) -> None:
-        if item.meta.get("demo"):
-            self.app.push(LogicMonitorScreen(self.app, demo=True))
-            return
         pin = item.meta.get("pin")
         if pin is not None:
             self.app.push(LogicMonitorScreen(self.app, pin=pin))
-
-
-def _demo_item() -> MenuItem:
-    return MenuItem("Demo trace", "no hardware",
-                    status="available", icon="gpio", meta={"demo": True})
 
 
 class LogicMonitorScreen(Screen):
     title = "Logic monitor"
     breadcrumb = "GPIO / Logic"
 
-    def __init__(self, app, pin: gpio_analyzer.PinInfo | None = None,
-                 demo: bool = False):
+    def __init__(self, app, pin: gpio_analyzer.PinInfo | None = None):
         super().__init__(app)
-        self.demo = demo or pin is None
-        self.pin = pin or gpio_analyzer.PinInfo(
-            chip="demo", line=0, name="Demo", direction="input")
-        self.monitor = gpio_analyzer.PinMonitor(
-            chip=self.pin.chip, line=self.pin.line, sim=self.demo or app.sim)
+        self.auto = pin is None
+        self.pin = pin
+        self.monitor: gpio_analyzer.PinMonitor | None = None
         self.start_error = ""
-        if self.demo:
-            self.subtitle = "DEMO · synthetic trace · no hardware"
+        self.auto_note = ""
+        self._auto_job = None
+        if pin is not None:
+            self._make_live(pin)
         else:
-            self.subtitle = f"{self.pin.display} · {self.pin.chip} line {self.pin.line}"
+            self.subtitle = "AUTO · detecting the most active pin…"
+            self.right_hint = "AUTO"
+
+    def _make_live(self, pin: gpio_analyzer.PinInfo, auto: bool = False) -> None:
+        self.auto = False
+        self.pin = pin
+        self.monitor = gpio_analyzer.PinMonitor(
+            chip=pin.chip, line=pin.line, sim=self.app.sim)
+        prefix = "AUTO · " if auto else ""
+        note = " · no activity" if self.auto_note else ""
+        self.subtitle = f"{prefix}{pin.display}{note} · {pin.chip} line {pin.line}"
+        self.right_hint = "AUTO LIVE" if auto else "READ ONLY"
+
+    def _start_auto(self) -> None:
+        self.auto = True
+        self.pin = None
+        self.monitor = None
+        self.start_error = ""
+        self.auto_note = ""
+        self.subtitle = "AUTO · detecting the most active pin…"
+        self.right_hint = "AUTO"
+        self._auto_job = self.app.start_job(
+            "Auto pin", lambda job: gpio_analyzer.auto_pin())
+        self.app.invalidate()
+
+    def _activate(self) -> None:
+        if self.monitor is None:
+            return
+        ok, why = self.monitor.start()
+        self.start_error = "" if ok else why
 
     def hints(self):
-        hints = [("s", "Start/Stop"), ("r", "Reset")]
-        if not self.demo:
-            hints += [("p", "Pin"), ("d", "Demo")]
-        hints.append(("esc", "Back"))
-        return hints
+        if self.monitor is None:
+            return [("a", "Re-scan"), ("p", "Pick"), ("esc", "Back")]
+        return [("s", "Start/Stop"), ("p", "Pick"), ("a", "Auto"),
+                ("esc", "Back")]
 
     def on_enter(self) -> None:
-        ok, why = self.monitor.start()
-        if not ok:
-            self.start_error = why
-        self.right_hint = "DEMO" if self.demo else "READ ONLY"
+        if self.auto:
+            self._start_auto()
+            return
+        self._activate()
 
     def on_exit(self) -> None:
-        self.monitor.stop()
+        if self._auto_job is not None:
+            try:
+                self._auto_job.cancel()
+            except Exception:
+                pass
+            self._auto_job = None
+        if self.monitor is not None:
+            self.monitor.stop()
 
     def _pick(self) -> None:
         if len(self.app.stack) <= 1:
@@ -113,14 +138,18 @@ class LogicMonitorScreen(Screen):
         if event.key == "esc":
             self.app.back()
             return True
-        if event.key == "p" and not self.demo:
+        if event.key == "p":
             self._pick()
             return True
-        if event.key == "d" and not self.demo:
-            self.app.pop()
-            self.app.push(LogicMonitorScreen(self.app, demo=True))
+        if event.key == "a":
+            if self.monitor is not None:
+                self.monitor.stop()
+            self._start_auto()
             return True
         if event.key == "s":
+            if self.monitor is None:
+                self.app.toast("no pin is active")
+                return True
             if self.monitor.running():
                 self.monitor.stop()
                 self.app.toast("monitor stopped")
@@ -130,6 +159,9 @@ class LogicMonitorScreen(Screen):
                 self.app.toast(why[:70] if not ok else "monitor started")
             return True
         if event.key == "r":
+            if self.monitor is None:
+                self.app.toast("nothing to reset yet")
+                return True
             self.monitor.reset()
             self.start_error = ""
             self.app.toast("trace reset")
@@ -141,7 +173,28 @@ class LogicMonitorScreen(Screen):
         return False
 
     def on_tick(self, now: float) -> bool:
-        if not self.monitor.samples:
+        if self._auto_job is not None:
+            if not self._auto_job.done:
+                return True
+            job, self._auto_job = self._auto_job, None
+            if job.error:
+                self.auto = False
+                self.monitor = None
+                self.start_error = job.error
+            else:
+                result = job.result if isinstance(job.result, tuple) else (None, "")
+                pin, note = result
+                if pin is None:
+                    self.auto = False
+                    self.monitor = None
+                    self.start_error = note or "no readable input pins"
+                else:
+                    self.auto_note = note
+                    self._make_live(pin, auto=True)
+                    self._activate()
+            self.app.invalidate()
+            return True
+        if self.monitor is None or not self.monitor.samples:
             return False
         if int(now * 12) == int(getattr(self, "_last_tick", 0) * 12):
             return False
@@ -152,6 +205,13 @@ class LogicMonitorScreen(Screen):
     def draw(self, c: Canvas) -> None:
         draw_top_bar(c, self.app, self)
         self.draw_header(c)
+        if self.monitor is None:
+            if self._auto_job is not None:
+                self._draw_auto(c)
+            else:
+                self._draw_error(c)
+            draw_bottom_bar(c, self)
+            return
         if self.start_error:
             self._draw_error(c)
             draw_bottom_bar(c, self)
@@ -202,47 +262,65 @@ class LogicMonitorScreen(Screen):
                f"{status.elapsed:.1f}s",
                theme.SMALL_FONT, theme.TEXT_FAINT)
         c.text((x0, y0 + height + 28),
-               "demo trace" if self.demo else "slow poll: buttons, relays, bus-idle",
+               "no activity on this pin" if self.auto_note
+               else "slow poll: buttons, relays, bus-idle",
                theme.SMALL_FONT, theme.TEXT_FAINT)
-        if self.demo:
-            c.text((x1, y0 + 2), "DEMO", theme.SMALL_FONT, theme.AMBER,
-                   bold=True, anchor="ra")
         draw_bottom_bar(c, self)
+
+    def _draw_auto(self, c: Canvas) -> None:
+        x0, y0, x1, y1 = self.body_rect()
+        c.rect((x0, y0, x1, y1), fill=theme.PANEL, outline=theme.ACCENT_DIM)
+        mid = (x0 + x1) // 2
+        c.text((mid, y0 + 26), "Auto-detecting the most active pin",
+               theme.BODY_FONT, theme.ACCENT, bold=True, anchor="mm")
+        c.text((mid, y0 + 44), "no selection needed", theme.SMALL_FONT,
+               theme.TEXT_DIM, anchor="mm")
+        c.text((mid, y0 + 64), "watching readable input pins for activity…",
+               theme.SMALL_FONT, theme.TEXT_FAINT, anchor="mm")
+        c.text((mid, y0 + 82), "A re-scan   Esc back",
+               theme.SMALL_FONT, theme.TEXT_FAINT, anchor="mm")
 
     def _draw_error(self, c: Canvas) -> None:
         x0, y0, x1, y1 = self.body_rect()
         c.rect((x0, y0, x1, y1), fill=theme.PANEL, outline=theme.RED)
-        c.text((x0 + 6, y0 + 6), "Could not read this pin", theme.BODY_FONT,
-               theme.RED, bold=True)
-        c.text((x1 - 6, y0 + 6), "p pick · d demo", theme.SMALL_FONT,
+        title = ("Could not read this pin" if self.pin is not None
+                 else "No readable GPIO pin")
+        c.text((x0 + 6, y0 + 6), title, theme.BODY_FONT, theme.RED, bold=True)
+        c.text((x1 - 6, y0 + 6), "a re-scan · p pick", theme.SMALL_FONT,
                theme.ACCENT, bold=True, anchor="ra")
-        c.text((x0 + 6, y0 + 22),
-               f"{self.pin.chip} line {self.pin.line}", theme.SMALL_FONT,
-               theme.TEXT_DIM)
-        lines = c.wrap(self.start_error, x1 - x0 - 12, theme.SMALL_FONT)
+        if self.pin is not None:
+            c.text((x0 + 6, y0 + 22),
+                   f"{self.pin.chip} line {self.pin.line}", theme.SMALL_FONT,
+                   theme.TEXT_DIM)
+            offset = 36
+        else:
+            offset = 24
+        lines = c.wrap(self.start_error or "no readable input pins",
+                       x1 - x0 - 12, theme.SMALL_FONT)
         for index, line in enumerate(lines[:4]):
-            c.text((x0 + 6, y0 + 36 + index * 12), line, theme.SMALL_FONT,
-                   theme.TEXT)
-        c.text((x0 + 6, y1 - 28), "Common causes:", theme.SMALL_FONT,
-               theme.TEXT_FAINT)
+            c.text((x0 + 6, y0 + offset + index * 12), line,
+                   theme.SMALL_FONT, theme.TEXT)
+        c.text((x0 + 6, y1 - 28), "All input lines may be claimed by the",
+               theme.SMALL_FONT, theme.TEXT_FAINT)
         c.text((x0 + 6, y1 - 16),
-               "used by a driver · output-only · permission denied",
+               "display, keyboard, IR or another driver.",
                theme.SMALL_FONT, theme.TEXT_FAINT)
 
 
 def _help_lines() -> list[str]:
     return [
         "# Logic monitor",
-        "Reads one GPIO line in a loop and draws",
+        "Reads a real GPIO line in a loop and draws",
         "the level over time. It never writes a pin.",
         "",
-        "Open Tools -> Logic, then pick a pin from",
-        "the discovered list. You do not need to",
-        "know a chip name or line number.",
+        "Open Tools -> Logic. Auto mode samples the",
+        "readable input pins and traces the one with",
+        "the most activity. If nothing changes, it",
+        "still shows a real flat line for the first",
+        "readable pin and says 'no activity'.",
         "",
-        "Demo trace is synthetic and needs no",
-        "hardware; use it to see how the screen",
-        "works or to test the UI.",
+        "There is no synthetic trace. If no pin can",
+        "be opened, the screen shows the real reason.",
         "",
         "This is a slow monitor. It polls gpioget",
         "roughly 30 times a second, so it is useful",
@@ -252,7 +330,7 @@ def _help_lines() -> list[str]:
         "",
         "# Keys",
         "S start/stop   R reset   P pick a pin",
-        "D demo         Esc back",
+        "A re-scan      Esc back",
         "",
         "# Safety",
         "Read-only by design. The CardputerZero",

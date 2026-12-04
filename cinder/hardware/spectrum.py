@@ -13,6 +13,7 @@ screen can show a real frequency waterfall for FM, airband, 433/868/915 MHz,
 from __future__ import annotations
 
 import csv
+import json
 import math
 import subprocess
 import threading
@@ -82,6 +83,14 @@ def _channel(value) -> int | None:
         return None
 
 
+def channel_freq(channel: int) -> int:
+    if int(channel) == 14:
+        return 2484
+    if 1 <= int(channel) <= 13:
+        return 2407 + int(channel) * 5
+    return 5000 + int(channel) * 5
+
+
 def _ticks(channels: tuple[int, ...]) -> tuple[tuple[float, str], ...]:
     count = len(channels)
     if count <= 1:
@@ -91,43 +100,128 @@ def _ticks(channels: tuple[int, ...]) -> tuple[tuple[float, str], ...]:
                  for index in sorted(wanted))
 
 
-def wifi_row(entries: list, band: str = "2.4") -> SpectrumRow:
-    """Aggregate scan entries into one channel row."""
+def _entry_dbm(entry) -> float:
+    dbm = getattr(entry, "dbm", None)
+    if dbm is None:
+        signal = getattr(entry, "signal", None)
+        return (-95.0 + float(signal) * 0.6
+                if signal is not None else NOISE_FLOOR)
+    return float(dbm)
+
+
+def _channel_scores(channels: tuple[int, ...], busy: list[float],
+                    counts: list[int], strongest: list[float],
+                    widths: list[list[int]], band: str) -> list[float]:
+    """Lower is better: airtime + AP load + adjacent-channel overlap."""
+    scores: list[float] = []
+    for index, channel in enumerate(channels):
+        score = busy[index]
+        score += counts[index] * 7.0
+        if strongest[index] > NOISE_FLOOR:
+            score += max(0.0, strongest[index] + 90.0) * 0.35
+        if band == "2.4":
+            for other_index, other in enumerate(channels):
+                if other_index == index:
+                    continue
+                distance = abs(other - channel)
+                width = max(widths[other_index] or [20])
+                reach = max(2, width // 10)
+                if distance <= reach:
+                    weight = 1.0 - distance / (reach + 1)
+                    score += busy[other_index] * 0.4 * weight
+                    score += counts[other_index] * 3.0 * weight
+        scores.append(score)
+    return scores
+
+
+def wifi_row(entries: list, band: str = "2.4",
+             surveys: list | None = None) -> SpectrumRow:
+    """Aggregate scan entries and survey counters into one channel row."""
     channels = WIFI_BANDS.get(band, WIFI_BANDS["2.4"])
+    survey_map: dict[int, object] = {}
+    for sample in surveys or []:
+        channel = getattr(sample, "channel", None)
+        if channel in channels:
+            current = survey_map.get(channel)
+            if current is None or getattr(sample, "active_ms", 0) > getattr(
+                    current, "active_ms", 0):
+                survey_map[channel] = sample
+
     values: list[float] = []
     counts: list[int] = []
+    busy: list[float] = []
+    noise: list[int] = []
+    clients: list[int] = []
+    bss_load: list[float] = []
+    widths: list[list[int]] = []
     ssids: list[str] = []
+    security: dict[str, int] = {}
+    ap_rows: list[dict] = []
     for channel in channels:
-        found = []
-        for entry in entries:
-            if _channel(getattr(entry, "channel", "")) != channel:
-                continue
-            dbm = getattr(entry, "dbm", None)
-            if dbm is None:
-                signal = getattr(entry, "signal", None)
-                dbm = -95.0 + (float(signal) * 0.6) if signal is not None else NOISE_FLOOR
-            found.append(float(dbm))
+        found = [entry for entry in entries
+                 if _channel(getattr(entry, "channel", "")) == channel]
+        dbms = [_entry_dbm(entry) for entry in found]
+        sample = survey_map.get(channel)
+        raw_noise = int(getattr(sample, "noise", NOISE_FLOOR)) if sample else int(NOISE_FLOOR)
+        channel_noise = raw_noise if -120 <= raw_noise <= -20 else int(NOISE_FLOOR)
+        channel_busy = float(getattr(sample, "busy_pct", 0.0)) if sample else 0.0
+        utils = [float(getattr(entry, "utilization", 0) or 0) for entry in found]
+        utils = [value for value in utils if value > 0]
+        channel_widths = sorted({int(getattr(entry, "width_mhz", 0) or 0)
+                                 for entry in found
+                                 if getattr(entry, "width_mhz", 0)})
         counts.append(len(found))
-        values.append(max(found) if found else NOISE_FLOOR)
+        values.append(max(dbms) if dbms else float(channel_noise))
+        busy.append(channel_busy)
+        noise.append(channel_noise)
+        clients.append(sum(int(getattr(entry, "clients", 0) or 0)
+                           for entry in found))
+        bss_load.append(max(utils) * 100.0 / 255.0 if utils else 0.0)
+        widths.append(channel_widths)
+        for entry in found:
+            label = str(getattr(entry, "security", "") or "open")
+            security[label] = security.get(label, 0) + 1
+            ap_rows.append({
+                "ssid": str(getattr(entry, "ssid", "") or "<hidden>"),
+                "bssid": str(getattr(entry, "bssid", "")),
+                "channel": channel,
+                "dbm": round(_entry_dbm(entry), 1),
+                "security": label,
+                "clients": int(getattr(entry, "clients", 0) or 0),
+                "width": int(getattr(entry, "width_mhz", 0) or 0),
+                "utilization": int(getattr(entry, "utilization", 0) or 0),
+            })
         if found:
-            best = max((entry for entry in entries
-                        if _channel(getattr(entry, "channel", "")) == channel),
-                       key=lambda entry: getattr(entry, "dbm", -999), default=None)
-            ssid = getattr(best, "ssid", "") if best is not None else ""
-            if ssid:
-                ssids.append(str(ssid))
+            best = max(found, key=lambda entry: getattr(entry, "dbm", -999))
+            if getattr(best, "ssid", ""):
+                ssids.append(str(best.ssid))
+
     peak_index = max(range(len(values)), key=lambda index: values[index])
     strongest = max(values) if values else NOISE_FLOOR
-    # A quiet channel has no APs and a low strongest reading.  Prefer a real
-    # silent channel, then fall back to the least occupied one.
-    quiet_candidates = [index for index, count in enumerate(counts) if count == 0]
-    if not quiet_candidates:
-        quiet_candidates = list(range(len(channels)))
-    quiet_index = min(quiet_candidates, key=lambda index: counts[index])
+    scores = _channel_scores(channels, busy, counts, values, widths, band)
+    if band == "2.4":
+        candidates = [index for index, channel in enumerate(channels)
+                      if channel in (1, 6, 11)]
+    else:
+        candidates = list(range(len(channels)))
+    best_index = min(candidates or list(range(len(scores))),
+                     key=lambda index: scores[index])
+    quiet_index = min(
+        range(len(channels)),
+        key=lambda index: (busy[index], counts[index], -values[index]))
+    # Busy airtime with no AP is usually non-Wi-Fi interference or hidden load.
+    interference = [channels[index] for index in range(len(channels))
+                    if busy[index] >= 60.0 and counts[index] == 0]
+    congested = [channels[index] for index in range(len(channels))
+                 if busy[index] >= 60.0 and counts[index] > 0]
+    # Blend signal strength with real airtime so a busy, weak channel is still
+    # visible.  With no survey data this collapses to the old signal ramp.
+    bins = tuple(max(normalise(value), busy[index] / 100.0 * 0.9)
+                 for index, value in enumerate(values))
     return SpectrumRow(
         ts=time.time(),
         band=f"WI-FI {band}G",
-        bins=tuple(normalise(value) for value in values),
+        bins=bins,
         values=tuple(values),
         ticks=_ticks(channels),
         peak_index=peak_index,
@@ -136,10 +230,23 @@ def wifi_row(entries: list, band: str = "2.4") -> SpectrumRow:
             "kind": "wifi",
             "channels": list(channels),
             "counts": counts,
+            "busy": busy,
+            "noise": noise,
+            "clients": clients,
+            "bss_load": bss_load,
+            "widths": widths,
+            "security": security,
             "aps": sum(counts),
+            "clients_total": sum(clients),
             "ssids": ssids[:8],
+            "ap_rows": sorted(ap_rows, key=lambda row: row["dbm"], reverse=True)[:24],
             "quiet_channel": channels[quiet_index],
             "quiet_dbm": values[quiet_index],
+            "best_channel": channels[best_index],
+            "best_score": round(scores[best_index], 1),
+            "interference": interference,
+            "congested": congested,
+            "metric": "airtime" if survey_map else "signal",
         },
     )
 
@@ -208,6 +315,8 @@ class WifiSpectrum:
         self._started = 0.0
         self._sim_t = 0.0
         self._sim_entries = wifi.sim_scan_entries()
+        self._survey: list = []
+        self._survey_at = 0.0
 
     def available(self) -> tuple[bool, str]:
         if self.sim:
@@ -242,16 +351,46 @@ class WifiSpectrum:
             return self._started > 0
         return bool(self.scanner is not None and self.scanner.elapsed() > 0)
 
+    def survey(self, force: bool = False, band: str = "2.4") -> list:
+        """Refresh ``iw survey dump`` at most every few seconds."""
+        if self.sim:
+            return self._sim_surveys(band)
+        now = time.monotonic()
+        if force or now - self._survey_at >= 5.0:
+            self._survey = wifi.survey_dump(self.iface)
+            self._survey_at = now
+        return self._survey
+
     def sample(self, band: str = "2.4") -> SpectrumRow | None:
         if self.sim:
             return self._sim_row(band)
         if self.scanner is None:
             return None
         _revision, _cycles, entries = self.scanner.snapshot()
-        row = wifi_row(entries, band)
+        row = wifi_row(entries, band, self.survey(band=band))
         if self.scanner.last_error:
             row.meta["error"] = self.scanner.last_error
         return row
+
+    def _sim_surveys(self, band: str) -> list:
+        rows = []
+        for channel in WIFI_BANDS.get(band, WIFI_BANDS["2.4"]):
+            if band == "2.4":
+                baseline = {1: 12, 6: 58, 11: 31}.get(channel, 5)
+            else:
+                baseline = {36: 38, 100: 20, 149: 15}.get(channel, 3)
+            busy = max(0, min(100, int(baseline +
+                                       8 * math.sin(self._sim_t * 0.4 + channel))))
+            active = 1000
+            rows.append(wifi.Survey(
+                frequency=channel_freq(channel),
+                noise=-96 + (channel % 5),
+                active_ms=active,
+                busy_ms=int(active * busy / 100),
+                receive_ms=int(active * busy / 160),
+                transmit_ms=int(active * busy / 400),
+            ))
+        return rows
 
     def _sim_row(self, band: str) -> SpectrumRow:
         self._sim_t += 0.9
@@ -273,7 +412,7 @@ class WifiSpectrum:
                 entries.append(wifi.ScanEntry(
                     f"02:aa:bb:cc:dd:{offset:02x}", "", dbm, str(channel),
                     "", "WPA2", "", 0, self._sim_t, self._sim_t))
-        return wifi_row(entries, band)
+        return wifi_row(entries, band, self._sim_surveys(band))
 
 
 class SdrSpectrum:
@@ -398,6 +537,7 @@ class SpectrumSession:
         self.source = "wifi"
         self.band = "2.4"
         self.frozen = False
+        self.live_seen = False
         self.error = ""
         self.rows: deque[SpectrumRow] = deque(maxlen=MAX_ROWS)
         self.wifi = WifiSpectrum(sim=sim)
@@ -439,6 +579,18 @@ class SpectrumSession:
         self.rows.clear()
         return self.band
 
+    def preview(self) -> SpectrumRow | None:
+        """Show cached Wi-Fi channel occupancy without transmitting."""
+        if self.source != "wifi":
+            return None
+        row = wifi_row(wifi.cached_networks(), self.band,
+                       self.wifi.survey(force=True, band=self.band))
+        row.meta["cached"] = True
+        self.live_seen = False
+        self.rows.clear()
+        self.rows.append(row)
+        return row
+
     def start(self) -> tuple[bool, str]:
         if self.source == "wifi":
             ok, why = self.wifi.start()
@@ -446,6 +598,7 @@ class SpectrumSession:
             ok, why = self.sdr.start(self.band)
         if ok:
             self.error = ""
+            self.live_seen = True
         else:
             self.error = why
         return ok, why
@@ -474,17 +627,38 @@ class SpectrumSession:
 
     def status(self) -> dict:
         latest = self.latest()
+        busy: list = []
+        noise: list = []
+        if latest is not None:
+            busy = latest.meta.get("busy") or []
+            noise = latest.meta.get("noise") or []
+        peak = latest.peak_index if latest is not None else 0
         return {
             "source": self.source,
             "band": self.band,
             "running": self.running(),
             "frozen": self.frozen,
             "rows": len(self.rows),
+            "live_seen": self.live_seen,
             "peak": latest.peak_dbm if latest is not None else NOISE_FLOOR,
             "peak_label": latest.peak_label if latest is not None else "-",
             "aps": latest.meta.get("aps", 0) if latest is not None else 0,
             "quiet": (latest.meta.get("quiet_channel", "-")
                       if latest is not None else "-"),
+            "best": (latest.meta.get("best_channel", "-")
+                     if latest is not None else "-"),
+            "busy": busy[peak] if 0 <= peak < len(busy) else 0,
+            "noise": noise[peak] if 0 <= peak < len(noise) else NOISE_FLOOR,
+            "clients": (latest.meta.get("clients_total", 0)
+                        if latest is not None else 0),
+            "bss_load": (max(latest.meta.get("bss_load") or [0])
+                         if latest is not None else 0),
+            "interference": (latest.meta.get("interference") or []
+                             if latest is not None else []),
+            "congested": (latest.meta.get("congested") or []
+                          if latest is not None else []),
+            "metric": (latest.meta.get("metric", "signal")
+                       if latest is not None else "signal"),
             "error": self.error or (latest.meta.get("error", "")
                                     if latest is not None else ""),
             "sdr": self.sdr.available(),
@@ -502,15 +676,37 @@ class SpectrumSession:
         with path.open("w", encoding="utf-8", newline="") as handle:
             writer = csv.writer(handle)
             writer.writerow(["timestamp", "source", "band", "index",
-                             "dbm", "normalised"])
+                             "dbm", "normalised", "busy_pct", "noise_dbm"])
             for row_index, row in enumerate(rows):
+                busy = row.meta.get("busy") or []
+                noise = row.meta.get("noise") or []
                 for index, value in enumerate(row.values):
-                    writer.writerow([f"{row.ts:.3f}", self.source, row.band,
-                                     index, f"{value:.1f}",
-                                     f"{row.bins[index]:.4f}"])
+                    writer.writerow([
+                        f"{row.ts:.3f}", self.source, row.band, index,
+                        f"{value:.1f}", f"{row.bins[index]:.4f}",
+                        f"{busy[index]:.1f}" if index < len(busy) else "",
+                        f"{noise[index]}" if index < len(noise) else "",
+                    ])
                 if row_index % 10 == 0:
                     job.progress((row_index + 1) / total * 100.0, "exporting")
+        json_path = path.with_suffix(".json")
+        payload = {
+            "source": self.source,
+            "band": self.band,
+            "exported": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "rows": [{
+                "timestamp": row.ts,
+                "band": row.band,
+                "values_dbm": list(row.values),
+                "bins": list(row.bins),
+                "peak_index": row.peak_index,
+                "peak_dbm": row.peak_dbm,
+                "meta": row.meta,
+            } for row in rows],
+        }
+        json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         job.log(f"+ {path}")
+        job.log(f"+ {json_path}")
         job.progress(100, "done")
         return path
 

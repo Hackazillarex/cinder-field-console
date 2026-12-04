@@ -90,33 +90,70 @@ def test_parse_gpioinfo_v1_and_v2():
     assert not pins[1].readable
 
 
-def test_logic_monitor_demo_constructs(tmp_path):
+def test_logic_monitor_auto_constructs(tmp_path):
     from cinder.app import App
     from cinder.screens.gpio_analyzer import LogicMonitorScreen
 
     app = App(sim=True, data_dir=tmp_path)
     try:
-        screen = LogicMonitorScreen(app, demo=True)
+        screen = LogicMonitorScreen(app)
         app.push(screen)
         app.draw()
         assert app.canvas.image.size == (320, 170)
-        assert screen.start_error == ""
         app.pop()
     finally:
         app.shutdown()
 
 
-def test_pin_picker_constructs_with_demo(tmp_path):
+def test_pin_picker_lists_discovered_pins(tmp_path):
     from cinder.app import App
     from cinder.screens.gpio_analyzer import PinPickerScreen
 
+    pin = gpio_analyzer.PinInfo("gpiochip0", 4, "GPIO4", "", "input")
     app = App(sim=True, data_dir=tmp_path)
     try:
         screen = PinPickerScreen(app)
         app.push(screen)
+        screen.loading = False
+        screen.job = None
+        screen.on_loaded(([pin], ""))
         app.draw()
         assert app.canvas.image.size == (320, 170)
-        assert screen.all_items[0].meta.get("demo")
+        assert screen.all_items[0].meta.get("pin") == pin
         app.pop()
     finally:
         app.shutdown()
+
+
+def test_auto_pin_picks_the_most_active(monkeypatch):
+    pins = [
+        gpio_analyzer.PinInfo("gpiochip0", 4, "GPIO4", "", "input"),
+        gpio_analyzer.PinInfo("gpiochip0", 27, "GPIO27", "", "input"),
+    ]
+    monkeypatch.setattr(gpio_analyzer, "list_pins", lambda: (pins, ""))
+    samples = iter([[0, 0], [0, 1], [0, 0], [0, 1]])
+    monkeypatch.setattr(
+        gpio_analyzer, "read_lines",
+        lambda _chip, _lines: dict(zip([4, 27], next(samples))))
+    pin, error = gpio_analyzer.auto_pin(samples=4, interval=0)
+    assert error == ""
+    assert pin == pins[1]
+
+
+def test_auto_pin_falls_back_to_a_real_pin_when_quiet(monkeypatch):
+    pins = [gpio_analyzer.PinInfo("gpiochip0", 4, "GPIO4", "", "input")]
+    monkeypatch.setattr(gpio_analyzer, "list_pins", lambda: (pins, ""))
+    monkeypatch.setattr(
+        gpio_analyzer, "read_lines",
+        lambda _chip, _lines: {4: 0})
+    pin, note = gpio_analyzer.auto_pin(samples=3, interval=0)
+    assert pin == pins[0]
+    assert note == "no activity"
+
+
+def test_auto_pin_reports_no_readable_pins(monkeypatch):
+    monkeypatch.setattr(gpio_analyzer, "list_pins",
+                        lambda: ([], "no unused input pins"))
+    pin, error = gpio_analyzer.auto_pin(samples=2, interval=0)
+    assert pin is None
+    assert error == "no unused input pins"
