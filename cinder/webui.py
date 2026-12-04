@@ -1228,6 +1228,7 @@ async function send(key, mods){
 }
 
 function tap(key, kind){
+  kind = kind || '';
   if (navigator.vibrate) {
     try { navigator.vibrate(8); } catch (_) {}
   }

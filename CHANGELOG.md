@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.24.1 — 2026-12-03
+
+### Fixed
+
+- **Normal keypad keys now send.** `tap()` assumed every key had a `kind`
+  string and called `kind.startsWith(...)`. Normal letters, numbers and shell
+  keys have no `kind`, so the handler threw before sending. Modifier/OK keys
+  with a `kind` happened to work. Added `kind = kind || ''`.
+- This fixes the printed Cardputer shell keys and the normal side-keypad keys.
+- Added a page assertion so the guard cannot regress.
+
 ## 0.24.0 — 2026-12-03
 
 ### Changed

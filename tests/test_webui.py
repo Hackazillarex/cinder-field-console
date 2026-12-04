@@ -444,6 +444,7 @@ def test_page_uses_canvas_and_cardputer_shell(tmp_path):
         assert 'id="device-keys"' in page
         assert "drawFrame(" in page
         assert "addEventListener('click'" in page
+        assert "kind = kind || '';" in page
         assert "lastPointerAt" not in page
         with urllib.request.urlopen(base + "/device-shell.png", timeout=5) as reply:
             shell = reply.read()
