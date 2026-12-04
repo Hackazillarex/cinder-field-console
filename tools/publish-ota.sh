@@ -20,6 +20,7 @@ VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' cinder/version.py)
 
 "$ROOT/tools/make-release.sh"
 OUT="$ROOT/build/release"
+PUBLISHED=0
 TARBALL="cinder-${VERSION}-source.tar.gz"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/cinder-ota.XXXXXX")
@@ -71,7 +72,13 @@ if git -C "$TMP" diff --cached --quiet; then
 else
     git -C "$TMP" commit -m "OTA release $VERSION" >/dev/null
     git -C "$TMP" push origin HEAD:gh-pages
+    PUBLISHED=1
 fi
 
 echo "==> published OTA $VERSION"
 echo "    https://sinXne0.github.io/cinder-field-console/version.json"
+
+if [ "$PUBLISHED" = "1" ]; then
+    "$ROOT/tools/notify_release.py" \
+        || echo "==> Discord notification failed (release still published)"
+fi

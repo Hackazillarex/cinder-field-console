@@ -21,5 +21,9 @@ release/
 ota/*.tar.gz
 ota/version.json
 
+# Local secrets (release webhook, tokens)
+secrets/
+.env
+
 # OS
 .DS_Store

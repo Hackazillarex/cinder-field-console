@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.26.1 — 2026-12-04
+
+### Added
+
+- **Discord release notifications** after a new OTA release is published.
+  `tools/publish-ota.sh` posts the version, changelog summary, artifact name,
+  SHA-256 and feed URL.
+- `tools/notify_release.py` supports `--dry-run` and `--test`.
+- Release notes are read from the matching `CHANGELOG.md` section.
+- `docs/release-notifications.md`.
+
+### Security
+
+- The webhook is read from `CINDER_DISCORD_WEBHOOK` or an ignored local file
+  (`secrets/discord-webhook`, `~/.config/cinder/discord-webhook`,
+  `/var/lib/cinder/discord-webhook`). It is never committed or included in the
+  OTA tarball.
+- Notification failures do not block or roll back a published release.
+
 ## 0.26.0 — 2026-12-03
 
 ### Added
