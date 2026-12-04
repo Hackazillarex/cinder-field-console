@@ -49,6 +49,8 @@ def test_build_canvas_and_shims(tmp_path):
     assert (shim / "RPi" / "GPIO.py").is_file()
     assert (shim / "LCD_1in44.py").is_file()
     assert (shim / "LCD_Config.py").is_file()
+    assert (shim / "sitecustomize.py").is_file()
+    assert "sys.modules" in (shim / "sitecustomize.py").read_text(encoding="utf-8")
     text = (shim / "rj_input.py").read_text(encoding="utf-8")
     assert "get_virtual_button" in text
 

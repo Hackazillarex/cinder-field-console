@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from cinder.hardware import ktox
 from cinder.hardware.ktox import Install
 
@@ -104,7 +106,7 @@ def test_screens_construct(tmp_path, monkeypatch):
         app.draw()
         labels = [item.label for item in screen.all_items]
         assert "KTOX not installed" in labels
-        assert "Install / update" in labels
+        assert "Install KTOX" in labels
 
         install = Install(root=tmp_path, version="1.0")
         (tmp_path / "loot").mkdir()
@@ -123,6 +125,7 @@ def test_screens_construct(tmp_path, monkeypatch):
         assert "KTOX WebUI" in labels
         assert "Loot" in labels
         assert "Safety / radio" in labels
+        assert "Install Apps shortcut" in labels
 
         loot = KtoxLootScreen(app, install)
         app.push(loot)
@@ -130,3 +133,46 @@ def test_screens_construct(tmp_path, monkeypatch):
         assert loot.rows and loot.rows[0]["name"] == "creds.txt"
     finally:
         app.shutdown()
+
+
+def test_install_clones_copies_and_installs_units(tmp_path, monkeypatch):
+    source = tmp_path / "KTOX_Pi"
+    target = tmp_path / "KTOx"
+    units = tmp_path / "systemd"
+    source.mkdir()
+    (source / "ktox.py").write_text('VERSION = "1.0"\n', encoding="utf-8")
+    (source / "device_server.py").write_text("", encoding="utf-8")
+    (source / "web_server.py").write_text("", encoding="utf-8")
+    (source / "requirements.txt").write_text("rich\n", encoding="utf-8")
+
+    calls = []
+
+    def fake_stream(job, argv, timeout=30, env=None, cwd=None):
+        calls.append(list(argv))
+        return 0
+
+    def fake_discover(root=None):
+        check = Path(root) if root is not None else target
+        return Install(root=check, version="1.0") \
+            if (check / "ktox.py").is_file() else None
+
+    monkeypatch.setattr(ktox, "KTOX_SOURCE", source)
+    monkeypatch.setattr(ktox, "KTOX_TARGET", target)
+    monkeypatch.setattr(ktox, "UNIT_DIR", units)
+    monkeypatch.setattr(ktox, "stream_command", fake_stream)
+    monkeypatch.setattr(ktox, "discover", fake_discover)
+    monkeypatch.setattr(ktox, "install_app_shortcut", lambda: (True, "added"))
+    monkeypatch.setattr(ktox, "tool", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(ktox, "run", lambda argv, timeout=8: (0, "", ""))
+    monkeypatch.setattr(ktox.radio, "busy", lambda: "")
+    monkeypatch.setattr(ktox.os, "geteuid", lambda: 0)
+
+    job = Job()
+    assert ktox.install(job)
+    assert (target / "ktox.py").is_file()
+    assert (target / ".webui_token").is_file()
+    assert (units / "ktox-device.service").is_file()
+    assert (units / "ktox-webui.service").is_file()
+    assert any("KTOX 1.0" in line for line in job.lines)
+    assert any("added" in line for line in job.lines)
+    assert any("apt-get" in " ".join(argv) for argv in calls)

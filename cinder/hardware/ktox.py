@@ -15,11 +15,14 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
+import shutil
 import socket
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..jobs import stream_command
 from ..webui import local_addresses
 from . import radio
 from .capability import Capability, run, tool
@@ -38,6 +41,18 @@ CANDIDATE_DIRS = (
     "/usr/local/share/KTOX_Pi",
     "/home/kali/KTOX_Pi",
     "/home/kali/KTOx",
+)
+KTOX_REPO = "https://github.com/wickednull/KTOX_Pi.git"
+KTOX_SOURCE = Path("/root/KTOX_Pi")
+KTOX_TARGET = Path("/root/KTOx")
+UNIT_DIR = Path("/etc/systemd/system")
+CORE_APT = (
+    "python3-pip", "python3-scapy", "python3-numpy", "python3-pil",
+    "python3-requests", "python3-websockets", "python3-flask",
+    "python3-serial", "nmap", "aircrack-ng", "iw", "wireless-tools",
+    "hostapd", "dnsmasq", "hashcat", "john", "php", "procps", "tcpdump",
+    "arp-scan", "dsniff", "ettercap-text-only", "hcxtools", "hcxdumptool",
+    "mdk4", "net-tools", "git", "fonts-dejavu-core",
 )
 MODULE_CATALOG = (
     ("ktox.py", "Full TUI: ARP, MITM, recon, host scanning and NDJSON logs"),
@@ -355,6 +370,163 @@ def install_app_shortcut() -> tuple[bool, str]:
         return True, f"KTOX added to Apps ({desktop_dir.name})"
     except OSError as exc:
         return False, f"app shortcut: {exc}"
+
+
+def _write_units(root: Path) -> None:
+    UNIT_DIR.mkdir(parents=True, exist_ok=True)
+    env = (
+        f"Environment=RJ_FRAME_PATH=/dev/shm/ktox_last.jpg\n"
+        f"Environment=RJ_WS_TOKEN_FILE={root}/.webui_token\n"
+        f"Environment=RJ_WEB_AUTH_SECRET_FILE={root}/.webui_session_secret\n"
+        f"Environment=RJ_WEB_AUTH_FILE={root}/.webui_auth.json\n"
+        "Environment=PYTHONUNBUFFERED=1\n"
+    )
+    device = (
+        "[Unit]\n"
+        "Description=KTOX device WebSocket server\n"
+        "After=network.target\n"
+        "[Service]\n"
+        "Type=simple\n"
+        f"WorkingDirectory={root}\n"
+        f"ExecStart=/usr/bin/python3 {root}/device_server.py\n"
+        "Restart=on-failure\n"
+        "User=root\n"
+        + env
+        + "[Install]\nWantedBy=multi-user.target\n"
+    )
+    web = (
+        "[Unit]\n"
+        "Description=KTOX WebUI HTTP server\n"
+        "After=ktox-device.service network-online.target\n"
+        "Wants=network-online.target\n"
+        "Requires=ktox-device.service\n"
+        "[Service]\n"
+        "Type=simple\n"
+        f"WorkingDirectory={root}\n"
+        f"ExecStart=/usr/bin/python3 {root}/web_server.py\n"
+        "Restart=on-failure\n"
+        "User=root\n"
+        + env
+        + "[Install]\nWantedBy=multi-user.target\n"
+    )
+    (UNIT_DIR / "ktox-device.service").write_text(device, encoding="utf-8")
+    (UNIT_DIR / "ktox-webui.service").write_text(web, encoding="utf-8")
+
+
+def _write_tokens(root: Path) -> None:
+    for name in (".webui_token", ".webui_session_secret"):
+        path = root / name
+        try:
+            if path.is_file() and path.stat().st_size:
+                continue
+            path.write_text(secrets.token_urlsafe(48) + "\n", encoding="utf-8")
+            path.chmod(0o600)
+        except OSError:
+            pass
+
+
+def install(job) -> bool:
+    """Clone and install KTOX's runtime on this device.
+
+    This is a tailored headless install: it does not enable KTOX's Waveshare
+    LCD unit, SSH/root changes, Nexmon or autologin.  It installs the device
+    server, WebUI units, core packages, tokens and the native Apps shortcut.
+    """
+    if os.geteuid() != 0:
+        job.log("!run Cinder as root to install KTOX")
+        return False
+    busy = radio.busy()
+    if busy:
+        job.log(f"!Cinder radio is busy with {busy}; stop it first")
+        return False
+    existing = discover()
+    try:
+        already = (existing is not None
+                   and existing.root.resolve() == KTOX_TARGET.resolve())
+    except OSError:
+        already = False
+    if already:
+        ok, message = install_app_shortcut()
+        job.log(("+" if ok else "!") + message)
+        job.log(f"+ KTOX already installed at {existing.root}")
+        job.progress(1.0, "already installed")
+        return True
+
+    if not (KTOX_SOURCE / "ktox.py").is_file():
+        if tool("git") is None:
+            job.log("!git is not installed; cannot download KTOX")
+            return False
+        job.progress(0.05, "cloning KTOX")
+        rc = stream_command(
+            job, ["git", "clone", "--depth", "1", KTOX_REPO, str(KTOX_SOURCE)],
+            timeout=900,
+        )
+        if rc != 0 or not (KTOX_SOURCE / "ktox.py").is_file():
+            job.log("!KTOX download failed")
+            return False
+    else:
+        job.log(f"+ using source {KTOX_SOURCE}")
+
+    job.progress(0.2, "copying files")
+    try:
+        KTOX_TARGET.mkdir(parents=True, exist_ok=True)
+        if KTOX_SOURCE.resolve() != KTOX_TARGET.resolve():
+            shutil.copytree(
+                KTOX_SOURCE, KTOX_TARGET, dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"),
+            )
+        for name in ("loot", "loot/MITM", "loot/Nmap", "loot/payloads"):
+            (KTOX_TARGET / name).mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        job.log(f"!copy failed: {exc}")
+        return False
+    if str(KTOX_TARGET).startswith("/root/"):
+        try:
+            compat = Path("/root/Raspyjack")
+            if not compat.exists():
+                compat.symlink_to(KTOX_TARGET)
+                job.log("+ /root/Raspyjack payload-compat symlink")
+        except OSError:
+            pass
+
+    if tool("apt-get"):
+        job.progress(0.3, "installing packages")
+        env = os.environ.copy()
+        env["DEBIAN_FRONTEND"] = "noninteractive"
+        stream_command(job, ["apt-get", "update", "-qq"], timeout=300, env=env)
+        rc = stream_command(
+            job, ["apt-get", "install", "-y", "--no-install-recommends",
+                  *CORE_APT], timeout=1200, env=env,
+        )
+        if rc != 0:
+            job.log("!some packages failed; KTOX will report missing tools")
+    if tool("pip3"):
+        job.progress(0.65, "installing Python modules")
+        rc = stream_command(
+            job, ["pip3", "install", "--break-system-packages", "-r",
+                  str(KTOX_TARGET / "requirements.txt")], timeout=1200,
+        )
+        if rc != 0:
+            job.log("!some Python modules failed; KTOX will report them")
+
+    job.progress(0.85, "configuring")
+    _write_tokens(KTOX_TARGET)
+    try:
+        _write_units(KTOX_TARGET)
+    except OSError as exc:
+        job.log(f"!could not write services: {exc}")
+    if tool("systemctl"):
+        run(["systemctl", "daemon-reload"], timeout=20)
+    ok, message = install_app_shortcut()
+    job.log(("+" if ok else "!") + message)
+    installed = discover(Path(KTOX_TARGET))
+    if installed is None:
+        job.log("!KTOX install did not produce a usable tree")
+        return False
+    job.log(f"+ KTOX {installed.version} at {installed.root}")
+    job.log("+ KTOX is now in Apps; use KTOX WebUI from Settings if wanted")
+    job.progress(1.0, "installed")
+    return True
 
 
 def capability() -> Capability:

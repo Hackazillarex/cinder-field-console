@@ -1,7 +1,6 @@
 """KTOX native app: run KTOX's menu on the Cardputer screen.
 
-This is the fullscreen app installed by **Tools → KTOX → Install Apps
-shortcut**.  It starts KTOX's headless device loop with small GPIO/LCD shims,
+This is the fullscreen app installed by **Settings → KTOX suite**.  It starts KTOX's headless device loop with small GPIO/LCD shims,
 mirrors its 128×128 menu into Cinder's 320×170 framebuffer, and sends the
 Cardputer keys to KTOX's Unix input socket.
 
@@ -96,6 +95,22 @@ def Driver_Delay_ms(value):
     pass
 '''
 
+_SITE_SHIM = '''\
+"""Cache the headless GPIO/LCD shims before KTOX inserts its own paths."""
+import sys
+
+try:
+    import RPi.GPIO as _gpio
+    import LCD_1in44 as _lcd
+    import LCD_Config as _config
+
+    sys.modules["RPi.GPIO"] = _gpio
+    sys.modules["LCD_1in44"] = _lcd
+    sys.modules["LCD_Config"] = _config
+except Exception:
+    pass
+'''
+
 _INPUT_SHIM = '''\
 """Minimal rj_input bridge used by KTOX's headless device loop."""
 import sys
@@ -130,6 +145,7 @@ def write_shims(directory: Path, ktox_root: Path) -> Path:
     (rpi / "GPIO.py").write_text(_GPIO_SHIM, encoding="utf-8")
     (directory / "LCD_1in44.py").write_text(_LCD_SHIM, encoding="utf-8")
     (directory / "LCD_Config.py").write_text(_CONFIG_SHIM, encoding="utf-8")
+    (directory / "sitecustomize.py").write_text(_SITE_SHIM, encoding="utf-8")
     (directory / "rj_input.py").write_text(
         _INPUT_SHIM.format(ktox_root=str(ktox_root),
                            ktox_pi=str(Path(ktox_root) / "ktox_pi")),

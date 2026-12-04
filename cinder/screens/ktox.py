@@ -21,7 +21,7 @@ def _size(value: int) -> str:
 
 class KtoxScreen(ListScreen):
     title = "KTOX"
-    breadcrumb = "Tools / KTOX"
+    breadcrumb = "Settings / KTOX"
     subtitle = "Network and purple-team suite by wickednull."
 
     def __init__(self, app):
@@ -39,12 +39,10 @@ class KtoxScreen(ListScreen):
         self.install = ktox.discover()
         if self.install is None:
             self.set_items([
-                MenuItem("KTOX not installed", "install from GitHub",
+                MenuItem("KTOX not installed", "download and install",
                          status="unavailable", icon="shield"),
-                MenuItem("Install Apps shortcut", "adds KTOX to Apps",
-                         status="available", icon="code"),
-                MenuItem("Install / update", "git clone + install.sh",
-                         status="available", icon="code"),
+                MenuItem("Install KTOX", "download + install suite",
+                         status="available", icon="code", meta={"active": True}),
                 MenuItem("Safety / radio", "authorized use only",
                          status="available", icon="help"),
                 MenuItem("GitHub", "wickednull/KTOX_Pi",
@@ -91,7 +89,9 @@ class KtoxScreen(ListScreen):
                 "suite itself is not bundled.",
                 "",
                 "Cinder app by the Cinder project.",
-            ], "Tools / KTOX / GitHub"))
+            ], "Settings / KTOX / GitHub"))
+        elif item.label == "Install KTOX":
+            self._install()
         elif item.label == "Install Apps shortcut":
             ok, message = ktox.install_app_shortcut()
             self.app.toast(message[:44])
@@ -99,26 +99,26 @@ class KtoxScreen(ListScreen):
         elif item.label == "Install / update":
             self.app.push(TextScreen(self.app, "Install KTOX",
                                      ktox.install_lines(),
-                                     "Tools / KTOX / Install"))
+                                     "Settings / KTOX / Install"))
         elif item.label == "Safety / radio":
             self.app.push(TextScreen(self.app, "KTOX safety",
                                      ktox.safety_lines(),
-                                     "Tools / KTOX / Safety"))
+                                     "Settings / KTOX / Safety"))
         elif item.label == "Service status":
             self.app.push(TextScreen(self.app, "KTOX status",
                                      ktox.status_lines(self.install),
-                                     "Tools / KTOX / Status"))
+                                     "Settings / KTOX / Status"))
         elif item.label == "Modules":
             self.app.push(TextScreen(self.app, "KTOX modules",
                                      ktox.module_lines(),
-                                     "Tools / KTOX / Modules"))
+                                     "Settings / KTOX / Modules"))
         elif item.label == "Loot":
             if self.install is not None:
                 self.app.push(KtoxLootScreen(self.app, self.install))
         elif item.label == "WebUI address":
             self.app.push(TextScreen(self.app, "KTOX WebUI",
                                      self._webui_lines(),
-                                     "Tools / KTOX / WebUI"))
+                                     "Settings / KTOX / WebUI"))
         elif item.label == "KTOX WebUI":
             if ktox.webui_running():
                 self._stop()
@@ -154,6 +154,21 @@ class KtoxScreen(ListScreen):
             lines += ["", "Select KTOX WebUI to start it."]
         return lines
 
+    def _install(self) -> None:
+        self.app.require_active(
+            "",
+            "Download KTOX from GitHub and install its headless runtime on "
+            "this device. This clones /root/KTOX_Pi, copies /root/KTOx, installs "
+            "system packages and Python modules, writes KTOX services/tokens and "
+            "adds the KTOX app to Apps. It needs network access and can take "
+            "several minutes.",
+            lambda: run_output(
+                self.app, "Install KTOX",
+                lambda job: ktox.install(job),
+                "Settings / KTOX / Install", timeout=None),
+            confirm_key="KTOX", confirm_label="Install",
+        )
+
     def _start(self) -> None:
         install = self.install
         if install is None:
@@ -167,7 +182,7 @@ class KtoxScreen(ListScreen):
             lambda: run_output(
                 self.app, "KTOX WebUI",
                 lambda job: ktox.start_services(install, job),
-                "Tools / KTOX / WebUI", timeout=90),
+                "Settings / KTOX / WebUI", timeout=90),
             confirm_key="KTOX", confirm_label="Start",
         )
 
@@ -179,14 +194,14 @@ class KtoxScreen(ListScreen):
             "Stop", lambda: run_output(
                 self.app, "Stop KTOX",
                 lambda job: ktox.stop_services(job),
-                "Tools / KTOX / Stop", timeout=60),
+                "Settings / KTOX / Stop", timeout=60),
             danger=True,
         )
 
 
 class KtoxLootScreen(ListScreen):
     title = "KTOX loot"
-    breadcrumb = "Tools / KTOX / Loot"
+    breadcrumb = "Settings / KTOX / Loot"
     empty_text = "No KTOX loot files yet."
 
     def __init__(self, app, install: ktox.Install):
@@ -228,4 +243,4 @@ class KtoxLootScreen(ListScreen):
                 "to download it.",
             ]
         self.app.push(TextScreen(self.app, row["name"], lines,
-                                 "Tools / KTOX / Loot"))
+                                 "Settings / KTOX / Loot"))

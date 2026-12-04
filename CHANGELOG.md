@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.21.0 — 2026-12-03
+
+### Changed
+
+- Removed the KTOX card from **Tools** and the placeholder KTOX entry from
+  **Apps**. KTOX now appears in Apps only after it is actually installed.
+- **Settings → KTOX suite** is the installer and manager entry point.
+
+### Added
+
+- Real KTOX installer: clones `KTOX_Pi`, copies the runtime to `/root/KTOx`,
+  installs core apt/pip packages, creates WebUI tokens, writes headless
+  `ktox-device`/`ktox-webui` units and adds the native Apps shortcut.
+- The installer requires a typed `KTOX` confirmation, refuses while Cinder
+  owns the radio, and never runs KTOX's full LCD/SSH/Nexmon/autologin install.
+- The KTOX screen's primary action is now **Install KTOX** when missing.
+- `Settings` shows installed/not-installed status for the KTOX suite.
+
+### Fixed
+
+- KTOX discovery no longer treats a bare git checkout as a complete install;
+  the installer ensures `/root/KTOx` exists before reporting success.
+
 ## 0.20.0 — 2026-12-03
 
 ### Added

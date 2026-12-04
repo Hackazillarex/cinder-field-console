@@ -1,55 +1,62 @@
 # KTOX
 
-**Tools → KTOX** is a Cinder app for the separate
+**Settings → KTOX suite** is Cinder's installer and manager for the separate
 [KTOX / KTOx_Pi](https://github.com/wickednull/KTOX_Pi) suite by
 **wickednull**. KTOX is MIT-licensed and is **not bundled** with Cinder.
 
-The app detects an installed copy, starts and stops KTOX's own WebUI services,
-shows the token URL, lists its module entry points and browses its loot.
+**Install KTOX** downloads the suite from GitHub and installs its headless
+runtime on the device: source, core packages, Python modules, tokens, service
+units and the native **KTOX** app entry. It does not create a KTOX card in
+Tools, and it does not add a placeholder to Apps. The real KTOX app appears in
+**Apps** only after the install succeeds.
 
 ## What it does
 
+- Installs KTOX from GitHub with a typed `KTOX` confirmation.
 - Finds KTOX under `/root/KTOx`, `/opt/KTOx`, `/root/KTOX_Pi`,
-  `/opt/KTOX_Pi`, `/usr/local/share/KTOX_Pi` or `KTOX_HOME`.
+  `/opt/KTOx`, or `KTOX_HOME`.
 - Shows the install path, version, service states, tools and loot folder.
 - Starts `ktox-device` + `ktox-webui` (or `ktox-with-m5`) with a confirmation.
 - Stops the KTOX units and leaves loot on disk.
 - Shows the KTOX WebUI URL and the `.webui_token` value.
 - Lists KTOX's module entry points and browses `loot/` with text previews.
-- Installs a **native KTOX app** shortcut for the Apps/APPLaunch list.
+- Repairs the native **KTOX** app shortcut for the Apps/APPLaunch list.
 
-Cinder does not reimplement KTOX, patch it or copy its 80k-line codebase. The
-bridge calls the installed suite and its systemd services.
+Cinder does not reimplement KTOX or patch its 80k-line codebase. The bridge
+calls the installed suite and its services.
 
 ## Install KTOX
 
+On the device:
+
+1. Open **Settings → KTOX suite**.
+2. Select **Install KTOX**.
+3. Type `KTOX` to confirm.
+4. Let the job finish. It clones `KTOX_Pi` to `/root/KTOX_Pi`, copies the
+   runtime to `/root/KTOx`, installs core packages, creates the WebUI tokens,
+   writes `ktox-device`/`ktox-webui` units and adds the native app entry.
+5. Open **Apps → KTOX**.
+
+The Cinder installer is deliberately headless and does **not** run KTOX's full
+`install.sh`: it does not enable the Waveshare LCD unit, Nexmon, root SSH,
+autologin, Loki or the SDR suite. Those remain optional and can be added with
+KTOX's own installer if you need them.
+
 KTOX targets **Kali Linux ARM64**. Its main hardware target is a Raspberry Pi
 Zero 2W with a Waveshare 1.44" LCD HAT. On a Cardputer Zero, the headless
-WebUI and payloads are the usable path; the Waveshare LCD HAT and GPIO
-joystick are not present.
+WebUI, payloads and native menu bridge are the usable path; the Waveshare LCD
+HAT and GPIO joystick are not present.
 
-```sh
-git clone https://github.com/wickednull/KTOX_Pi
-cd KTOX_Pi
-sudo bash install.sh
-```
-
-For only the headless WebUI/M5 service:
-
-```sh
-sudo bash scripts/install_m5_service.sh
-```
-
-The installer adds `ktox`, `ktox-device` and `ktox-webui` systemd units and
-installs its Python/tool dependencies. Check with:
+Check the install:
 
 ```sh
 systemctl status ktox-device ktox-webui
+cat /tmp/ktox-app.log
 ```
 
 ## Add KTOX to Apps (native app)
 
-**Tools → KTOX → Install Apps shortcut** writes:
+The KTOX installer writes:
 
 ```text
 /usr/local/bin/ktox-app
@@ -57,7 +64,8 @@ systemctl status ktox-device ktox-webui
 ```
 
 KTOX then appears in **Apps** beside RaspyJack and other APPLaunch apps. Launch
-it from **Apps → KTOX** or from the device's launcher.
+it from **Apps → KTOX** or from the device's launcher. If the entry is missing,
+**Settings → KTOX suite → Install Apps shortcut** recreates it.
 
 The native app runs KTOX's **own 128×128 menu** fullscreen on the Cardputer:
 
@@ -86,8 +94,8 @@ Cinder's radio arbiter.
 
 ## Open the KTOX WebUI
 
-**Tools → KTOX → KTOX WebUI** starts the services after a typed `KTOX`
-confirmation and an `ACTIVE` dialog. The WebUI address screen shows:
+**Settings → KTOX suite → KTOX WebUI** starts the services after a typed
+`KTOX` confirmation and an `ACTIVE` dialog. The WebUI address screen shows:
 
 ```text
 http://<device-ip>:8080/
@@ -142,13 +150,13 @@ sudo systemctl stop ktox-webui ktox-device ktox
 
 ## Loot
 
-KTOX writes under `/root/KTOx/loot/`. **Tools → KTOX → Loot** lists recent
+KTOX writes under `/root/KTOx/loot/`. **Settings → KTOX suite → Loot** lists recent
 files and previews text-like outputs. Binary captures should be downloaded
 through KTOX's own WebUI or SSH.
 
 ## Status
 
-**Tools → KTOX → Service status** shows:
+**Settings → KTOX suite → Service status** shows:
 
 - install path and version
 - WebUI URL and token

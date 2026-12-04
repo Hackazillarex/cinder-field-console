@@ -236,7 +236,7 @@ Static check:
 | `tests/test_radio.py` | 3 | monitor/BLE leases, busy exclusion, adapter status lines |
 | `tests/test_bluetooth.py` | 10 | Active-scan parsing/dedupe, adapter fields, busy retry, baseline save/compare, posture warnings, screen wiring |
 | `tests/test_ktox_app.py` | 4 | Native KTOX key mapping/input datagrams, frame composition and shims, snapshot mode, and the Apps shortcut desktop/launcher |
-| `tests/test_ktox.py` | 6 | KTOX discovery/version, loot listing and safe previews, status/capability, radio-busy refusal, service start/stop logging and screen construction |
+| `tests/test_ktox.py` | 7 | KTOX discovery/version, loot listing and safe previews, status/capability, radio-busy refusal, service start/stop logging, installer clone/copy/unit logic and screen construction |
 | `tests/test_webui.py` | 13 | Browser key mapping/modifiers, PNG frame encoding/caching, password hashing/defaults, login/logout and session-gated HTTP, key injection into the input loop, panic endpoint, login rate limiting, unknown routes, the Settings password entry, public sign-in shell, web-driven Home/list navigation, address filtering and busy-port fallback |
 | `tests/test_wifiops.py` | 7 | PineAP pool/config, NAT/filter rules, capture discovery/cracking parsers, WPS commands/parsers, EAP config, dashboard HTTP/token/download, Wi-Fi Ops screen construction |
 | `tests/test_recon.py` | 14 | Radiotap/802.11 parsing, AP/client/probe tables, managed `iw scan` fallback, NetworkManager fallback/merge, managed interface pick, monitor detection via `iw`, Prepare monitor item, managed start fallback, cached AP mode, channel plans, JSON export, recon screens and graph |

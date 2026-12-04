@@ -267,6 +267,7 @@ def test_app_webui_lifecycle_and_settings_entry(tmp_path):
         assert "Web UI port" in labels
         assert "Web UI autostart" in labels
         assert "Web UI password" in labels
+        assert "KTOX suite" in labels
         app.draw()
 
         screen._set_webui_password("hunter2")

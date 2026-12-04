@@ -14,6 +14,14 @@ from .base import ListScreen, TextScreen
 ACCENTS = ["teal", "acid", "amber"]
 
 
+def _ktox_status() -> str:
+    try:
+        from ..hardware import ktox
+        return "installed" if ktox.discover() is not None else "not installed"
+    except Exception:
+        return "not installed"
+
+
 class SettingsScreen(ListScreen):
     title = "Settings"
     breadcrumb = "Settings"
@@ -35,6 +43,9 @@ class SettingsScreen(ListScreen):
             MenuItem("Clock in status bar", _onoff(s.show_clock), status="available", icon="clock"),
             MenuItem("Reduced motion", _onoff(s.reduced_motion), status="available", icon="settings"),
             MenuItem("Start screen", s.start_screen, status="available", icon="wifi"),
+            MenuItem("KTOX suite", _ktox_status(),
+                     status="available" if _ktox_status() == "installed"
+                     else "degraded", icon="shield"),
             MenuItem("Virtual web UI", webui_detail,
                      status="available" if ui is not None else "degraded",
                      icon="net", meta={"active": ui is not None}),
@@ -100,6 +111,9 @@ class SettingsScreen(ListScreen):
                 "Web UI password",
                 "New password (min 4; 'default' resets to admin)",
                 "", self._set_webui_password, secret=True, max_len=64)
+        elif item.label == "KTOX suite":
+            from .ktox import KtoxScreen
+            self.app.push(KtoxScreen(self.app))
         elif item.label == "Update URL":
             self.app.prompt("Update URL", "HTTPS base URL of the release feed",
                             s.update_url, self._set_update_url, max_len=200)
