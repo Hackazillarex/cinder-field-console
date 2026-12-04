@@ -81,6 +81,50 @@ def parse_gpioinfo(text: str) -> list[PinInfo]:
     return pins
 
 
+def read_lines(chip: str, lines: list[int]) -> dict[int, int]:
+    """Read several lines on one chip in a single ``gpioget`` call."""
+    if not lines:
+        return {}
+    argv = ["gpioget", "--numeric", chip, *[str(line) for line in lines]]
+    rc, out, _err = run(argv, timeout=4)
+    if rc != 0:
+        return {}
+    values = [int(token) for token in out.split() if token in ("0", "1")]
+    return {line: value for line, value in zip(lines, values)}
+
+
+def auto_pin(samples: int = 6, interval: float = 0.1) -> tuple[PinInfo | None, str]:
+    """Pick the readable pin with the most activity.
+
+    ``None`` means no pin changed state during the sample window; the caller
+    should show the demo rather than a flat line.  The check is read-only and
+    short enough to run when the screen opens.
+    """
+    pins, error = list_pins()
+    if not pins:
+        return None, error or "no readable pins"
+    groups: dict[str, list[int]] = {}
+    for pin in pins:
+        groups.setdefault(pin.chip, []).append(pin.line)
+    previous: dict[tuple[str, int], int] = {}
+    edges: dict[tuple[str, int], int] = {}
+    for index in range(max(1, samples)):
+        for chip, lines in groups.items():
+            for line, value in read_lines(chip, lines).items():
+                key = (chip, line)
+                if key in previous and previous[key] != value:
+                    edges[key] = edges.get(key, 0) + 1
+                previous[key] = value
+        if index < samples - 1 and interval > 0:
+            time.sleep(interval)
+    active = [pin for pin in pins
+              if edges.get((pin.chip, pin.line), 0) > 0]
+    if not active:
+        return pins[0], "no activity"
+    best = max(active, key=lambda pin: edges[(pin.chip, pin.line)])
+    return best, ""
+
+
 def list_pins() -> tuple[list[PinInfo], str]:
     """Return unused input pins, readable first, plus an error string."""
     if tool("gpioinfo") is None:

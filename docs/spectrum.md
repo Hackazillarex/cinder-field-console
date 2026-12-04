@@ -1,28 +1,61 @@
-# Spectrum
+# Wi-Fi Spectrum
 
-**Field → Spectrum** shows a live waterfall of nearby radio activity. It has
-two sources:
+**Field → Wi-Fi Spectrum** is Cinder's Wi-Fi channel analyzer. It has two
+sources:
 
-- **Wi-Fi** — a channel-occupancy waterfall built from ordinary Wi-Fi scans.
-  This works with the built-in radio and needs no extra hardware.
+- **Wi-Fi** — cached and live channel data from the built-in radio. This needs
+  no extra hardware.
 - **RTL-SDR** — a real frequency sweep when `rtl_power` and a compatible
   RTL-SDR dongle are installed. Receive-only.
 
-![Spectrum waterfall](screenshots/30-spectrum.png)
+![Wi-Fi Spectrum cached snapshot](screenshots/30-spectrum.png)
+
+![Channel and AP detail](screenshots/31-wifi-channels.png)
+
+![Live waterfall with max-hold envelope](screenshots/32-wifi-live.png)
 
 ## Wi-Fi source
 
-Each column is a 2.4 GHz or 5 GHz channel. The colour is the strongest AP on
-that channel; the counter is how many APs are visible. The footer shows the
-peak channel and the quietest channel.
+Opening the screen loads a cached scan and a passive `iw survey dump`
+snapshot, so it shows data immediately without transmitting.
 
-This is **channel occupancy, not a true FFT**. The BCM43439 is a Wi-Fi radio,
-not an SDR, so Cinder cannot show the raw RF spectrum with the built-in chip.
-What it can show is which channels are busy, how strong the strongest AP is,
-and where there is room.
+Each column is a 2.4 GHz or 5 GHz channel. The view combines:
 
-Starting the Wi-Fi source performs an active scan (probe requests), so it asks
-for the normal active confirmation. Nothing is uploaded.
+- **Strongest AP** on the channel, in dBm.
+- **Survey airtime** — channel busy time / active time from the driver.
+- **Noise floor** in dBm.
+- **AP count**, client count and AP-reported BSS Load.
+- **Channel width** when the AP advertises it.
+- **Security mix**, including open and WEP networks.
+- **Best channel** recommendation and **interference/congested** warnings.
+- **Max-hold envelope** (amber dots) across the visible history, so short
+  peaks do not disappear when the waterfall scrolls.
+
+The colour is a blend of signal strength and real airtime. A weak AP on a busy
+channel therefore still stands out, which is the point of a spectrum view.
+
+Press **S** to start a live scan. That performs probe requests, so it is an
+active action and asks for confirmation. Nothing is uploaded.
+
+### Channel detail
+
+Press **L** or **Enter** for a scrollable channel/AP table with:
+
+- per-channel APs, strongest dBm, noise, busy %, BSS Load, clients and width
+- the recommended channel and score
+- interference and congested channels
+- security counts
+- the strongest visible APs with SSID, channel, security and width
+
+Press **L** again after a live scan to refresh the table.
+
+### Cached vs live
+
+| State | Meaning |
+|---|---|
+| `CACHED` | a passive cached scan + survey snapshot; no probe requests |
+| `LIVE` | the continuous live scan is running |
+| `FROZEN` | the history is paused; the last frame stays on screen |
 
 ## RTL-SDR source
 
@@ -33,8 +66,7 @@ sudo apt update
 sudo apt install rtl-sdr
 ```
 
-Plug in a compatible dongle, then press **M** in Spectrum to switch sources.
-Presets:
+Plug in a compatible dongle, then press **M** to switch sources. Presets:
 
 | Preset | Range | Typical use |
 |---|---|---|
@@ -52,11 +84,12 @@ release. The SDR path is passive.
 
 | Key | Action |
 |---|---|
-| `S` | Start / stop |
+| `S` | Start / stop live Wi-Fi scan |
 | `M` | Switch Wi-Fi / RTL-SDR source |
 | `B` | Cycle band or SDR preset |
-| `F` | Freeze / unfreeze the waterfall |
-| `E` | Export the current history to CSV |
+| `L` / `Enter` | Channel and AP detail |
+| `F` | Freeze / unfreeze |
+| `E` | Export CSV + JSON |
 | `?` | Help |
 | `Esc` | Back |
 
@@ -64,14 +97,21 @@ Exports are written to:
 
 ```text
 /var/lib/cinder/spectrum/spectrum-<timestamp>.csv
+/var/lib/cinder/spectrum/spectrum-<timestamp>.json
 ```
+
+The CSV has per-channel dBm, normalised level, busy % and noise. The JSON also
+includes the full metadata, AP rows, best channel and security counts.
 
 ## Limits
 
-- Wi-Fi history is built from scan results, so it updates at scan speed, not
-  at FFT speed.
-- The 5 GHz view depends on what the adapter and regulatory domain report.
-- RTL-SDR needs USB power and a free dongle. If `rtl_power` is missing, `M`
+- This is **channel occupancy and airtime, not a raw FFT**. The BCM43439 is a
+  Wi-Fi radio, not an SDR. A true spectrum needs an RTL-SDR dongle.
+- `iw survey dump` is driver-dependent. If it reports nothing, the screen says
+  `signal only` and still shows AP/channel data.
+- BSS Load is optional in beacons. APs that do not advertise it show 0%.
+- Cached `nmcli` data has no BSS Load or channel width; the survey snapshot
+  still provides busy/noise.
+- Wi-Fi history updates at scan speed, not FFT speed.
+- RTL-SDR needs USB power and a free dongle. If `rtl_power` is missing, **M**
   reports that the source is unavailable.
-- A second process using the dongle will make `rtl_power` fail; close it and
-  start again.

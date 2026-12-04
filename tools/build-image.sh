@@ -144,9 +144,11 @@ stat /opt/cinder/tools/notify_github.py
 stat /opt/cinder/cinder/hardware/spectrum.py
 stat /opt/cinder/cinder/screens/spectrum.py
 stat /opt/cinder/docs/spectrum.md
+stat /opt/cinder/cinder/hardware/loot.py
+stat /opt/cinder/cinder/screens/loot.py
+stat /opt/cinder/docs/loot.md
 stat /opt/cinder/cinder/hardware/gpio_analyzer.py
 stat /opt/cinder/cinder/screens/gpio_analyzer.py
-stat /opt/cinder/docs/gpio-analyzer.md
 stat /opt/cinder/cinder/webterm.py
 stat /opt/cinder/docs/ktox.md
 stat /etc/systemd/system/cinder.service

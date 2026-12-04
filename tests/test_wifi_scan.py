@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from cinder.hardware.wifi import (
+    freq_to_channel,
     parse_iw_scan,
+    parse_survey,
     security_from_block,
     signal_from_dbm,
     vendor_for,
@@ -21,6 +23,11 @@ SAMPLE = """BSS 98:03:8e:cf:99:75(on wlan0)
 		 * Authentication suites: PSK
 	BSS Load:
 		 * station count: 3
+		 * channel utilization: 42/255
+	HT operation:
+		 * primary channel: 6
+		 * secondary channel offset: above
+		 * STA channel width: 40 MHz
 BSS 6c:4b:b4:fb:cf:34(on wlan0) -- associated
 	freq: 2437.0
 	signal: -49.00 dBm
@@ -66,6 +73,8 @@ def test_parse_iw_scan_extracts_fields():
     assert first.freq == "2437"
     assert first.security == "WPA2"
     assert first.clients == 3
+    assert first.utilization == 42
+    assert first.width_mhz == 40
     hidden = by_bssid["6c:4b:b4:fb:cf:34"]
     assert hidden.ssid == ""
     assert hidden.security == "WPA2/3"
@@ -129,3 +138,50 @@ def test_scanner_accumulates_networks_across_cycles(monkeypatch):
     assert revision == cycles
     assert scanner.total_seen == 2
     assert {n.ssid for n in nets} == {"FIRST", "SECOND"}
+
+
+SURVEY = """Survey data from wlan0
+	frequency:			2437 MHz [in use]
+	noise:				-92 dBm
+	channel active time:		1000 ms
+	channel busy time:		640 ms
+	channel receive time:		400 ms
+	channel transmit time:		12 ms
+Survey data from wlan0
+	frequency:			5180 MHz
+	noise:				-95 dBm
+	channel active time:		1000 ms
+	channel busy time:		125 ms
+	channel receive time:		80 ms
+	channel transmit time:		0 ms
+"""
+
+
+def test_freq_to_channel():
+    assert freq_to_channel(2412) == 1
+    assert freq_to_channel(2437) == 6
+    assert freq_to_channel(2484) == 14
+    assert freq_to_channel(5180) == 36
+    assert freq_to_channel(1234) is None
+
+
+def test_parse_survey_airtime_and_noise():
+    rows = parse_survey(SURVEY)
+    assert len(rows) == 2
+    assert rows[0].channel == 6
+    assert rows[0].noise == -92
+    assert rows[0].busy_pct == 64.0
+    assert rows[0].in_use is True
+    assert rows[1].channel == 36
+    assert rows[1].busy_pct == 12.5
+
+
+def test_parse_iw_scan_derives_5ghz_channel_from_frequency():
+    text = ("BSS 02:aa:bb:cc:dd:ee(on wlan0)\n"
+            "\tfreq: 5180.0\n"
+            "\tsignal: -61.00 dBm\n"
+            "\tSSID: five-ghz\n"
+            "\tRSN:\t * Version: 1\n")
+    entry = parse_iw_scan(text)[0]
+    assert entry.channel == "36"
+    assert entry.freq == "5180"
