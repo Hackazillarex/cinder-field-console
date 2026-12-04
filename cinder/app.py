@@ -104,6 +104,9 @@ class App:
             "recon": cap("recon", "Recon", ["iw"], hardware=True, verified=True,
                          note="passive AP/client/probe recon; cached AP fallback, "
                               "monitor adapter for full capture"),
+            "spectrum": cap("spectrum", "Spectrum", ["iw"], hardware=True,
+                            note="Wi-Fi channel waterfall; a true spectrum needs "
+                                 "rtl_power and an RTL-SDR dongle"),
             "zerodesk": cap("zerodesk", "ZeroDesk", ["systemctl"], hardware=False,
                             verified=True,
                             note="browser desktop service; CINDER manages the "

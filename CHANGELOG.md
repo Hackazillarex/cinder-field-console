@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.27.0 — 2026-12-04
+
+### Added
+
+- **Spectrum** under **Field** with a live Wi-Fi channel waterfall for 2.4 GHz
+  and 5 GHz. It shows channel occupancy, the strongest AP, the peak channel,
+  the quietest channel and AP counts.
+- Optional **RTL-SDR** source through `rtl_power`, with FM, airband, 433, 868,
+  915 and 2.4 GHz presets and CSV export. Receive-only.
+- **GPIO → Logic monitor**: a read-only live trace of one GPIO line with
+  transitions, estimated frequency, duty cycle and sample count.
+- **GPIO → I2C devices**: a named inventory for common addresses on bus 1.
+- `docs/spectrum.md`, `docs/gpio-analyzer.md` and screenshots.
+
+### Notes
+
+- The built-in BCM43439 is not an SDR. The Wi-Fi view is channel occupancy,
+  not a raw FFT. A true spectrum needs an RTL-SDR dongle.
+- The GPIO monitor polls `gpioget` at roughly 30 Hz. It is not a UART/SPI
+  decoder, and GPIO writes remain disabled by design.
+
+### Tests
+
+- Added spectrum aggregation, RTL-SDR parsing, session/export, waterfall
+  rendering, GPIO edge/frequency, I2C parsing and screen tests.
+
 ## 0.26.2 — 2026-12-04
 
 ### Changed

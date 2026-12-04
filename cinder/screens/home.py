@@ -37,6 +37,7 @@ MODULES = [
     ("recon", "Recon", "net", "APs + clients", "field"),
     ("lora", "LoRa", "net", "APRS", "field"),
     ("rfops", "RF Ops", "net", "2 field tools", "field"),
+    ("spectrum", "Spectrum", "net", "waterfall", "field"),
     ("planes", "Planes", "net", "aircraft", "field"),
     # Network
     ("net", "Network", "net", "tools", "network"),
@@ -557,6 +558,9 @@ def _make_screen(app, key: str):
     if key == "rfops":
         from .rfops import RFOpsScreen
         return RFOpsScreen(app)
+    if key == "spectrum":
+        from .spectrum import SpectrumScreen
+        return SpectrumScreen(app)
     if key == "zerodesk":
         from .zerodesk import ZeroDeskScreen
         return ZeroDeskScreen(app)
