@@ -110,7 +110,7 @@ def do_scan(iface: str, out: list[str]) -> int:
     # Port scan
     api.progress(30, f"scanning {live} hosts")
     api.log(f"scanning {live} hosts on {len(SCAN_PORTS.split(','))} ports...")
-    r = api.run(["nmap", "-sS", "-p", SCAN_PORTS, "-sV", cidr], timeout=550)
+    r = api.run(["nmap", "-sT", "-p", SCAN_PORTS, cidr], timeout=550)
 
     if r.ok:
         scan_data = r.stdout

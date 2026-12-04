@@ -131,18 +131,29 @@ def main() -> int:
         hash_count = 0
         start = time.time()
 
-        while proc.poll() is None:
+        while True:
             if api.stop_requested():
                 api.log("stop requested — terminating Responder")
                 break
 
+            if proc.poll() is not None:
+                # Responder exited on its own
+                remaining = proc.stdout.read()
+                if remaining:
+                    for l in remaining.strip().split("\n"):
+                        output_lines.append(l)
+                        api.log(l)
+                api.log(f"!Responder exited with code {proc.returncode}")
+                break
+
             line = proc.stdout.readline()
             if not line:
-                time.sleep(0.1)
+                api.sleep(0.5)
                 continue
 
             line = line.rstrip()
             output_lines.append(line)
+            api.log(line)
 
             # Count captured hashes
             if "NTLMv" in line or "Hash" in line.lower():

@@ -236,7 +236,7 @@ def main() -> int:
                     cleanup_cmds.append(
                         f"sshpass -p {ssh_pass} ssh -o StrictHostKeyChecking=no "
                         f"{ssh_user}@{target_ip} "
-                        f"\"powershell -c 'Get-Process powershell | Stop-Process -Force'\""
+                        f"\"taskkill /F /IM powershell.exe\""
                     )
                     cleanup_cmds.append(
                         f"sshpass -p {ssh_pass} ssh -o StrictHostKeyChecking=no "
