@@ -208,6 +208,8 @@ class ScanEntry:
     clients: int = 0
     first_seen: float = 0.0
     last_seen: float = 0.0
+    utilization: int = 0      # AP-reported BSS Load, 0..255
+    width_mhz: int = 0        # primary/STA channel width
 
     @property
     def signal(self) -> int:
@@ -216,6 +218,79 @@ class ScanEntry:
     @property
     def display(self) -> str:
         return f"{signal_bar(self.signal)} {self.ssid or '<hidden>'}"
+
+
+def freq_to_channel(freq) -> int | None:
+    """Map a centre frequency in MHz to a Wi-Fi channel number."""
+    try:
+        mhz = int(float(freq))
+    except (TypeError, ValueError):
+        return None
+    if mhz == 2484:
+        return 14
+    if 2412 <= mhz <= 2472:
+        return (mhz - 2407) // 5
+    if 5000 < mhz < 5925:
+        return (mhz - 5000) // 5
+    return None
+
+
+@dataclass
+class Survey:
+    """One ``iw survey dump`` entry: real airtime and noise for a channel."""
+
+    frequency: int
+    noise: int = 0
+    active_ms: int = 0
+    busy_ms: int = 0
+    receive_ms: int = 0
+    transmit_ms: int = 0
+    in_use: bool = False
+
+    @property
+    def channel(self) -> int | None:
+        return freq_to_channel(self.frequency)
+
+    @property
+    def busy_pct(self) -> float:
+        if self.active_ms <= 0:
+            return 0.0
+        return max(0.0, min(100.0, self.busy_ms * 100.0 / self.active_ms))
+
+
+def parse_survey(text: str) -> list[Survey]:
+    """Parse ``iw dev <iface> survey dump`` output."""
+    rows: list[Survey] = []
+    for block in re.split(r"(?m)^Survey data from ", text)[1:]:
+        mf = re.search(r"frequency:\s*(\d+)\s*MHz", block)
+        if mf is None:
+            continue
+        def number(pattern: str) -> int:
+            match = re.search(pattern, block)
+            return int(match.group(1)) if match else 0
+        rows.append(Survey(
+            frequency=int(mf.group(1)),
+            noise=number(r"noise:\s*(-?\d+)\s*dBm"),
+            active_ms=number(r"channel active time:\s*(\d+)\s*ms"),
+            busy_ms=number(r"channel busy time:\s*(\d+)\s*ms"),
+            receive_ms=number(r"channel receive time:\s*(\d+)\s*ms"),
+            transmit_ms=number(r"channel transmit time:\s*(\d+)\s*ms"),
+            in_use="[in use]" in block,
+        ))
+    return rows
+
+
+def survey_dump(iface: str | None = None) -> list[Survey]:
+    """Read channel busy/noise counters.  This is passive."""
+    if tool("iw") is None:
+        return []
+    target = iface or (interfaces()[0] if interfaces() else "")
+    if not target:
+        return []
+    rc, out, _err = run(["iw", "dev", target, "survey", "dump"], timeout=6)
+    if rc != 0:
+        return []
+    return parse_survey(out)
 
 
 def signal_from_dbm(dbm: int) -> int:
@@ -297,6 +372,10 @@ def parse_iw_scan(text: str) -> list[ScanEntry]:
         mf = re.search(r"freq:\s*(\d+)", rest)
         if mf:
             freq = mf.group(1)
+        if not channel and freq:
+            derived = freq_to_channel(freq)
+            if derived is not None:
+                channel = str(derived)
         ssid = ""
         ms = re.search(r"(?m)^\s*SSID: (.*)", rest)
         if ms:
@@ -305,6 +384,16 @@ def parse_iw_scan(text: str) -> list[ScanEntry]:
         mst = re.search(r"station count:\s*(\d+)", rest)
         if mst:
             clients = int(mst.group(1))
+        utilization = 0
+        mu = re.search(r"channel utilization:\s*(\d+)/255", rest)
+        if mu:
+            utilization = int(mu.group(1))
+        width = 0
+        mw = re.search(r"(?:STA )?channel width:\s*(\d+)\s*MHz", rest)
+        if mw is None:
+            mw = re.search(r"channel width:\s*\d+\s*\((\d+)\s*MHz\)", rest)
+        if mw:
+            width = int(mw.group(1))
         entries.append(ScanEntry(
             bssid=bssid,
             ssid=ssid,
@@ -314,6 +403,8 @@ def parse_iw_scan(text: str) -> list[ScanEntry]:
             security=security_from_block(first + "\n" + rest),
             vendor=vendor_for(bssid),
             clients=clients,
+            utilization=utilization,
+            width_mhz=width,
         ))
     return entries
 
@@ -385,6 +476,8 @@ class WifiScanner:
                             existing.security = e.security
                             existing.vendor = e.vendor or existing.vendor
                             existing.clients = e.clients
+                            existing.utilization = e.utilization or existing.utilization
+                            existing.width_mhz = e.width_mhz or existing.width_mhz
                             existing.last_seen = now
                     # Drop networks that have been gone for a while.
                     stale = [k for k, v in self._networks.items() if now - v.last_seen > 20.0]
@@ -402,10 +495,11 @@ def sim_scan_entries() -> list[ScanEntry]:
     now = time.monotonic()
     return [
         ScanEntry("02:11:22:33:44:55", "FIELD-LAB", -44, "6", "2437", "WPA2",
-                  "M5Stack", 3, now, now),
+                  "M5Stack", 3, now, now, utilization=64, width_mhz=40),
         ScanEntry("02:aa:bb:cc:dd:ee", "cinder-demo", -58, "11", "2462", "WPA2/3",
-                  "Raspberry Pi", 1, now, now),
+                  "Raspberry Pi", 1, now, now, utilization=18, width_mhz=20),
         ScanEntry("02:de:ad:be:ef:01", "guest-open", -72, "1", "2412", "open",
-                  "TP-Link", 0, now, now),
-        ScanEntry("02:00:00:00:00:09", "", -81, "36", "5180", "WPA3", "", 0, now, now),
+                  "TP-Link", 0, now, now, utilization=8, width_mhz=20),
+        ScanEntry("02:00:00:00:00:09", "", -81, "36", "5180", "WPA3", "", 0,
+                  now, now, utilization=12, width_mhz=80),
     ]

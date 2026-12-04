@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.28.0 — 2026-12-04
+
+### Added
+
+- **Wi-Fi Spectrum now uses real airtime and noise**, not just AP counts:
+  `iw survey dump` provides per-channel busy %, active time and noise floor.
+- **BSS Load and channel width** are parsed from AP beacons: station count,
+  channel utilization (0–255) and 20/40/80/160 MHz width.
+- **Best-channel recommendation** for 2.4 GHz uses only the non-overlapping
+  1/6/11 candidates and accounts for adjacent-channel overlap. 5 GHz scores
+  every channel.
+- **Interference and congestion flags**: high airtime with no AP is labelled
+  interference; high airtime with APs is labelled congested.
+- **Channel/AP detail** with **L** or **Enter**: per-channel APs, strongest
+  dBm, noise, busy %, BSS Load, clients, width, security mix and top APs.
+- **CSV + JSON export** now includes busy/noise columns and the full channel,
+  AP, best-channel and security metadata.
+- Cached opening now includes a passive survey snapshot, so airtime/noise
+  appear immediately without transmitting.
+
+### Changed
+
+- Waterfall colour blends AP signal with real airtime, so weak APs on busy
+  channels are visible.
+- The footer shows noise, busy %, best channel and interference/congestion.
+- Survey counters refresh every few seconds during a live scan.
+
+### Notes
+
+- `iw survey dump` is driver-dependent. If it is unavailable, the screen falls
+  back to signal-only data and says so.
+- BSS Load is optional in beacons; APs that omit it show 0%.
+- This is still channel occupancy/airtime, not a raw FFT. A true spectrum needs
+  an RTL-SDR dongle.
+
+### Tests
+
+- Added survey/busy/noise merge, BSS Load, width, best-channel, interference,
+  detail rendering and CSV+JSON export tests.
+
 ## 0.27.3 — 2026-12-04
 
 ### Changed

@@ -135,13 +135,15 @@ service; use the exact URL from **Settings → Web UI address**.
 
 ## Wi-Fi Spectrum
 
-**Field → Wi-Fi Spectrum** is a live Wi-Fi channel waterfall. It loads a cached
-Wi-Fi scan as soon as it opens, so you see 2.4 GHz/5 GHz occupancy immediately
-without transmitting. **S** starts a live scan (confirmed); **B** switches band;
-**F** freezes; **E** exports CSV.
+**Field → Wi-Fi Spectrum** is a Wi-Fi channel analyzer. It loads a cached scan
+and a passive `iw survey dump` snapshot as soon as it opens, so you see
+2.4 GHz/5 GHz activity immediately without transmitting.
 
-Each column is a channel. Colour is the strongest AP on that channel, and the
-footer shows the peak channel, AP count and quietest channel.
+It blends AP signal strength with real **channel airtime busy %**, noise floor,
+AP/client counts, BSS Load, channel width and security. It recommends the best
+1/6/11 channel, flags interference and congested channels, and **L** opens a
+scrollable channel/AP detail table. **S** starts a live scan (confirmed),
+**B** switches band, **F** freezes and **E** exports CSV+JSON.
 
 If `rtl_power` and an RTL-SDR dongle are installed, **M** switches to a real
 frequency sweep for FM, airband, 433/868/915 MHz or 2.4 GHz. See

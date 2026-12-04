@@ -76,6 +76,7 @@ class SpectrumScreen(Screen):
             app.spectrum_session = session
         self.session = session
         self._last_tick = 0.0
+        self._child = False
         self._sync_subtitle()
 
     def _sync_subtitle(self) -> None:
@@ -85,14 +86,14 @@ class SpectrumScreen(Screen):
         elif self.session.running():
             state = "live"
         elif self.session.rows:
-            state = "cached"
+            state = "live history" if self.session.live_seen else "cached"
         else:
             state = "stopped"
         self.subtitle = f"{source} {self.session.band} · {state}"
 
     def hints(self):
-        return [("s", "Start live"), ("m", "Source"), ("b", "Band"),
-                ("f", "Freeze"), ("esc", "Back")]
+        return [("s", "Live"), ("b", "Band"), ("l", "Channels"),
+                ("?", "More")]
 
     def on_enter(self) -> None:
         if self.session.source == "wifi" and not self.session.running():
@@ -100,7 +101,16 @@ class SpectrumScreen(Screen):
         self._sync_subtitle()
 
     def on_exit(self) -> None:
+        if self._child:
+            # A detail/help/export screen is on top. Keep the live scan going
+            # so returning does not wipe the waterfall.
+            self._child = False
+            return
         self.session.stop()
+
+    def _push_child(self, screen) -> None:
+        self._child = True
+        self.app.push(screen)
 
     def _start(self) -> None:
         if self.session.source == "wifi":
@@ -124,7 +134,17 @@ class SpectrumScreen(Screen):
             self.app.back()
             return True
         if key == "?" or key == "help":
-            self.app.push(TextScreen(self.app, "Spectrum", _help_lines(), "Spectrum / Help"))
+            self._push_child(TextScreen(
+                self.app, "Spectrum", _help_lines(), "Spectrum / Help"))
+            return True
+        if key in ("l", "enter"):
+            latest = self.session.latest()
+            if latest is None or latest.meta.get("kind") != "wifi":
+                self.app.toast("no Wi-Fi channel data yet")
+                return True
+            self._push_child(TextScreen(
+                self.app, "Channels", _channel_lines(latest),
+                "Spectrum / Channels"))
             return True
         if key == "s":
             if self.session.running():
@@ -166,6 +186,7 @@ class SpectrumScreen(Screen):
             if not self.session.rows:
                 self.app.toast("nothing to export yet")
                 return True
+            self._child = True
             run_output(self.app, "Spectrum export",
                        lambda job: self.session.export(job),
                        "Spectrum / Export", timeout=30)
@@ -190,7 +211,7 @@ class SpectrumScreen(Screen):
         x0, y0, x1, y1 = self.body_rect()
         stats = self.session.status()
 
-        image_h = max(20, (y1 - y0) - 30)
+        image_h = max(20, (y1 - y0) - 40)
         latest = self.session.latest()
         cached_only = (latest is not None and not stats["running"]
                        and latest.meta.get("cached")
@@ -204,6 +225,7 @@ class SpectrumScreen(Screen):
         else:
             image = waterfall_image(self.session.rows, x1 - x0 + 1, image_h)
             c.image.paste(image, (x0, y0))
+            self._draw_hold(c, x0, y0, x1, image_h)
         c.rect((x0 - 1, y0 - 1, x1 + 1, y0 + image_h), outline=theme.LINE)
 
         if latest is None:
@@ -222,17 +244,39 @@ class SpectrumScreen(Screen):
                 c.text((tx, tick_y), label, theme.SMALL_FONT,
                        theme.TEXT_FAINT, anchor="ma" if fraction > 0.05 else "la")
 
-        stat_y = y1 - 8
+        stat_y = y1 - 6
         if latest is not None:
             left = f"peak {latest.peak_label}  {latest.peak_dbm:.0f} dBm"
             c.text((x0, stat_y), left, theme.SMALL_FONT, theme.AMBER, anchor="lm")
             if latest.meta.get("kind") == "wifi":
-                right = (f"{latest.meta.get('aps', 0)} APs · quiet ch "
-                         f"{latest.meta.get('quiet_channel', '-')}")
+                right = (f"{latest.meta.get('aps', 0)} APs · "
+                         f"{latest.meta.get('clients_total', 0)} clients")
             else:
                 right = f"{len(latest.values)} bins · {latest.band}"
             c.text((x1, stat_y), right, theme.SMALL_FONT,
                    theme.TEXT_DIM, anchor="rm")
+            metric_y = y1 - 18
+            if latest.meta.get("kind") == "wifi":
+                if latest.meta.get("metric") == "airtime":
+                    interference = latest.meta.get("interference") or []
+                    congested = latest.meta.get("congested") or []
+                    text = (f"noise {stats['noise']} dBm · "
+                            f"busy {stats['busy']:.0f}% · "
+                            f"best ch {stats['best']}")
+                    colour = theme.TEXT_DIM
+                    if interference:
+                        text += " · interference ch " + ",".join(
+                            str(ch) for ch in interference[:3])
+                        colour = theme.RED
+                    elif congested:
+                        text += " · congested ch " + ",".join(
+                            str(ch) for ch in congested[:3])
+                        colour = theme.AMBER
+                else:
+                    text = "signal only · no survey counters"
+                    colour = theme.TEXT_FAINT
+                c.text((x0, metric_y), c.fit(text, x1 - x0, theme.SMALL_FONT),
+                       theme.SMALL_FONT, colour, anchor="lm")
         if stats["frozen"]:
             c.text((x1, y0 + 2), "FROZEN", theme.SMALL_FONT, theme.AMBER,
                    bold=True, anchor="ra")
@@ -240,7 +284,8 @@ class SpectrumScreen(Screen):
             c.text((x1, y0 + 2), "LIVE", theme.SMALL_FONT, theme.ACID,
                    bold=True, anchor="ra")
         elif self.session.rows:
-            c.text((x1, y0 + 2), "CACHED", theme.SMALL_FONT, theme.TEXT_DIM,
+            label = "PAUSED" if stats["live_seen"] else "CACHED"
+            c.text((x1, y0 + 2), label, theme.SMALL_FONT, theme.TEXT_DIM,
                    bold=True, anchor="ra")
         if stats["error"]:
             c.text((x0, y0 + 12), c.fit(stats["error"], x1 - x0 - 8,
@@ -249,6 +294,22 @@ class SpectrumScreen(Screen):
         self.right_hint = f"{stats['source']} {stats['band']}"
         draw_bottom_bar(c, self)
 
+
+    def _draw_hold(self, c: Canvas, x0: int, y0: int, x1: int,
+                   height: int) -> None:
+        """Amber max-hold envelope across the visible history."""
+        rows = list(self.session.rows)
+        if len(rows) < 2:
+            return
+        count = len(rows[-1].bins)
+        if count < 2:
+            return
+        for index in range(count):
+            peak = max((row.bins[index] if index < len(row.bins) else 0.0)
+                       for row in rows)
+            x = x0 + int(index / (count - 1) * max(1, x1 - x0))
+            y = y0 + height - 1 - int(peak * max(1, height - 2))
+            c.rect((x - 1, y - 1, x + 1, y + 1), fill=theme.AMBER)
 
     def _draw_cached(self, c: Canvas, row: spectrum.SpectrumRow,
                      x0: int, y0: int, x1: int, height: int) -> None:
@@ -268,19 +329,85 @@ class SpectrumScreen(Screen):
         c.line((x0, base, x1, base), fill=theme.LINE)
 
 
+def _channel_lines(row: spectrum.SpectrumRow) -> list[str]:
+    meta = row.meta
+    channels = list(meta.get("channels") or [])
+    counts = list(meta.get("counts") or [])
+    noise = list(meta.get("noise") or [])
+    busy = list(meta.get("busy") or [])
+    bss_load = list(meta.get("bss_load") or [])
+    clients = list(meta.get("clients") or [])
+    widths = list(meta.get("widths") or [])
+    lines = [
+        f"# {row.band}",
+        ("airtime from iw survey dump" if meta.get("metric") == "airtime"
+         else "signal only; driver did not report survey counters"),
+        f"best ch {meta.get('best_channel', '-')}  "
+        f"score {meta.get('best_score', '-')}",
+        "interference: " + (", ".join(
+            f"ch{channel}" for channel in meta.get("interference") or [])
+            or "none detected"),
+        "congested: " + (", ".join(
+            f"ch{channel}" for channel in meta.get("congested") or [])
+            or "none"),
+        "",
+        "ch  APs   dBm  noise  busy  util  cli width",
+    ]
+    for index, channel in enumerate(channels):
+        width = "/".join(str(value) for value in
+                         (widths[index] if index < len(widths) else []) if value)
+        lines.append(
+            f"{channel:>3} {counts[index]:>4} {row.values[index]:>5.0f} "
+            f"{noise[index]:>5} {busy[index]:>4.0f}% "
+            f"{bss_load[index]:>4.0f}% {clients[index]:>4} {width or '-':>5}")
+    lines += [
+        "",
+        "# security",
+    ]
+    security = meta.get("security") or {}
+    if security:
+        for label, count in sorted(security.items()):
+            lines.append(f"  {label:<10} {count}")
+    else:
+        lines.append("  no APs in this snapshot")
+    lines += ["", "# APs"]
+    rows = meta.get("ap_rows") or []
+    if rows:
+        for ap in rows[:12]:
+            width = f"{ap.get('width')}MHz" if ap.get("width") else "-"
+            lines.append(
+                f"{ap.get('dbm', 0):>5.0f} ch{ap.get('channel', '?'):<3} "
+                f"{str(ap.get('security', 'open')):<8} {width:<6} "
+                f"{str(ap.get('ssid', ''))[:18]}")
+    else:
+        lines.append("  no APs cached/visible")
+    lines += [
+        "",
+        "Columns: APs, strongest dBm, noise dBm,",
+        "survey busy %, AP BSS Load %, clients,",
+        "channel width.  Lower best score is better.",
+    ]
+    return lines
+
+
 def _help_lines() -> list[str]:
     return [
-        "# Spectrum",
-        "A waterfall of nearby radio activity.",
+        "# Wi-Fi Spectrum",
+        "A live view of nearby Wi-Fi activity.",
         "",
         "# Wi-Fi source",
-        "Each column is a 2.4/5 GHz channel. The",
-        "colour is the strongest AP on that channel;",
-        "the counter is how many APs are visible.",
+        "Each column is a 2.4/5 GHz channel.",
+        "Colour blends AP signal with real airtime",
+        "busy from the driver survey counters, so a",
+        "busy channel with weak APs still shows up.",
         "",
-        "Opening the screen loads a cached scan, so",
-        "you see Wi-Fi immediately. S starts a live",
-        "scan (active, confirmed). Nothing uploads.",
+        "Opening the screen loads a cached scan and",
+        "survey snapshot, so you see Wi-Fi immediately.",
+        "S starts a live scan (active, confirmed).",
+        "",
+        "The footer shows noise, busy %, the best",
+        "channel and any interference candidates.",
+        "L opens the channel/AP detail table.",
         "",
         "# RTL-SDR source",
         "If rtl_power is installed and a compatible",
@@ -289,11 +416,11 @@ def _help_lines() -> list[str]:
         "868, 915 and 2.4G. Receive-only.",
         "",
         "# Keys",
-        "S start/stop   M source   B band",
-        "F freeze       E export CSV",
-        "Esc back",
+        "S live   B band   L channels   F freeze",
+        "M source  E export CSV+JSON  Esc back",
         "",
         "Exports go to /var/lib/cinder/spectrum.",
         "The built-in radio cannot show a true FFT;",
-        "the Wi-Fi view is channel occupancy.",
+        "the Wi-Fi view is channel occupancy, AP",
+        "load and airtime, not a raw SDR spectrum.",
     ]
