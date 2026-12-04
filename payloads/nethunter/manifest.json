@@ -1,0 +1,16 @@
+{
+  "id": "nethunter",
+  "name": "NetHunter",
+  "version": "1.0.0",
+  "author": "Hackazillarex",
+  "description": "Red team network enumeration with FTP credential spray, SSH recon, SMB enum, and HTTP path discovery.",
+  "category": "network",
+  "risk": "active",
+  "timeout": 600,
+  "entry": "main.py",
+  "requires": ["nmap", "curl"],
+  "args": [
+    {"name": "iface", "label": "Interface (wlan0/eth0)", "default": "wlan0"},
+    {"name": "action", "label": "Action (scan/ftp/ssh/smb/http/all)", "default": "scan"}
+  ]
+}

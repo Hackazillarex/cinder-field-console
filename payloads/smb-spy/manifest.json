@@ -1,0 +1,15 @@
+{
+  "id": "smb-spy",
+  "name": "SMB Spy",
+  "version": "1.0.0",
+  "author": "Hackazillarex",
+  "description": "Discover SMB hosts on the local network via port 445 scan.",
+  "category": "network",
+  "risk": "active",
+  "timeout": 180,
+  "entry": "main.py",
+  "requires": ["nmap"],
+  "args": [
+    {"name": "iface", "label": "Interface (wlan0/eth0)", "default": "wlan0"}
+  ]
+}
