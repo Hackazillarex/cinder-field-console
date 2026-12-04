@@ -65,8 +65,8 @@ def waterfall_image(rows, width: int, height: int) -> Image.Image:
 
 
 class SpectrumScreen(Screen):
-    title = "Spectrum"
-    breadcrumb = "Field / Spectrum"
+    title = "Wi-Fi Spectrum"
+    breadcrumb = "Field / Wi-Fi"
 
     def __init__(self, app):
         super().__init__(app)
@@ -80,16 +80,23 @@ class SpectrumScreen(Screen):
 
     def _sync_subtitle(self) -> None:
         source = "WI-FI" if self.session.source == "wifi" else "RTL-SDR"
-        state = "live" if self.session.running() else "stopped"
         if self.session.frozen:
             state = "frozen"
+        elif self.session.running():
+            state = "live"
+        elif self.session.rows:
+            state = "cached"
+        else:
+            state = "stopped"
         self.subtitle = f"{source} {self.session.band} · {state}"
 
     def hints(self):
-        return [("s", "Start/Stop"), ("m", "Source"), ("b", "Band"),
+        return [("s", "Start live"), ("m", "Source"), ("b", "Band"),
                 ("f", "Freeze"), ("esc", "Back")]
 
     def on_enter(self) -> None:
+        if self.session.source == "wifi" and not self.session.running():
+            self.session.preview()
         self._sync_subtitle()
 
     def on_exit(self) -> None:
@@ -136,11 +143,15 @@ class SpectrumScreen(Screen):
                 self.app.toast(f"SDR unavailable: {why}" if not ok else "no other source")
             else:
                 self.app.toast(f"source: {after}")
+            if after == "wifi" and not self.session.running():
+                self.session.preview()
             self._sync_subtitle()
             self.app.invalidate()
             return True
         if key == "b":
             band = self.session.cycle_band()
+            if self.session.source == "wifi" and not self.session.running():
+                self.session.preview()
             self.app.toast(f"band: {band}")
             self._sync_subtitle()
             self.app.invalidate()
@@ -180,11 +191,21 @@ class SpectrumScreen(Screen):
         stats = self.session.status()
 
         image_h = max(20, (y1 - y0) - 30)
-        image = waterfall_image(self.session.rows, x1 - x0 + 1, image_h)
-        c.image.paste(image, (x0, y0))
+        latest = self.session.latest()
+        cached_only = (latest is not None and not stats["running"]
+                       and latest.meta.get("cached")
+                       and len(self.session.rows) <= 2)
+        if cached_only:
+            self._draw_cached(c, latest, x0, y0, x1, image_h)
+            if latest.meta.get("aps", 0) == 0:
+                c.text(((x0 + x1) // 2, y0 + image_h // 2),
+                       "no cached APs · S to scan live", theme.SMALL_FONT,
+                       theme.TEXT_FAINT, anchor="mm")
+        else:
+            image = waterfall_image(self.session.rows, x1 - x0 + 1, image_h)
+            c.image.paste(image, (x0, y0))
         c.rect((x0 - 1, y0 - 1, x1 + 1, y0 + image_h), outline=theme.LINE)
 
-        latest = self.session.latest()
         if latest is None:
             c.text(((x0 + x1) // 2, y0 + image_h // 2),
                    "waiting for a scan" if stats["running"] else "press S to start",
@@ -218,12 +239,33 @@ class SpectrumScreen(Screen):
         elif stats["running"]:
             c.text((x1, y0 + 2), "LIVE", theme.SMALL_FONT, theme.ACID,
                    bold=True, anchor="ra")
+        elif self.session.rows:
+            c.text((x1, y0 + 2), "CACHED", theme.SMALL_FONT, theme.TEXT_DIM,
+                   bold=True, anchor="ra")
         if stats["error"]:
             c.text((x0, y0 + 12), c.fit(stats["error"], x1 - x0 - 8,
                                        theme.SMALL_FONT),
                    theme.SMALL_FONT, theme.RED)
         self.right_hint = f"{stats['source']} {stats['band']}"
         draw_bottom_bar(c, self)
+
+
+    def _draw_cached(self, c: Canvas, row: spectrum.SpectrumRow,
+                     x0: int, y0: int, x1: int, height: int) -> None:
+        """A cached scan is a snapshot, so draw bars instead of fake history."""
+        c.rect((x0, y0, x1, y0 + height), fill=theme.PANEL)
+        bins = row.bins or (0.0,)
+        count = len(bins)
+        width = x1 - x0 + 1
+        gap = 2 if count <= 16 else 0
+        bar_w = max(1, (width - (count - 1) * gap) // max(1, count))
+        base = y0 + height - 1
+        for index, value in enumerate(bins):
+            bx = x0 + index * (bar_w + gap)
+            bar_h = max(1, int(value * (height - 2)))
+            c.rect((bx, base - bar_h, bx + bar_w - 1, base),
+                   fill=_ramp(value))
+        c.line((x0, base, x1, base), fill=theme.LINE)
 
 
 def _help_lines() -> list[str]:
@@ -235,8 +277,10 @@ def _help_lines() -> list[str]:
         "Each column is a 2.4/5 GHz channel. The",
         "colour is the strongest AP on that channel;",
         "the counter is how many APs are visible.",
-        "It uses an active Wi-Fi scan, so starting",
-        "asks for confirmation. Nothing is uploaded.",
+        "",
+        "Opening the screen loads a cached scan, so",
+        "you see Wi-Fi immediately. S starts a live",
+        "scan (active, confirmed). Nothing uploads.",
         "",
         "# RTL-SDR source",
         "If rtl_power is installed and a compatible",

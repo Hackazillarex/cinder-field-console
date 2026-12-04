@@ -37,7 +37,7 @@ MODULES = [
     ("recon", "Recon", "net", "APs + clients", "field"),
     ("lora", "LoRa", "net", "APRS", "field"),
     ("rfops", "RF Ops", "net", "2 field tools", "field"),
-    ("spectrum", "Spectrum", "net", "waterfall", "field"),
+    ("spectrum", "Wi-Fi Spectrum", "wifi", "live waterfall", "field"),
     ("planes", "Planes", "net", "aircraft", "field"),
     # Network
     ("net", "Network", "net", "tools", "network"),
@@ -50,7 +50,6 @@ MODULES = [
     ("ir", "Infrared", "ir", "LIRC", "tools"),
     ("usb", "USB", "usb", "serial", "tools"),
     ("gpio", "GPIO", "gpio", "read-only", "tools"),
-    ("logic", "Logic", "gpio", "pin trace", "tools"),
     ("media", "Media", "media", "media", "tools"),
     # System
     ("logs", "Logs", "logs", "session", "system"),
@@ -601,9 +600,7 @@ def _make_screen(app, key: str):
     if key == "gpio":
         from .gpio import GPIOScreen
         return GPIOScreen(app)
-    if key == "logic":
-        from .gpio_analyzer import LogicMonitorScreen
-        return LogicMonitorScreen(app)
+
     if key == "media":
         from .media import MediaScreen
         return MediaScreen(app)

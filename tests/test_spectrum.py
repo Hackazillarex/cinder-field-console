@@ -79,6 +79,17 @@ def test_sim_session_history_source_and_band():
     assert session.source == "wifi"
 
 
+def test_preview_replaces_history_with_a_cached_row(monkeypatch):
+    session = spectrum.SpectrumSession(sim=True)
+    monkeypatch.setattr(spectrum.wifi, "cached_networks", lambda: [
+        entry("6", -44, "FIELD-LAB"), entry("11", -61, "cinder-demo")])
+    row = session.preview()
+    assert row is not None
+    assert row.meta["cached"] is True
+    assert row.meta["aps"] == 2
+    assert list(session.rows) == [row]
+
+
 def test_sim_sample_and_export(tmp_path: Path):
     session = spectrum.SpectrumSession(SimpleNamespace(data=tmp_path), sim=True)
     session.start()

@@ -120,7 +120,7 @@ def auto_pin(samples: int = 6, interval: float = 0.1) -> tuple[PinInfo | None, s
     active = [pin for pin in pins
               if edges.get((pin.chip, pin.line), 0) > 0]
     if not active:
-        return None, "no activity on readable pins"
+        return pins[0], "no activity"
     best = max(active, key=lambda pin: edges[(pin.chip, pin.line)])
     return best, ""
 

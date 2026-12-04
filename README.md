@@ -28,7 +28,7 @@ At boot, an animated ARASAKA-themed rain splash plays before the dashboard.
   (passive AP/client/probe mapping with a monitor adapter, or an AP-only managed
   scan on the built-in Wi-Fi chip), Bluetooth (active
   BLE/Classic recon, defensive adapter posture, paired inventory and
-  new-device baseline), LoRa, RF Ops, **Spectrum** and Planes. Network, Tools and System hold
+  new-device baseline), LoRa, RF Ops, **Wi-Fi Spectrum** and Planes. Network, Tools and System hold
   the remaining utilities, terminal, payloads, hardware I/O, logs, settings and
   recovery tools.
 - **Pager-style themes** in Settings → Theme: a theme folder contains
@@ -133,25 +133,21 @@ defaults to `8081`. The Cinder page header says **CINDER // VIRTUAL
 CARDPUTER**. If you see **DARKCARD** or **RaspyJack**, you opened the old 8080
 service; use the exact URL from **Settings → Web UI address**.
 
-## Spectrum and logic monitor
+## Wi-Fi Spectrum
 
-**Field → Spectrum** is a live waterfall. The Wi-Fi source uses the built-in
-radio and needs no extra hardware; it shows channel occupancy, the strongest
-AP and the quietest channel. If `rtl_power` and an RTL-SDR dongle are
-installed, **M** switches to a real frequency sweep for FM, airband,
-433/868/915 MHz or 2.4 GHz. See [docs/spectrum.md](docs/spectrum.md).
+**Field → Wi-Fi Spectrum** is a live Wi-Fi channel waterfall. It loads a cached
+Wi-Fi scan as soon as it opens, so you see 2.4 GHz/5 GHz occupancy immediately
+without transmitting. **S** starts a live scan (confirmed); **B** switches band;
+**F** freezes; **E** exports CSV.
 
-**Tools → Logic** opens in **Auto** mode: it watches the readable GPIO pins and
-traces the most active one for buttons, relays, sensors and bus-idle checks. If
-nothing is connected it shows a clearly labelled **Demo trace**, so there is no
-pin selection to get wrong. `P` picks a specific pin if you want one. It is
-deliberately a slow userspace monitor, not a UART decoder, and it never writes
-a pin. The GPIO screen also has a named I2C inventory. See
-[docs/gpio-analyzer.md](docs/gpio-analyzer.md).
+Each column is a channel. Colour is the strongest AP on that channel, and the
+footer shows the peak channel, AP count and quietest channel.
 
-| | |
-|---|---|
-| ![Spectrum](docs/screenshots/30-spectrum.png) | ![GPIO logic monitor](docs/screenshots/31-gpio-logic.png) |
+If `rtl_power` and an RTL-SDR dongle are installed, **M** switches to a real
+frequency sweep for FM, airband, 433/868/915 MHz or 2.4 GHz. See
+[docs/spectrum.md](docs/spectrum.md).
+
+![Wi-Fi Spectrum](docs/screenshots/30-spectrum.png)
 
 ## Build an SD image
 
@@ -212,7 +208,6 @@ payloads and logs survive an update.
 - [docs/ktox.md](docs/ktox.md) — KTOX installer, native app, WebUI services, token URL and loot.
 - [docs/wifiops.md](docs/wifiops.md) — PineAP pool, cracking, WPS, EAP, chain, PCAP, dashboard and Kismet.
 - [docs/spectrum.md](docs/spectrum.md) — Wi-Fi channel waterfall and optional RTL-SDR sweeps.
-- [docs/gpio-analyzer.md](docs/gpio-analyzer.md) — read-only GPIO logic monitor and named I2C scan.
 - [docs/payload-api.md](docs/payload-api.md) — payload manifest and SDK.
 - [docs/install.md](docs/install.md) — host install, controls and first run.
 - [docs/flashing.md](docs/flashing.md) — image writing and first boot.

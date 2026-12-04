@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.27.3 — 2026-12-04
+
+### Changed
+
+- **Wi-Fi Spectrum** is now clearly the Wi-Fi feature. It lives under
+  **Field**, is named **Wi-Fi Spectrum**, and loads a cached Wi-Fi scan as soon
+  as it opens so the channel waterfall appears without transmitting.
+- Press **S** to start a live scan; **B** switches 2.4/5 GHz, **F** freezes and
+  **E** exports CSV.
+- Removed the **Logic** card from the main deck. It was a GPIO pin monitor, not
+  a Wi-Fi tool, and it did not belong next to the field radios.
+- Removed the synthetic demo trace. The logic monitor code is no longer exposed
+  in the UI; GPIO keeps its read-only line/I2C inventory.
+
+### Tests
+
+- Added cached Wi-Fi preview coverage and updated the module/deck tests.
+
 ## 0.27.2 — 2026-12-04
 
 ### Fixed

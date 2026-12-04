@@ -247,10 +247,10 @@ irsend LIST "" ""
 
 ## GPIO read fails
 
-Open **Tools → Logic**. It starts in **Auto** mode and picks the most active
-readable pin. If no pin changes, it shows a labelled **Demo** trace; press `A`
-to re-scan after connecting a signal or `P` to pick a pin manually. If the list
-is empty, every input line is claimed or missing. For a manual check:
+GPIO is intentionally read-only. Writes are not exposed because the
+CardputerZero lines overlap the display, keyboard, audio codec and power rails.
+
+For a manual read, use the exact chip name from `gpiodetect`:
 
 ```sh
 gpiodetect
@@ -258,10 +258,9 @@ gpioinfo
 gpioget --numeric gpiochip0 17
 ```
 
-The monitor filters out lines that `gpioget` cannot open. If a chosen pin fails,
-the screen shows the real error (`EBUSY`, `Permission denied`, output-only, or
-a missing line). Writes are intentionally absent; do not work around this with
-`gpioset` on a live board.
+If the line is already claimed by a driver or is output-only, the read fails
+with `EBUSY` or a permission error. Do not work around this with `gpioset` on a
+live board.
 
 ## A payload will not run
 

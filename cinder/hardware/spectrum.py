@@ -439,6 +439,16 @@ class SpectrumSession:
         self.rows.clear()
         return self.band
 
+    def preview(self) -> SpectrumRow | None:
+        """Show cached Wi-Fi channel occupancy without transmitting."""
+        if self.source != "wifi":
+            return None
+        row = wifi_row(wifi.cached_networks(), self.band)
+        row.meta["cached"] = True
+        self.rows.clear()
+        self.rows.append(row)
+        return row
+
     def start(self) -> tuple[bool, str]:
         if self.source == "wifi":
             ok, why = self.wifi.start()

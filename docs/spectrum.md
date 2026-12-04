@@ -1,7 +1,7 @@
-# Spectrum
+# Wi-Fi Spectrum
 
-**Field → Spectrum** shows a live waterfall of nearby radio activity. It has
-two sources:
+**Field → Wi-Fi Spectrum** shows a live waterfall of nearby radio activity.
+It has two sources:
 
 - **Wi-Fi** — a channel-occupancy waterfall built from ordinary Wi-Fi scans.
   This works with the built-in radio and needs no extra hardware.
@@ -12,17 +12,18 @@ two sources:
 
 ## Wi-Fi source
 
-Each column is a 2.4 GHz or 5 GHz channel. The colour is the strongest AP on
-that channel; the counter is how many APs are visible. The footer shows the
-peak channel and the quietest channel.
+Opening the screen loads a cached Wi-Fi scan, so the waterfall appears
+immediately without transmitting. Each column is a 2.4 GHz or 5 GHz channel.
+The colour is the strongest AP on that channel; the counter is how many APs
+are visible. The footer shows the peak channel and the quietest channel.
 
 This is **channel occupancy, not a true FFT**. The BCM43439 is a Wi-Fi radio,
 not an SDR, so Cinder cannot show the raw RF spectrum with the built-in chip.
 What it can show is which channels are busy, how strong the strongest AP is,
 and where there is room.
 
-Starting the Wi-Fi source performs an active scan (probe requests), so it asks
-for the normal active confirmation. Nothing is uploaded.
+Press **S** to start a live scan (probe requests). That is an active action,
+so it asks for the normal confirmation. Nothing is uploaded.
 
 ## RTL-SDR source
 
